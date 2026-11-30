@@ -241,22 +241,7 @@ export default function BillMappingWorkbench({
     );
     setAllocateInput(suggestedAmt > 0 ? String(suggestedAmt) : '');
 
-    if (selectedBill.matchScore >= 70 && Math.abs(suggestedAmt - selectedRequest.netDisbursed) <= 1) {
-      setRemarkInput(
-        `DM net matches ${selectedBill.billNumber} (${[
-          selectedBill.signals.amount && 'amount',
-          selectedBill.signals.utr && 'UTR',
-          selectedBill.signals.date && 'date',
-          selectedBill.signals.lender && 'lender',
-        ]
-          .filter(Boolean)
-          .join(', ')}).`
-      );
-    } else if (selectedBill.isBulk) {
-      setRemarkInput(`Partial bulk allocation from ${selectedBill.billNumber} for Loan #${selectedRequest.loanId}.`);
-    } else {
-      setRemarkInput('');
-    }
+    setRemarkInput('');
   }, [selectedRequest, selectedBill]);
 
   const handleSaveOcrFields = async () => {
@@ -386,25 +371,6 @@ export default function BillMappingWorkbench({
             Match a lender DM to an unmapped bank credit. One credit can be split across many leads.
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={loadTally}
-          className={`inline-flex items-center gap-1.5 self-start rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-            tally?.tallyConnected
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-              : 'border-slate-200 bg-slate-50 text-slate-600'
-          }`}
-        >
-          <span
-            className={`h-2 w-2 rounded-full ${
-              tally?.tallyConnected ? 'bg-emerald-500' : 'bg-slate-400'
-            }`}
-          />
-          {tally?.tallyConnected
-            ? `Tally Prime connected${lastSyncedTime ? ` · synced ${lastSyncedTime}` : ''}`
-            : `Tally Prime offline`}
-        </button>
       </div>
 
       {/* Filter Pills + Request Search Toolbar */}

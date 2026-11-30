@@ -106,9 +106,7 @@ export default function CreateBillFromDmModal({
       }
 
       setUtrReference(request.utrReference || '');
-      setRemark(
-        `Disbursement memo credit verified with ${lender} net credit ₹${net.toLocaleString('en-IN')}.`
-      );
+      setRemark('');
     }
   }, [request, isOpen]);
 

@@ -243,27 +243,6 @@ export default function BankInflowFoliosView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setIsTallyModalOpen(true)}
-            title="Configure Remote Tally Connection & Cloudflare Tunnel"
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition cursor-pointer hover:shadow-xs ${
-              tally?.tallyConnected
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                tally?.tallyConnected ? 'bg-emerald-500' : 'bg-amber-500'
-              }`}
-            />
-            {tally?.tallyConnected
-              ? `Tally Prime connected${lastSyncedTime ? ` · synced ${lastSyncedTime}` : ''}`
-              : `Tally Prime offline (Configure)`}
-            {refreshingTally && <Loader2 className="h-3 w-3 animate-spin" />}
-          </button>
-
-          <button
-            type="button"
             onClick={() => setShowImportModal(true)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50"
           >

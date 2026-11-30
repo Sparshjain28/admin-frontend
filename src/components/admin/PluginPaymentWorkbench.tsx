@@ -9,8 +9,6 @@ import {
   X,
   CreditCard,
   Lock,
-  Eye,
-  EyeOff,
   Search,
   RotateCw,
   KeyRound,
@@ -42,23 +40,27 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         return [];
       }
     },
-    refetchInterval: 15000,
+    refetchInterval: 5000,
   });
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
-  const [showPassword, setShowPassword] = useState(false);
+  const [viewFilter, setViewFilter] = useState<'pending' | 'submitted'>('pending');
 
-  // Bank Plugin Credentials State
-  const [corporateId, setCorporateId] = useState('FINONEST_CORP');
-  const [userIdInput, setUserIdInput] = useState('SPARSH_MAKER');
-  const [corporatePin, setCorporatePin] = useState('282828');
-  const [debitAccount, setDebitAccount] = useState('YES BANK - 00292 (Finonest India Pvt Ltd)');
+  // YES Tally Plugin Config State (Option A)
+  const [transferMode, setTransferMode] = useState<'IMPS' | 'NEFT' | 'RTGS'>('IMPS');
+  const [debitAccount, setDebitAccount] = useState('Yes Bank');
+  const [debitAccountNo, setDebitAccountNo] = useState('048363700002651');
+  const [approvalRemarks, setApprovalRemarks] = useState('');
 
-  // 6-Digit Admin Security PIN State
-  const [otp, setOtp] = useState<string[]>(['', '', '', '', '', '']);
+  // 4-Digit YES Tally Plugin MPIN State (not hardcoded)
+  const [otp, setOtp] = useState<string[]>(['', '', '', '']);
   const otpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
+
+  // 6-Digit Admin Security PIN State (282828)
+  const [adminPin, setAdminPin] = useState<string[]>(['', '', '', '', '', '']);
+  const adminPinInputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
   // Modals State
   const [submitModalItem, setSubmitModalItem] = useState<any | null>(null);
@@ -67,47 +69,68 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isBatchSubmitModalOpen, setIsBatchSubmitModalOpen] = useState(false);
 
-  const handleOtpChange = (index: number, val: string) => {
+  const handleDigitInputChange = (
+    values: string[],
+    setValues: React.Dispatch<React.SetStateAction<string[]>>,
+    refs: React.MutableRefObject<(HTMLInputElement | null)[]>,
+    index: number,
+    val: string
+  ) => {
     const digit = val.replace(/\D/g, '').slice(-1);
-    const next = [...otp];
+    const next = [...values];
     next[index] = digit;
-    setOtp(next);
-    if (digit && index < 5) {
-      otpInputsRef.current[index + 1]?.focus();
+    setValues(next);
+    if (digit && index < values.length - 1) {
+      refs.current[index + 1]?.focus();
     }
   };
 
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !otp[index] && index > 0) {
-      otpInputsRef.current[index - 1]?.focus();
+  const handleDigitInputKeyDown = (
+    values: string[],
+    refs: React.MutableRefObject<(HTMLInputElement | null)[]>,
+    index: number,
+    e: React.KeyboardEvent<HTMLInputElement>
+  ) => {
+    if (e.key === 'Backspace' && !values[index] && index > 0) {
+      refs.current[index - 1]?.focus();
     }
+  };
+
+  const resetModalInputs = () => {
+    setOtp(['', '', '', '']);
+    setAdminPin(['', '', '', '', '', '']);
+    setTransferMode('IMPS');
+    setApprovalRemarks('');
+    setTimeout(() => {
+      otpInputsRef.current[0]?.focus();
+    }, 150);
   };
 
   const openSubmitModal = (item: any) => {
     setSubmitModalItem(item);
-    setOtp(['', '', '', '', '', '']);
-    setTimeout(() => {
-      otpInputsRef.current[0]?.focus();
-    }, 150);
+    resetModalInputs();
   };
 
   const openBatchSubmitModal = () => {
     setIsBatchSubmitModalOpen(true);
-    setOtp(['', '', '', '', '', '']);
-    setTimeout(() => {
-      otpInputsRef.current[0]?.focus();
-    }, 150);
+    resetModalInputs();
   };
 
-  // Filter for accountant-approved requests (ready for plugin payout)
+  // Filter for accountant-approved requests (ready/queued/failed) or submitted items
   const readyRequests = useMemo(() => {
     if (!Array.isArray(rawPayments)) return [];
     return rawPayments.filter((p: any) => {
-      const isApproved =
-        p.status === 'accountant_approval' ||
-        p.status === 'admin_approval' ||
-        p.status === 'verified';
-      if (!isApproved) return false;
+      const jobStatus = String(p.plugin_job_status || '').toUpperCase();
+      if (viewFilter === 'submitted') {
+        if (jobStatus !== 'SUBMITTED') return false;
+      } else {
+        const isApproved =
+          p.status === 'accountant_approval' ||
+          p.status === 'admin_approval' ||
+          p.status === 'verified';
+        if (!isApproved) return false;
+        if (jobStatus === 'SUBMITTED') return false;
+      }
 
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
@@ -117,7 +140,12 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       const purpose = String(p.purpose || p.txn_type || '').toLowerCase();
       return code.includes(q) || payee.includes(q) || bill.includes(q) || purpose.includes(q);
     });
-  }, [rawPayments, searchQuery]);
+  }, [rawPayments, searchQuery, viewFilter]);
+
+  const submittedCount = useMemo(() => {
+    if (!Array.isArray(rawPayments)) return 0;
+    return rawPayments.filter((p: any) => String(p.plugin_job_status || '').toUpperCase() === 'SUBMITTED').length;
+  }, [rawPayments]);
 
   const totalReadyAmount = useMemo(() => {
     return readyRequests.reduce((sum: number, r: any) => sum + parseFloat(r.payout_amount || r.amount || 0), 0);
@@ -130,9 +158,18 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   }, [readyRequests, selectedItems]);
 
   // Selection handlers
+  const selectableRequests = useMemo(
+    () =>
+      readyRequests.filter((r: any) => {
+        const st = String(r.plugin_job_status || '').toUpperCase();
+        return st !== 'QUEUED' && st !== 'PROCESSING' && st !== 'SUBMITTED';
+      }),
+    [readyRequests]
+  );
+
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
-      setSelectedItems(readyRequests.map((r: any) => String(r.id)));
+      setSelectedItems(selectableRequests.map((r: any) => String(r.id)));
     } else {
       setSelectedItems([]);
     }
@@ -144,86 +181,81 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     );
   };
 
-  // Submit via Bank Plugin (YES Action with 6-Digit PIN validation)
+  const validateApprovalPins = () => {
+    const enteredMpin = otp.join('');
+    if (!/^\d{4}$/.test(enteredMpin)) {
+      toast.error('Please enter the 4-digit YES Tally Plugin MPIN');
+      return null;
+    }
+    const enteredAdminPin = adminPin.join('');
+    if (enteredAdminPin.length < 6) {
+      toast.error('Please enter the complete 6-digit Admin Security PIN');
+      return null;
+    }
+    if (enteredAdminPin !== '282828') {
+      toast.error('Invalid Admin Security PIN. Enter 282828 to authorize');
+      return null;
+    }
+    return { enteredMpin, enteredAdminPin };
+  };
+
+  // Queue single payment for YES Tally Plugin VM Agent (Option A)
   const handleConfirmSubmit = async () => {
     if (!submitModalItem) return;
-
-    const enteredPin = otp.join('');
-    if (enteredPin.length < 6) {
-      toast.error('Please enter the complete 6-digit Admin Security PIN');
-      return;
-    }
-    if (enteredPin !== '282828') {
-      toast.error('Invalid security PIN. Enter 282828 to authorize');
-      return;
-    }
-
-    if (!corporateId.trim() || !userIdInput.trim()) {
-      toast.error('Corporate ID and User ID are required to login to bank plugin');
-      return;
-    }
+    const pins = validateApprovalPins();
+    if (!pins) return;
 
     setIsSubmitting(true);
     try {
       const res = await api.post(`/accountant/payments/${submitModalItem.id}/plugin-submit`, {
-        corporate_id: corporateId.trim(),
-        user_id: userIdInput.trim(),
-        debit_account: debitAccount,
-        pin_or_token: corporatePin,
-        remarks: `Autofilled & submitted to Bank Console by Admin (${corporateId})`,
+        transfer_mode: transferMode,
+        debit_account: debitAccount.trim() || 'Yes Bank',
+        debit_account_no: debitAccountNo.trim() || '048363700002651',
+        plugin_mpin: pins.enteredMpin,
+        admin_pin: pins.enteredAdminPin,
+        remarks: approvalRemarks.trim() || undefined,
       });
       if (res.success || res?.data?.success) {
-        toast.success(`Payment RCP-${submitModalItem.id} details autofilled & submitted to Bank Console! Final release awaits manual Bank OTP.`);
+        toast.success(`Payment ${submitModalItem.request_id || `RCP-${submitModalItem.id}`} approved via ${transferMode} and queued for YES Tally Plugin!`);
         setSubmitModalItem(null);
         await refetchPayments();
       } else {
-        toast.error(res.error || res?.data?.error || 'Failed to submit payment via plugin');
+        toast.error(res.error || res?.data?.error || 'Failed to queue payment for Tally Plugin');
       }
     } catch (err: any) {
-      toast.error(err.message || 'Error submitting request to bank console');
+      toast.error(err?.response?.data?.error || err.message || 'Error queuing request for Tally Plugin');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Batch Submit via Bank Plugin (with 6-Digit PIN validation)
+  // Queue batch payments for YES Tally Plugin VM Agent (Option A)
   const handleConfirmBatchSubmit = async () => {
     if (selectedItems.length === 0) return;
-
-    const enteredPin = otp.join('');
-    if (enteredPin.length < 6) {
-      toast.error('Please enter the complete 6-digit Admin Security PIN');
-      return;
-    }
-    if (enteredPin !== '282828') {
-      toast.error('Invalid security PIN. Enter 282828 to authorize');
-      return;
-    }
-
-    if (!corporateId.trim() || !userIdInput.trim()) {
-      toast.error('Corporate ID and User ID are required to login to bank plugin');
-      return;
-    }
+    const pins = validateApprovalPins();
+    if (!pins) return;
 
     setIsSubmitting(true);
     try {
       const res = await api.post('/accountant/payments/plugin-batch-submit', {
         payment_ids: selectedItems,
-        corporate_id: corporateId.trim(),
-        user_id: userIdInput.trim(),
-        debit_account: debitAccount,
-        pin_or_token: corporatePin,
+        transfer_mode: transferMode,
+        debit_account: debitAccount.trim() || 'Yes Bank',
+        debit_account_no: debitAccountNo.trim() || '048363700002651',
+        plugin_mpin: pins.enteredMpin,
+        admin_pin: pins.enteredAdminPin,
+        remarks: approvalRemarks.trim() || undefined,
       });
       if (res.success || res?.data?.success) {
-        toast.success(`Batch of ${selectedItems.length} payments autofilled & submitted to Bank Console! Final release awaits manual Bank OTP.`);
+        toast.success(`Batch of ${selectedItems.length} payments approved via ${transferMode} and queued for YES Tally Plugin!`);
         setIsBatchSubmitModalOpen(false);
         setSelectedItems([]);
         await refetchPayments();
       } else {
-        toast.error(res.error || res?.data?.error || 'Failed to submit batch');
+        toast.error(res.error || res?.data?.error || 'Failed to queue batch');
       }
     } catch (err: any) {
-      toast.error(err.message || 'Error processing batch submission');
+      toast.error(err?.response?.data?.error || err.message || 'Error queuing batch');
     } finally {
       setIsSubmitting(false);
     }
@@ -259,6 +291,148 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     }
   };
 
+  const renderMpinPanel = (subtitle?: string) => (
+    <div className="space-y-3">
+      {/* Step 1: 4-Digit YES Tally Plugin MPIN (not hardcoded) */}
+      <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+        <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5 font-bold text-slate-800">
+            <KeyRound className="w-3.5 h-3.5 text-[#0d7489]" />
+            <span>1. YES Tally Plugin 4-Digit MPIN *</span>
+          </div>
+        </div>
+        {subtitle && <p className="text-[11px] text-slate-600">{subtitle}</p>}
+        <div className="flex gap-2.5 justify-center pt-1">
+          {otp.map((digit, idx) => (
+            <input
+              key={idx}
+              ref={(el) => (otpInputsRef.current[idx] = el)}
+              type="password"
+              inputMode="numeric"
+              maxLength={1}
+              value={digit}
+              onChange={(e) => handleDigitInputChange(otp, setOtp, otpInputsRef, idx, e.target.value)}
+              onKeyDown={(e) => handleDigitInputKeyDown(otp, otpInputsRef, idx, e)}
+              className="h-10 w-11 text-center text-base font-bold rounded-lg border-2 border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900 shadow-2xs"
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Step 2: 6-Digit Admin Security PIN (282828) */}
+      <div className="bg-amber-50/60 p-3.5 rounded-xl border border-amber-200 space-y-2">
+        <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5 font-bold text-amber-900">
+            <Lock className="w-3.5 h-3.5 text-amber-700" />
+            <span>2. Admin Security PIN (6-Digit) *</span>
+          </div>
+          <span className="text-[10px] text-amber-800 font-semibold bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
+            PIN: 282828
+          </span>
+        </div>
+        <p className="text-[11px] text-slate-600">
+          Enter the 6-digit Admin Security PIN after MPIN to authorize and push to Tally Plugin.
+        </p>
+        <div className="flex gap-2 justify-center pt-1">
+          {adminPin.map((digit, idx) => (
+            <input
+              key={idx}
+              ref={(el) => (adminPinInputsRef.current[idx] = el)}
+              type="password"
+              inputMode="numeric"
+              maxLength={1}
+              value={digit}
+              onChange={(e) => handleDigitInputChange(adminPin, setAdminPin, adminPinInputsRef, idx, e.target.value)}
+              onKeyDown={(e) => handleDigitInputKeyDown(adminPin, adminPinInputsRef, idx, e)}
+              className="h-10 w-10 text-center text-base font-bold rounded-lg border-2 border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900 shadow-2xs"
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderTransferConfigPanel = (footerNote: string) => (
+    <div className="bg-slate-50/80 p-4 rounded-xl border border-slate-200 space-y-3 flex flex-col justify-between">
+      <div className="space-y-3">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-200/70">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+            <KeyRound className="w-3.5 h-3.5 text-[#0d7489]" />
+            <span>Tally Ad-hoc Payment Parameters</span>
+          </div>
+          <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+            YES TALLY PLUGIN
+          </span>
+        </div>
+
+        <div>
+          <label className="block text-[10.5px] font-bold text-slate-700 mb-1.5">
+            Transfer Mode (Required) *
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {(['IMPS', 'NEFT', 'RTGS'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setTransferMode(mode)}
+                className={`py-2 px-3 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                  transferMode === mode
+                    ? 'bg-[#0d7489] text-white border-[#0d7489] shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 text-xs">
+          <div>
+            <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
+              Tally Bank Ledger *
+            </label>
+            <input
+              type="text"
+              value={debitAccount}
+              onChange={(e) => setDebitAccount(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
+              Debit Account No. *
+            </label>
+            <input
+              type="text"
+              value={debitAccountNo}
+              onChange={(e) => setDebitAccountNo(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-mono focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
+            Approval Remarks (Optional)
+          </label>
+          <input
+            type="text"
+            value={approvalRemarks}
+            onChange={(e) => setApprovalRemarks(e.target.value)}
+            placeholder="Optional note for Ad-hoc Voucher"
+            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="bg-teal-50/60 p-2.5 rounded-lg border border-teal-200 text-[11px] text-[#0d7489] flex items-center gap-2">
+        <ShieldCheck className="w-4 h-4 shrink-0" />
+        <span>{footerNote}</span>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-3">
       {/* 1. Header Banner */}
@@ -272,7 +446,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Review Accountant-verified requests, click <strong>YES</strong> to enter 6-digit PIN &amp; autofill details into the Bank Console, or <strong>NO</strong> to cancel &amp; void in Tally.
+            Select Transfer Mode (<strong>IMPS / NEFT / RTGS</strong>) &amp; enter 4-digit Plugin MPIN to queue for <strong>YES TALLY PLUGIN</strong> (Ad-hoc Voucher), or <strong>NO</strong> to cancel.
           </p>
         </div>
 
@@ -299,7 +473,27 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
         {/* Table Toolbar Header */}
         <div className="p-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => { setViewFilter('pending'); setSelectedItems([]); }}
+                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                  viewFilter === 'pending' ? 'bg-[#0d7489] text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Pending &amp; Queued
+              </button>
+              <button
+                type="button"
+                onClick={() => { setViewFilter('submitted'); setSelectedItems([]); }}
+                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                  viewFilter === 'submitted' ? 'bg-[#0d7489] text-white' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Submitted ({submittedCount})
+              </button>
+            </div>
             <div className="relative w-64">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
               <input
@@ -311,11 +505,11 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               />
             </div>
             <span className="text-xs text-slate-500 font-medium hidden sm:inline">
-              {readyRequests.length} request(s) awaiting approval
+              {readyRequests.length} request(s)
             </span>
           </div>
 
-          {selectedItems.length > 0 && (
+          {selectedItems.length > 0 && viewFilter === 'pending' && (
             <div className="flex items-center gap-2 bg-[#0d7489]/10 border border-[#0d7489]/30 px-3 py-1 rounded-xl">
               <span className="text-xs font-semibold text-[#0d7489]">
                 {selectedItems.length} selected (₹{selectedTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })})
@@ -326,7 +520,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0d7489] text-white text-xs font-bold hover:bg-[#0b6375] shadow-2xs transition cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Batch YES (Sync with PIN)</span>
+                <span>Batch YES (Queue with MPIN)</span>
               </button>
             </div>
           )}
@@ -340,7 +534,8 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 <th className="p-3 w-8">
                   <input
                     type="checkbox"
-                    checked={readyRequests.length > 0 && selectedItems.length === readyRequests.length}
+                    disabled={viewFilter === 'submitted' || selectableRequests.length === 0}
+                    checked={selectableRequests.length > 0 && selectedItems.length === selectableRequests.length}
                     onChange={handleSelectAll}
                     className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489]"
                   />
@@ -350,7 +545,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 <th className="p-3">Payee &amp; Beneficiary Bank</th>
                 <th className="p-3">Amount</th>
                 <th className="p-3">Accountant Verification</th>
-                <th className="p-3">Tally Day Book</th>
+                <th className="p-3">Tally Plugin Queue</th>
                 <th className="p-3 text-center">Decision (Mark)</th>
               </tr>
             </thead>
@@ -359,8 +554,16 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 <tr>
                   <td colSpan={8} className="p-8 text-center text-slate-400">
                     <AlertCircle className="w-8 h-8 mx-auto text-slate-300 mb-2" />
-                    <p className="font-semibold text-slate-700">No Accountant-verified requests waiting for plugin payout</p>
-                    <p className="text-[11px] mt-0.5">Requests approved by Accountant will appear here ready for Bank Plugin submission.</p>
+                    <p className="font-semibold text-slate-700">
+                      {viewFilter === 'submitted'
+                        ? 'No payments submitted via YES Tally Plugin yet'
+                        : 'No Accountant-verified requests waiting for plugin payout'}
+                    </p>
+                    <p className="text-[11px] mt-0.5">
+                      {viewFilter === 'submitted'
+                        ? 'Payments submitted in Tally Ad-hoc Voucher will appear here.'
+                        : 'Requests approved by Accountant will appear here ready for YES Tally Plugin.'}
+                    </p>
                   </td>
                 </tr>
               ) : (
@@ -371,9 +574,154 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                   const ifsc = p.ifsc_code || '—';
                   const bank = p.bank_name || p.account_bank_name || 'Bank';
                   const amt = parseFloat(p.payout_amount || p.amount || 0);
+                  const jobStatus = String(p.plugin_job_status || '').toUpperCase();
+                  const isBusy = jobStatus === 'QUEUED' || jobStatus === 'PROCESSING';
+                  const isDone = jobStatus === 'SUBMITTED';
                   const isSelected = selectedItems.includes(String(p.id));
 
-                  return (
+                  const renderMpinPanel = (subtitle?: string) => (
+    <div className="space-y-3">
+      {/* Step 1: 4-Digit YES Tally Plugin MPIN (not hardcoded) */}
+      <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+        <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5 font-bold text-slate-800">
+            <KeyRound className="w-3.5 h-3.5 text-[#0d7489]" />
+            <span>1. YES Tally Plugin 4-Digit MPIN *</span>
+          </div>
+        </div>
+        {subtitle && <p className="text-[11px] text-slate-600">{subtitle}</p>}
+        <div className="flex gap-2.5 justify-center pt-1">
+          {otp.map((digit, idx) => (
+            <input
+              key={idx}
+              ref={(el) => (otpInputsRef.current[idx] = el)}
+              type="password"
+              inputMode="numeric"
+              maxLength={1}
+              value={digit}
+              onChange={(e) => handleDigitInputChange(otp, setOtp, otpInputsRef, idx, e.target.value)}
+              onKeyDown={(e) => handleDigitInputKeyDown(otp, otpInputsRef, idx, e)}
+              className="h-10 w-11 text-center text-base font-bold rounded-lg border-2 border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900 shadow-2xs"
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Step 2: 6-Digit Admin Security PIN (282828) */}
+      <div className="bg-amber-50/60 p-3.5 rounded-xl border border-amber-200 space-y-2">
+        <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5 font-bold text-amber-900">
+            <Lock className="w-3.5 h-3.5 text-amber-700" />
+            <span>2. Admin Security PIN (6-Digit) *</span>
+          </div>
+          <span className="text-[10px] text-amber-800 font-semibold bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
+            PIN: 282828
+          </span>
+        </div>
+        <p className="text-[11px] text-slate-600">
+          Enter the 6-digit Admin Security PIN after MPIN to authorize and push to Tally Plugin.
+        </p>
+        <div className="flex gap-2 justify-center pt-1">
+          {adminPin.map((digit, idx) => (
+            <input
+              key={idx}
+              ref={(el) => (adminPinInputsRef.current[idx] = el)}
+              type="password"
+              inputMode="numeric"
+              maxLength={1}
+              value={digit}
+              onChange={(e) => handleDigitInputChange(adminPin, setAdminPin, adminPinInputsRef, idx, e.target.value)}
+              onKeyDown={(e) => handleDigitInputKeyDown(adminPin, adminPinInputsRef, idx, e)}
+              className="h-10 w-10 text-center text-base font-bold rounded-lg border-2 border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900 shadow-2xs"
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderTransferConfigPanel = (footerNote: string) => (
+    <div className="bg-slate-50/80 p-4 rounded-xl border border-slate-200 space-y-3 flex flex-col justify-between">
+      <div className="space-y-3">
+        <div className="flex items-center justify-between pb-2 border-b border-slate-200/70">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+            <KeyRound className="w-3.5 h-3.5 text-[#0d7489]" />
+            <span>Tally Ad-hoc Payment Parameters</span>
+          </div>
+          <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+            YES TALLY PLUGIN
+          </span>
+        </div>
+
+        <div>
+          <label className="block text-[10.5px] font-bold text-slate-700 mb-1.5">
+            Transfer Mode (Required) *
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {(['IMPS', 'NEFT', 'RTGS'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setTransferMode(mode)}
+                className={`py-2 px-3 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                  transferMode === mode
+                    ? 'bg-[#0d7489] text-white border-[#0d7489] shadow-xs'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 text-xs">
+          <div>
+            <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
+              Tally Bank Ledger *
+            </label>
+            <input
+              type="text"
+              value={debitAccount}
+              onChange={(e) => setDebitAccount(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
+              Debit Account No. *
+            </label>
+            <input
+              type="text"
+              value={debitAccountNo}
+              onChange={(e) => setDebitAccountNo(e.target.value)}
+              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-mono focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
+            Approval Remarks (Optional)
+          </label>
+          <input
+            type="text"
+            value={approvalRemarks}
+            onChange={(e) => setApprovalRemarks(e.target.value)}
+            placeholder="Optional note for Ad-hoc Voucher"
+            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="bg-teal-50/60 p-2.5 rounded-lg border border-teal-200 text-[11px] text-[#0d7489] flex items-center gap-2">
+        <ShieldCheck className="w-4 h-4 shrink-0" />
+        <span>{footerNote}</span>
+      </div>
+    </div>
+  );
+
+  return (
                     <tr
                       key={p.id}
                       className={`hover:bg-slate-50/80 transition ${isSelected ? 'bg-teal-50/40' : ''}`}
@@ -381,9 +729,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       <td className="p-3">
                         <input
                           type="checkbox"
+                          disabled={isBusy || isDone}
                           checked={isSelected}
                           onChange={() => handleSelectItem(String(p.id))}
-                          className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489]"
+                          className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489] disabled:opacity-40"
                         />
                       </td>
 
@@ -423,6 +772,11 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                         <div className="font-bold text-slate-900 text-sm">
                           ₹{amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </div>
+                        {p.transfer_mode && (
+                          <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-teal-50 text-[#0d7489] border border-teal-200">
+                            {p.transfer_mode}
+                          </span>
+                        )}
                       </td>
 
                       {/* Accountant Review */}
@@ -438,49 +792,73 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                         )}
                       </td>
 
-                      {/* Tally Day Book Status */}
+                      {/* Tally Plugin Queue Status */}
                       <td className="p-3">
-                        {p.tally_synced ? (
-                          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
-                            <Layers className="w-3 h-3" />
-                            <span>In Day Book</span>
+                        {jobStatus === 'SUBMITTED' ? (
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Submitted in Tally</span>
                           </span>
-                        ) : (
+                        ) : jobStatus === 'PROCESSING' ? (
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                            <RotateCw className="w-3 h-3 animate-spin" />
+                            <span>Submitting in Tally...</span>
+                          </span>
+                        ) : jobStatus === 'QUEUED' ? (
                           <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
                             <Clock className="w-3 h-3" />
-                            <span>Syncing...</span>
+                            <span>Queued for VM Agent</span>
+                          </span>
+                        ) : jobStatus === 'FAILED' ? (
+                          <span
+                            title={p.plugin_error || 'VM submission failed'}
+                            className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200"
+                          >
+                            <AlertTriangle className="w-3 h-3" />
+                            <span>Failed (Retry)</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            <Layers className="w-3 h-3" />
+                            <span>Ready for Plugin</span>
                           </span>
                         )}
                       </td>
 
                       {/* Decision Controls: Mark YES or NO */}
                       <td className="p-3 text-center">
-                        <div className="inline-flex items-center gap-1.5">
-                          {/* YES Button */}
-                          <button
-                            type="button"
-                            onClick={() => openSubmitModal(p)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition cursor-pointer"
-                            title="Mark YES: Enter credentials & 6-digit PIN to sync with Bank Plugin"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>YES</span>
-                          </button>
+                        {isDone ? (
+                          <span className="text-[11px] font-semibold text-emerald-700">Done</span>
+                        ) : (
+                          <div className="inline-flex items-center gap-1.5">
+                            {/* YES Button */}
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => openSubmitModal(p)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                              title="Mark YES: Choose IMPS/NEFT/RTGS & enter 4-digit MPIN"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              <span>{jobStatus === 'FAILED' ? 'Retry' : 'YES'}</span>
+                            </button>
 
-                          {/* NO Button */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCancelModalItem(p);
-                              setCancelReason('');
-                            }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-bold text-xs transition cursor-pointer"
-                            title="Mark NO: Cancel request & immediately void Day Book voucher in Remote Tally"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                            <span>NO</span>
-                          </button>
-                        </div>
+                            {/* NO Button */}
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setCancelModalItem(p);
+                                setCancelReason('');
+                              }}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-bold text-xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                              title="Mark NO: Cancel request & void in Remote Tally"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>NO</span>
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -491,7 +869,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         </div>
       </div>
 
-      {/* 3. MODAL: Submit via Bank Plugin (Landscape 2-Column Layout) */}
+      {/* 3. MODAL: Single Approval via YES Tally Plugin (Option A) */}
       {submitModalItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
           <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] overflow-y-auto">
@@ -501,10 +879,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 <CreditCard className="w-5 h-5" />
                 <div>
                   <h3 className="font-bold text-base text-slate-900 leading-tight">
-                    Autofill &amp; Submit Bill to Bank Console
+                    Approve &amp; Queue for YES Tally Plugin (Ad-hoc Voucher)
                   </h3>
                   <p className="text-[11px] text-slate-500 font-normal">
-                    Details will be autofilled and submitted to Bank Console. Final release is approved manually with Bank OTP in your bank portal.
+                    Select Transfer Mode (IMPS / NEFT / RTGS) and enter the 4-digit Plugin MPIN to submit on Remote Tally.
                   </p>
                 </div>
               </div>
@@ -519,7 +897,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
 
             {/* Landscape Two-Column Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* LEFT COLUMN: Bill Summary & 6-Digit PIN */}
+              {/* LEFT COLUMN: Bill Summary & 4-Digit MPIN */}
               <div className="space-y-3.5 flex flex-col justify-between">
                 {/* Bill Summary */}
                 <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-xs">
@@ -557,132 +935,27 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                   </div>
                 </div>
 
-                {/* Mandatory 6-Digit Admin Security PIN Section */}
-                <div className="bg-amber-50/60 p-4 rounded-xl border border-amber-200 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-1.5 font-bold text-amber-900">
-                      <Lock className="w-3.5 h-3.5 text-amber-700" />
-                      <span>Enter 6-Digit Admin Security PIN (Mandatory) *</span>
-                    </div>
-                    <span className="text-[10px] text-amber-800 font-semibold bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
-                      PIN: 282828
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-600">
-                    You must enter the 6-digit authorization PIN before the request is synced to the bank plugin.
-                  </p>
-                  <div className="flex gap-2 justify-center pt-1">
-                    {otp.map((digit, idx) => (
-                      <input
-                        key={idx}
-                        ref={(el) => (otpInputsRef.current[idx] = el)}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={1}
-                        value={digit}
-                        onChange={(e) => handleOtpChange(idx, e.target.value)}
-                        onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                        className="h-10 w-10 text-center text-base font-bold rounded-lg border-2 border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900 shadow-2xs"
-                      />
-                    ))}
-                  </div>
-                </div>
+                {renderMpinPanel('Entered in YES Tally Plugin login prompt when the VM Agent submits this Ad-hoc Voucher.')}
               </div>
 
-              {/* RIGHT COLUMN: Plugin Login Credentials */}
-              <div className="bg-slate-50/80 p-4 rounded-xl border border-slate-200 space-y-3 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-200/70">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                      <KeyRound className="w-3.5 h-3.5 text-[#0d7489]" />
-                      <span>Bank Plugin Login Credentials</span>
-                    </div>
-                    <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                      YES Bank Corporate
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5 text-xs pt-2">
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
-                        Corporate ID / Client ID *
-                      </label>
-                      <input
-                        type="text"
-                        value={corporateId}
-                        onChange={(e) => setCorporateId(e.target.value)}
-                        placeholder="FINONEST_CORP"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
-                        User ID / Maker ID *
-                      </label>
-                      <input
-                        type="text"
-                        value={userIdInput}
-                        onChange={(e) => setUserIdInput(e.target.value)}
-                        placeholder="SPARSH_MAKER"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
-                        Corporate PIN / Password
-                      </label>
-                      <div className="relative">
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          value={corporatePin}
-                          onChange={(e) => setCorporatePin(e.target.value)}
-                          className="w-full pl-2.5 pr-7 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                        >
-                          {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
-                        Debit Account (Company A/C)
-                      </label>
-                      <input
-                        type="text"
-                        value={debitAccount}
-                        onChange={(e) => setDebitAccount(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-[11px] truncate focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-teal-50/60 p-2.5 rounded-lg border border-teal-200 text-[11px] text-[#0d7489] flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 shrink-0" />
-                  <span>Details will be autofilled into the Bank Console voucher. Final release requires manual Bank OTP in the portal.</span>
-                </div>
-              </div>
+              {/* RIGHT COLUMN: Transfer Mode (IMPS / NEFT / RTGS) & Debit Bank */}
+              {renderTransferConfigPanel(
+                `VM Agent will open YES Tally Plugin, fill Ad-hoc Voucher (${transferMode}), and press Enter to submit.`
+              )}
             </div>
 
             {/* Action Buttons */}
             <div className="flex items-center justify-between pt-3 border-t border-slate-100">
               <div className="text-xs">
-                {otp.join('').length === 6 ? (
+                {otp.join('').length === 4 && adminPin.join('').length === 6 ? (
                   <span className="font-semibold text-emerald-700 flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>PIN Verified (282828) — Ready to submit</span>
+                    <span>MPIN &amp; Admin PIN Ready · Mode: {transferMode}</span>
                   </span>
                 ) : (
                   <span className="text-slate-400 flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Enter 6-digit PIN to enable submission</span>
+                    <span>Enter 4-digit MPIN &amp; 6-digit Admin PIN (282828)</span>
                   </span>
                 )}
               </div>
@@ -698,11 +971,11 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 <button
                   type="button"
                   onClick={handleConfirmSubmit}
-                  disabled={isSubmitting || otp.join('').length < 6}
+                  disabled={isSubmitting || otp.join('').length < 4 || adminPin.join('').length < 6}
                   className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <Check className="w-4 h-4" />
-                  <span>{isSubmitting ? 'Submitting to Bank Console...' : 'Autofill & Submit to Bank Console'}</span>
+                  <span>{isSubmitting ? 'Queuing for Tally Plugin...' : `Approve (${transferMode}) & Queue`}</span>
                 </button>
               </div>
             </div>
@@ -710,7 +983,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         </div>
       )}
 
-      {/* 4. MODAL: Batch Submit via Bank Plugin (Landscape 2-Column Layout) */}
+      {/* 4. MODAL: Batch Approval via YES Tally Plugin (Option A) */}
       {isBatchSubmitModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
           <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] overflow-y-auto">
@@ -719,10 +992,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 <Send className="w-5 h-5" />
                 <div>
                   <h3 className="font-bold text-base text-slate-900 leading-tight">
-                    Batch Autofill &amp; Submit to Bank Console
+                    Batch Approve &amp; Queue for YES Tally Plugin
                   </h3>
                   <p className="text-[11px] text-slate-500 font-normal">
-                    Selected requests will be submitted to the bank queue. Final authorization is completed with manual Bank OTP in the portal.
+                    Choose Transfer Mode (IMPS / NEFT / RTGS) and enter 4-digit Plugin MPIN to queue selected requests.
                   </p>
                 </div>
               </div>
@@ -736,7 +1009,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* LEFT: Batch Summary & 6-Digit PIN */}
+              {/* LEFT: Batch Summary & 4-Digit MPIN */}
               <div className="space-y-3.5 flex flex-col justify-between">
                 <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-xs">
                   <div className="flex justify-between">
@@ -751,68 +1024,13 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                   </div>
                 </div>
 
-                {/* 6-Digit Admin Security PIN */}
-                <div className="bg-amber-50/60 p-4 rounded-xl border border-amber-200 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-1.5 font-bold text-amber-900">
-                      <Lock className="w-3.5 h-3.5 text-amber-700" />
-                      <span>Enter 6-Digit Admin Security PIN *</span>
-                    </div>
-                    <span className="text-[10px] text-amber-800 font-semibold bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
-                      PIN: 282828
-                    </span>
-                  </div>
-                  <div className="flex gap-2 justify-center pt-1">
-                    {otp.map((digit, idx) => (
-                      <input
-                        key={idx}
-                        ref={(el) => (otpInputsRef.current[idx] = el)}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={1}
-                        value={digit}
-                        onChange={(e) => handleOtpChange(idx, e.target.value)}
-                        onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                        className="h-10 w-10 text-center text-base font-bold rounded-lg border-2 border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900 shadow-2xs"
-                      />
-                    ))}
-                  </div>
-                </div>
+                {renderMpinPanel()}
               </div>
 
-              {/* RIGHT: Plugin Credentials */}
-              <div className="bg-slate-50/80 p-4 rounded-xl border border-slate-200 space-y-3 flex flex-col justify-between">
-                <div>
-                  <div className="text-xs font-bold text-slate-800 pb-2 border-b border-slate-200/70">
-                    Bank Plugin Credentials
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5 pt-2">
-                    <div>
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-1">Corporate ID *</label>
-                      <input
-                        type="text"
-                        value={corporateId}
-                        onChange={(e) => setCorporateId(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-semibold text-slate-500 mb-1">User ID *</label>
-                      <input
-                        type="text"
-                        value={userIdInput}
-                        onChange={(e) => setUserIdInput(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-teal-50/60 p-2.5 rounded-lg border border-teal-200 text-[11px] text-[#0d7489] flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 shrink-0" />
-                  <span>All selected records will be submitted to the bank queue. Final authorization will be performed with manual Bank OTP.</span>
-                </div>
-              </div>
+              {/* RIGHT: Transfer Mode & Debit Bank */}
+              {renderTransferConfigPanel(
+                `VM Agent will submit each selected payment in YES Tally Plugin (${transferMode}) sequentially.`
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -827,11 +1045,11 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               <button
                 type="button"
                 onClick={handleConfirmBatchSubmit}
-                disabled={isSubmitting || otp.join('').length < 6}
+                disabled={isSubmitting || otp.join('').length < 4 || adminPin.join('').length < 6}
                 className="px-4 py-2 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
-                <span>{isSubmitting ? 'Submitting Batch to Bank Console...' : `Autofill & Submit Batch (${selectedItems.length})`}</span>
+                <span>{isSubmitting ? 'Queuing Batch...' : `Approve Batch (${transferMode} · ${selectedItems.length})`}</span>
               </button>
             </div>
           </div>

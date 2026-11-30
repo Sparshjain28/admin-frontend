@@ -48,6 +48,10 @@ export default function LedgerDetailModal({
   // Early return - NO HOOKS before this
   if (!isOpen || !viewingLedger) return null;
 
+  const isDsa = (userRole || '').toLowerCase() === 'dsa' || (userRole || '').toLowerCase().includes('dsa');
+  const isBillMapping = viewingLedger?.txn_type === 'BILL_MAPPING_REQUEST' || viewingLedger?.purpose === 'REQUEST RAISED FOR BILL MAPPING';
+  if (isDsa && isBillMapping) return null;
+
   return (
     <ModalContent
       isOpen
