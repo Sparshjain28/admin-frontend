@@ -575,7 +575,15 @@ export default function AddLeadWizard() {
               }));
 
               // Restore other state variables
-              if (stageData.selectedAddress) setSelectedAddress(stageData.selectedAddress);
+              const resolvedDraftAddr = stageData.selectedAddress || stageData.manualAddress || data.current_address || stageData.dropdowns?.addresses?.[0] || stageData.rc_data?.full_rc_data?.present_address || stageData.rc_data?.present_address || '';
+              if (resolvedDraftAddr) {
+                if (stageData.dropdowns?.addresses?.includes(resolvedDraftAddr)) {
+                  setSelectedAddress(resolvedDraftAddr);
+                } else {
+                  setSelectedAddress('other');
+                  setManualAddress(resolvedDraftAddr);
+                }
+              }
               if (stageData.residenceType) setResidenceType(stageData.residenceType);
               if (stageData.selectedEmail) setSelectedEmail(stageData.selectedEmail);
               if (stageData.selectedLoanId) setSelectedLoanId(stageData.selectedLoanId);
@@ -939,11 +947,18 @@ export default function AddLeadWizard() {
       if (data.creditScore) {
         setCreditScore(data.creditScore);
       }
-      if (!data.dropdowns?.emails || data.dropdowns.emails.length === 0) {
+      if (data.dropdowns?.emails && data.dropdowns.emails.length > 0) {
+        setSelectedEmail(prev => prev || data.dropdowns.emails[0]);
+      } else {
         setSelectedEmail('other');
       }
-      if (!data.dropdowns?.addresses || data.dropdowns.addresses.length === 0) {
+      if (data.dropdowns?.addresses && data.dropdowns.addresses.length > 0) {
+        setSelectedAddress(prev => prev || data.dropdowns.addresses[0]);
+      } else {
         setSelectedAddress('other');
+        if (data.rcData?.full_rc_data?.present_address || data.rcData?.present_address) {
+          setManualAddress(prev => prev || data.rcData.full_rc_data?.present_address || data.rcData.present_address);
+        }
       }
       if (data.rcData) {
         console.log("[RC-SOURCE] from step1 response:", {
@@ -2583,7 +2598,15 @@ export default function AddLeadWizard() {
               creditScore={creditScore}
               rcData={rcData}
               caseType={form.case_type}
-              address={selectedAddress === 'other' ? manualAddress : selectedAddress}
+              address={
+                (selectedAddress === 'other' ? manualAddress : selectedAddress) ||
+                dropdowns.addresses?.[0] ||
+                rcData?.full_rc_data?.present_address ||
+                rcData?.present_address ||
+                (form as any).current_address ||
+                form.city ||
+                ''
+              }
               rcNumber={rcData?.rc_number || rcData?.full_rc_data?.rc_number || form.vehicle_number}
               prefetchedIdvData={idvData}
               prefetchedIdvLoading={idvLoading}

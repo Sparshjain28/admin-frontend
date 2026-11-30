@@ -2,7 +2,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import LoanPayments from '@/components/LoanPayments';
 import { Car, Hash, User, FileText } from 'lucide-react';
-import { API_URL, getAuthHeaders } from '@/lib/api';
+import { API_URL } from '@/lib/api';
 
 export default function FolioLedger() {
   const [searchParams] = useSearchParams();
@@ -14,7 +14,7 @@ export default function FolioLedger() {
     queryFn: async () => {
       if (!loanId) return null;
       const res = await fetch(`${API_URL}/accountant/payments/case-details/${loanId}`, {
-        headers: getAuthHeaders(),
+        headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
       });
       if (!res.ok) return null;
       return await res.json();
@@ -27,7 +27,7 @@ export default function FolioLedger() {
     queryFn: async () => {
       if (!loanId) return null;
       const res = await fetch(`${API_URL}/loans/${loanId}`, {
-        headers: getAuthHeaders(),
+        headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
       });
       if (!res.ok) return null;
       return await res.json();
@@ -40,7 +40,7 @@ export default function FolioLedger() {
     queryFn: async () => {
       if (!loanId) return [];
       const res = await fetch(`${API_URL}/accountant/payments?loanId=${loanId}`, {
-        headers: getAuthHeaders(),
+        headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
       });
       if (!res.ok) return [];
       return await res.json();
@@ -61,7 +61,7 @@ export default function FolioLedger() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-foreground">
-          Folio Ledger – {loan.loan_number ? `App ID: ${loan.loan_number}` : `Loan #${loan.id}`}
+          Bill Ledger – {loan.loan_number ? `App ID: ${loan.loan_number}` : `Loan #${loan.id}`}
         </h1>
         <button onClick={() => navigate(-1)} className="px-3 py-1.5 bg-muted rounded-lg text-foreground hover:bg-muted/80 transition">
           Back

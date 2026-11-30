@@ -30,8 +30,15 @@ export default function HierarchyCascadingFilter({ value, onChange, className }:
     const fetchUsers = async () => {
       setLoading(true);
       try {
-        const data = await api.request('/users/hierarchy');
-        setAllUsers(data);
+        const res = await api.request('/users/hierarchy');
+        const raw = Array.isArray(res) ? res : (res?.data || []);
+        const normalized: User[] = raw.map((u: any) => ({
+          id: String(u.id),
+          full_name: (u.full_name || '').trim(),
+          role: u.role === 'manager' ? 'sales_manager' : u.role,
+          reporting_to: u.reporting_to != null ? String(u.reporting_to) : undefined,
+        }));
+        setAllUsers(normalized);
       } catch (e) {
         console.error('Failed to fetch hierarchy', e);
       } finally {
@@ -43,58 +50,67 @@ export default function HierarchyCascadingFilter({ value, onChange, className }:
 
   const salesManagers = allUsers.filter(u => u.role === 'sales_manager');
 
-  const branchManagers = value.salesManager && value.salesManager.length > 0
+  const selectedSmIds = (value.salesManager && value.salesManager.length > 0)
+    ? salesManagers
+        .filter(s => value.salesManager.some(sm => sm.trim().toLowerCase() === s.full_name.toLowerCase()))
+        .map(s => String(s.id))
+    : [];
+
+  const branchManagers = selectedSmIds.length > 0
     ? allUsers.filter(u => {
         if (u.role !== 'branch_manager' && u.role !== 'dsa') return false;
-        const sms = salesManagers.filter(s => value.salesManager.includes(s.full_name));
-        return sms.some(sm => u.reporting_to === sm.id);
+        return u.reporting_to && selectedSmIds.includes(String(u.reporting_to));
       })
     : allUsers.filter(u => u.role === 'branch_manager' || u.role === 'dsa');
 
-  const teamLeaders = value.branchManager && value.branchManager.length > 0
+  const selectedBmIds = (value.branchManager && value.branchManager.length > 0)
+    ? branchManagers
+        .filter(b => value.branchManager.some(bm => bm.trim().toLowerCase() === b.full_name.toLowerCase()))
+        .map(b => String(b.id))
+    : [];
+
+  const teamLeaders = selectedBmIds.length > 0
     ? allUsers.filter(u => {
         if (u.role !== 'team_leader') return false;
-        const bms = branchManagers.filter(b => value.branchManager.includes(b.full_name));
-        return bms.some(bm => u.reporting_to === bm.id);
+        return u.reporting_to && selectedBmIds.includes(String(u.reporting_to));
       })
-    : value.salesManager && value.salesManager.length > 0
+    : selectedSmIds.length > 0
       ? allUsers.filter(u => {
           if (u.role !== 'team_leader') return false;
-          const sms = salesManagers.filter(s => value.salesManager.includes(s.full_name));
-          if (sms.some(sm => u.reporting_to === sm.id)) return true;
-          const bm = allUsers.find(b => b.id === u.reporting_to);
-          return bm && sms.some(sm => bm.reporting_to === sm.id);
+          if (u.reporting_to && selectedSmIds.includes(String(u.reporting_to))) return true;
+          const bm = allUsers.find(b => String(b.id) === String(u.reporting_to));
+          return bm && bm.reporting_to && selectedSmIds.includes(String(bm.reporting_to));
         })
       : allUsers.filter(u => u.role === 'team_leader');
 
-  const executives = value.teamLeader && value.teamLeader.length > 0
+  const selectedTlIds = (value.teamLeader && value.teamLeader.length > 0)
+    ? teamLeaders
+        .filter(t => value.teamLeader.some(tl => tl.trim().toLowerCase() === t.full_name.toLowerCase()))
+        .map(t => String(t.id))
+    : [];
+
+  const executives = selectedTlIds.length > 0
     ? allUsers.filter(u => {
         if (u.role !== 'executive') return false;
-        const tls = allUsers.filter(t => t.role === 'team_leader' && value.teamLeader.includes(t.full_name));
-        return tls.some(tl => u.reporting_to === tl.id);
+        return u.reporting_to && selectedTlIds.includes(String(u.reporting_to));
       })
-    : value.branchManager && value.branchManager.length > 0
+    : selectedBmIds.length > 0
       ? allUsers.filter(u => {
           if (u.role !== 'executive') return false;
-          const bms = branchManagers.filter(b => value.branchManager.includes(b.full_name));
-          if (bms.length === 0) return false;
-          if (bms.some(bm => u.reporting_to === bm.id)) return true;
-          const tl = allUsers.find(t => t.id === u.reporting_to);
-          return tl && bms.some(bm => tl.reporting_to === bm.id);
+          if (u.reporting_to && selectedBmIds.includes(String(u.reporting_to))) return true;
+          const tl = allUsers.find(t => String(t.id) === String(u.reporting_to));
+          return tl && tl.reporting_to && selectedBmIds.includes(String(tl.reporting_to));
         })
-      : value.salesManager && value.salesManager.length > 0
+      : selectedSmIds.length > 0
         ? allUsers.filter(u => {
             if (u.role !== 'executive') return false;
-            const sms = salesManagers.filter(s => value.salesManager.includes(s.full_name));
-            if (sms.some(sm => u.reporting_to === sm.id)) return true;
-            const tl = allUsers.find(t => t.id === u.reporting_to);
-            if (tl) {
-              if (sms.some(sm => tl.reporting_to === sm.id)) return true;
-              const bm = allUsers.find(b => b.id === tl.reporting_to);
-              if (bm && sms.some(sm => bm.reporting_to === sm.id)) return true;
+            if (u.reporting_to && selectedSmIds.includes(String(u.reporting_to))) return true;
+            const parent = allUsers.find(t => String(t.id) === String(u.reporting_to));
+            if (parent) {
+              if (parent.reporting_to && selectedSmIds.includes(String(parent.reporting_to))) return true;
+              const grandParent = allUsers.find(b => String(b.id) === String(parent.reporting_to));
+              if (grandParent && grandParent.reporting_to && selectedSmIds.includes(String(grandParent.reporting_to))) return true;
             }
-            const bm = allUsers.find(b => b.id === u.reporting_to);
-            if (bm && sms.some(sm => bm.reporting_to === sm.id)) return true;
             return false;
           })
         : allUsers.filter(u => u.role === 'executive');

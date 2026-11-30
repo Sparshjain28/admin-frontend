@@ -66,6 +66,13 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const effectiveAddress = address ||
+    rcData?.full_rc_data?.present_address ||
+    rcData?.full_rc_data?.permanent_address ||
+    rcData?.present_address ||
+    rcData?.permanent_address ||
+    '';
+
   // API IDV state
   const [apiIdv, setApiIdv] = useState<number | null>(null);
   const [apiIdvLoading, setApiIdvLoading] = useState(false);
@@ -117,7 +124,14 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
     // Without this guard, that gap sends an empty case_type to the BRE,
     // which correctly (but confusingly) comes back CASE_TYPE_NOT_SUPPORTED
     // for an instant before the real case type loads and the effect reruns.
-    if (token && address && caseType) {
+    const effectiveAddress = address ||
+      rcData?.full_rc_data?.present_address ||
+      rcData?.full_rc_data?.permanent_address ||
+      rcData?.present_address ||
+      rcData?.permanent_address ||
+      '';
+
+    if (token && effectiveAddress && caseType) {
       setLoading(true);
 
       // Tenure still isn't collected until later, so the BRE still defaults
@@ -163,7 +177,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
-          address: address,
+          address: effectiveAddress,
           case_type: caseType,
           radius: 50,
           vehicleData,
@@ -715,15 +729,17 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 w-full min-h-[600px] flex flex-col bg-gradient-to-b from-[#eef2ff] via-[#f8faff] to-[#ecfdf5] md:-mx-8 px-0 md:px-8 py-6 rounded-2xl">
       <div className="w-full flex-1 md:max-w-md md:mx-auto">
 
-        {/* Alert Banner */}
-        <div className="mb-5 bg-[#dcfce7] rounded-xl p-3.5 flex gap-3 items-center shadow-sm border border-[#bbf7d0]">
-          <div className="bg-[#86efac] p-2 rounded-lg text-emerald-800 shrink-0">
-            <Megaphone size={18} className="rotate-[-15deg]" />
+        {/* Alert Banner - only show if lenders were found */}
+        {serviceableBanks.length > 0 && (
+          <div className="mb-5 bg-[#dcfce7] rounded-xl p-3.5 flex gap-3 items-center shadow-sm border border-[#bbf7d0]">
+            <div className="bg-[#86efac] p-2 rounded-lg text-emerald-800 shrink-0">
+              <Megaphone size={18} className="rotate-[-15deg]" />
+            </div>
+            <p className="text-[13px] text-emerald-800 font-medium leading-snug pr-2">
+              We've carefully selected {serviceableBanks.filter(b => b.is_serviceable).length || serviceableBanks.length} of the best used car loan offers for your customers.
+            </p>
           </div>
-          <p className="text-[13px] text-emerald-800 font-medium leading-snug pr-2">
-            We've carefully selected {serviceableBanks.filter(b => b.is_serviceable).length || serviceableBanks.length || 5} of the best used car loan offers for your customers.
-          </p>
-        </div>
+        )}
 
         {/* Loading States */}
         {loading && serviceableBanks.length === 0 ? (
@@ -736,6 +752,12 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
           <div className="bg-red-50 border border-red-200 p-6 rounded-2xl text-center">
             <p className="text-red-600 font-medium mb-4">{errorMessage}</p>
             <button onClick={onBack} className="text-sm font-bold text-red-600 underline">Go Back</button>
+          </div>
+        ) : !effectiveAddress ? (
+          <div className="bg-amber-50 border border-amber-200 p-6 rounded-2xl text-center">
+            <p className="text-amber-800 font-medium mb-1">Customer address is missing.</p>
+            <p className="text-xs text-amber-600 mb-4">Please go back to Step 3 and select or enter an address to fetch lender offers.</p>
+            <button onClick={onBack} className="px-5 py-2.5 bg-amber-600 text-white text-xs font-bold rounded-xl hover:bg-amber-700 transition">Go to Step 3</button>
           </div>
         ) : serviceableBanks.length > 0 ? (
           <>

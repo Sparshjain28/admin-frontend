@@ -320,7 +320,8 @@ export default function TeamUsers() {
       api.post('/users', {
         full_name: newUser.full_name,
         phone: newUser.phone,
-        mpin: newUser.mpin,
+        // A DSA sets their own MPIN with an OTP from the WhatsApp link, so none is sent for them.
+        ...(newUser.role === 'dsa' ? {} : { mpin: newUser.mpin }),
         role: newUser.role,
         reporting_to: newUser.reporting_to,
         branch_id: newUser.branch_id,
@@ -328,7 +329,10 @@ export default function TeamUsers() {
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['team-hierarchy'] });
       if (data?.dsa_invite) {
-        toast.success('User created as an executive and a DSA invite was sent. The role changes to DSA only after approval.');
+        // The DSA sets their own MPIN with an OTP, from the WhatsApp link (or app.finonest.com/dsa/signup if it did not go).
+        toast.success(data?.whatsapp === 'sent'
+          ? 'DSA invite sent on WhatsApp. They set their own MPIN with an OTP, then complete the application. The role changes to DSA only after approval.'
+          : 'DSA invite created, but the WhatsApp could not be sent. Ask them to open app.finonest.com/dsa/signup and set their MPIN with an OTP.');
       } else {
         toast.success('User created successfully!');
       }
@@ -716,7 +720,7 @@ export default function TeamUsers() {
                   { label: 'Full Name', key: 'full_name', type: 'text', placeholder: 'Enter full name', icon: User },
                   { label: 'Phone Number', key: 'phone', type: 'tel', placeholder: '10-digit number', icon: Phone, maxLength: 10 },
                   { label: 'MPIN', key: 'mpin', type: 'password', placeholder: '4-digit MPIN', icon: Shield, maxLength: 4 },
-                ].map(({ label, key, type, placeholder, icon: Icon, maxLength }) => (
+                ].filter(({ key }) => !(key === 'mpin' && newUser.role === 'dsa')).map(({ label, key, type, placeholder, icon: Icon, maxLength }) => (
                   <div key={key}>
                     <label className="block text-sm font-medium text-foreground mb-1.5">
                       {label} <span className="text-red-500">*</span>
@@ -804,7 +808,7 @@ export default function TeamUsers() {
                       createUser.isPending ||
                       (needsBranch(newUser.role) && !newUser.branch_id) ||
                       (newUser.role === 'dsa' && user?.role !== 'sales_manager' && !newUser.reporting_to) ||
-                      !newUser.full_name || !newUser.phone || !newUser.mpin
+                      !newUser.full_name || !newUser.phone || (newUser.role !== 'dsa' && !newUser.mpin)
                     }
                     className="flex-1 py-2.5 rounded-xl bg-accent text-accent-foreground hover:opacity-90 transition-opacity text-sm font-semibold disabled:opacity-50"
                   >

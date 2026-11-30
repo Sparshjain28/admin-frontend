@@ -5,7 +5,7 @@ import RequestsTable from '@/components/RequestsTable';
 import DraggableDocumentViewer from '@/components/DraggableDocumentViewer';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { API_URL, getAuthHeaders } from '@/lib/api';
+import { API_URL } from '@/lib/api';
 
 export default function RCLimitPayments() {
   const { user } = useAuth();
@@ -21,7 +21,9 @@ export default function RCLimitPayments() {
   const { data: rawWithdrawals = [], isLoading } = useQuery({
     queryKey: ['rc-limit-payout-withdrawals', user?.id],
     queryFn: async () => {
-      const response = await fetch(`${API_URL}/payouts/withdrawals`, { headers: getAuthHeaders() });
+      const response = await fetch(`${API_URL}/payouts/withdrawals`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+      });
       if (!response.ok) return [];
       return await response.json();
     },
@@ -40,7 +42,7 @@ export default function RCLimitPayments() {
       purpose: w.purpose || 'PAYOUT WITHDRAWAL',
       status:
         w.withdrawal_status === 'withdrawal_pending'
-          ? (w.accountant_approved_by ? 'accountant_approval' : 'pending')
+          ? (w.accountant_approved_by ? 'admin_approval' : 'accountant_approval')
           : w.withdrawal_status === 'accountant_approved'
           ? 'admin_approval'
           : w.withdrawal_status === 'withdrawal_paid'

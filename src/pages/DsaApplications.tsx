@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, AlertTriangle, ExternalLink, Loader2 } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, ExternalLink, Loader2, Download, CheckCircle2, Clock, ChevronsUpDown, Check, UserRound, Settings } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { useAuth } from '@/contexts/AuthContext';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { LANE_CORRECTABLE, LANE_EDITABLE, LANE_SECTIONS, STATUS_META, STEP_FIELDS, STEP_LABELS, laneOf, proofRuleOf, regComplete, regDocsOf, officePhotoNote, summaryRows, type Field } from '@/pages/dsa/dsaConfig';
-import { openDsaFile, uploadDsaFile } from '@/pages/dsa/dsaFiles';
+import { LANE_CORRECTABLE, LANE_EDITABLE, LANE_SECTIONS, STATUS_META, STEP_FIELDS, STEP_LABELS, laneOf, proofRuleOf, regComplete, regDocsOf, officePhotoNote, photoSlotTitle, summaryRows, type Field } from '@/pages/dsa/dsaConfig';
+import { openDsaFile, uploadDsaFile, downloadAgreementPdf } from '@/pages/dsa/dsaFiles';
+import { AgreementPdfViewer } from '@/pages/dsa/AgreementPdfViewer';
 import { recordRows } from '@/pages/dsa/dsaRecord';
 
 const FILTERS: { key: string; label: string }[] = [
@@ -21,14 +26,107 @@ const FILTERS: { key: string; label: string }[] = [
 
 const fmt = (d?: string) => (d ? new Date(d).toLocaleString() : '—');
 
-function StatusPill({ status }: { status: string }) {
+const FILE_KIND_LABELS: Record<string, string> = {
+  aadhaar_front: 'Aadhaar front', aadhaar_back: 'Aadhaar back', pan_front: 'PAN front', pan_back: 'PAN back',
+  office_photo: 'Office photo', registration: 'Registration document', authority: 'Authority proof',
+  gst_udyam_doc: 'GST / Udyam document', signed_agreement: 'Signed agreement',
+  aadhaar_digilocker: 'Aadhaar (DigiLocker)', pan_digilocker: 'PAN (DigiLocker)',
+};
+// How the KYC was done, for the note when no Aadhaar document image is stored.
+const KYC_SOURCE_LABELS: Record<string, string> = { digilocker: 'DigiLocker', aadhaar_otp: 'Aadhaar OTP', existing: 'the applicant\'s profile', new: 'typed details' };
+
+// Two tags under the applicant's name: Firm / Individual, then the business type (firm) or Office / Freelancer (individual).
+// A tag is left out until the applicant has chosen it.
+function TypeTags({ app }: { app: any }) {
+  // The type the applicant chose (the column alone says "individual" by default, even before they choose).
+  const type = app?.data?.type?.applicant_type;
+  const second = type === 'firm'
+    ? app?.data?.business_details?.business_type
+    : ({ office: 'Office', freelancer: 'Freelancer' } as Record<string, string>)[app?.data?.work_setup?.work_type];
+  if (!type) return null;
+  const tag = 'rounded-full border px-2.5 py-0.5 text-[11px] font-semibold';
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      <span className={`${tag} ${type === 'firm' ? 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300' : 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300'}`}>
+        {type === 'firm' ? 'Business' : 'Individual'}
+      </span>
+      {second && <span className={`${tag} border-border bg-muted text-foreground`}>{second}</span>}
+    </div>
+  );
+}
+
+// asExecutive: an approved application where the reviewer made the person an executive, not a DSA.
+function StatusPill({ status, asExecutive }: { status: string; asExecutive?: boolean }) {
   const m = STATUS_META[status];
-  return <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${m?.cls || ''}`}>{m?.label || status}</span>;
+  const label = status === 'approved' && asExecutive ? 'Approved as Executive' : (m?.label || status);
+  return <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${m?.cls || ''}`}>{label}</span>;
 }
 
 export default function DsaApplications() {
   const { id } = useParams();
   return id ? <Detail id={id} /> : <List />;
+}
+
+// ── KYC settings (DigiLocker on / off) ───────────────────────────────
+// Switched off when Surepass / DigiLocker is down: applicants then only see the Aadhaar and PAN upload on the KYC step.
+// Admin and sales manager can see it; only an admin can change it (the server checks this too).
+type DigilockerSetting = { enabled: boolean; updated_by_name: string | null; updated_at: string | null };
+
+function KycSettingsButton() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const [open, setOpen] = useState(false);
+  const [d, setD] = useState<DigilockerSetting | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    api.get('/dsa-applications/settings')
+      .then((res: { digilocker: DigilockerSetting }) => setD(res.digilocker))
+      .catch((e: Error) => toast.error(e.message || 'Could not load the settings'));
+  }, [open]);
+
+  const change = async (enabled: boolean) => {
+    setSaving(true);
+    try {
+      const res: { digilocker: DigilockerSetting } = await api.put('/dsa-applications/settings', { enabled });
+      setD(res.digilocker);
+      toast.success(enabled ? 'DigiLocker is ON for DSA KYC' : 'DigiLocker is OFF: applicants see only the document upload');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not save');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="icon" aria-label="DSA KYC settings" title="DSA KYC settings"><Settings size={16} /></Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 space-y-3">
+        <div className="text-sm font-semibold text-foreground">DSA KYC settings</div>
+        {!d ? (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 size={14} className="animate-spin" />Loading…</div>
+        ) : (
+          <>
+            <label className="flex items-start justify-between gap-3">
+              <span>
+                <span className="block text-sm font-medium text-foreground">KYC by DigiLocker</span>
+                <span className="block text-[11px] text-muted-foreground">
+                  {d.enabled ? 'Applicants can verify with DigiLocker or upload their Aadhaar and PAN.' : 'OFF: applicants see only the Aadhaar and PAN upload.'}
+                </span>
+              </span>
+              <Switch checked={d.enabled} disabled={!isAdmin || saving} onCheckedChange={change} aria-label="KYC by DigiLocker" />
+            </label>
+            <p className="text-[11px] text-muted-foreground">Switch it off when Surepass or DigiLocker is down. A DigiLocker login already started still finishes.</p>
+            {d.updated_at && <p className="text-[11px] text-muted-foreground">Last changed by {d.updated_by_name || 'an admin'} on {new Date(d.updated_at).toLocaleString('en-IN')}</p>}
+            {!isAdmin && <p className="text-[11px] text-amber-700 dark:text-amber-300">Only an admin can change this.</p>}
+          </>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 // ── List ─────────────────────────────────────────────────────────────
@@ -62,7 +160,10 @@ function List() {
   return (
     <div className="copyable mx-auto max-w-5xl p-4 sm:p-6">
       <div className="mb-4">
-        <h1 className="text-xl font-bold text-foreground">DSA Applications</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-xl font-bold text-foreground">DSA Applications</h1>
+          {!limited && <KycSettingsButton />}
+        </div>
         <p className="text-xs text-muted-foreground">
           {limited
             ? 'These are the DSA invites you sent. You can see the status only. Details and approval are with the admin and sales manager.'
@@ -92,7 +193,7 @@ function List() {
                 {!limited && <div className="text-xs text-muted-foreground">Invited by {r.requested_by_name || '—'}</div>}
                 <div className="text-xs text-muted-foreground">Updated {fmt(r.updated_at)}</div>
                 {r.flags > 0 && r.status === 'submitted' && <span className="flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300"><AlertTriangle size={12} />{r.flags} flag{r.flags > 1 ? 's' : ''}</span>}
-                <StatusPill status={r.status} />
+                <StatusPill status={r.status} asExecutive={r.intended?.approved_as === 'executive'} />
               </button>
             ))}
           </div>
@@ -105,8 +206,10 @@ function List() {
 // ── Detail ───────────────────────────────────────────────────────────
 
 function StepEditor({ step, app, onSave, onCancel }: { step: string; app: any; onSave: (data: any) => Promise<void>; onCancel: () => void }) {
-  const fields: Field[] = STEP_FIELDS[step] || [];
   const cur = app.data?.[step] || {};
+  // An Individual's Office / Freelancer choice is only kept for an application that already saved an office; any other
+  // Individual is always saved without an office (see the server), so the choice is not offered here.
+  const fields: Field[] = (STEP_FIELDS[step] || []).filter((f) => !(step === 'work_setup' && f.key === 'work_type' && cur.work_type !== 'office'));
   const [vals, setVals] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.key, f.key === 'account_number' ? '' : String(cur[f.key] ?? '')])));
   const [saving, setSaving] = useState(false);
   return (
@@ -141,7 +244,7 @@ function ProofSlot({ label, kind, appId, file, onUploaded }: { label: string; ki
       <div className="flex items-center gap-2 rounded-md border border-border p-2 text-xs">
         <span className="min-w-0 flex-1 truncate text-foreground">{file ? file.name : 'No file'}</span>
         {file && (
-          <button type="button" className="inline-flex items-center gap-1 text-primary" onClick={() => openDsaFile(file.id).catch((e) => toast.error(e.message))}>
+          <button type="button" className="inline-flex items-center gap-1 text-primary" onClick={() => openDsaFile(file.id, label).catch((e) => toast.error(e.message))}>
             <ExternalLink size={12} />View
           </button>
         )}
@@ -215,11 +318,63 @@ function ProofEditor({ appId, app, onSave, onCancel }: { appId: string; app: any
       <ProofSlot label="Authority proof" kind="authority" appId={appId} file={auth} onUploaded={setAuth} />
       <div className="flex gap-2">
         <Button size="sm" disabled={!canSave}
-          onClick={async () => { setSaving(true); try { await onSave({ reg_docs: picks.map((r) => ({ type: r.type, file_id: r.file.id })), reg_doc_number: regNumber, authority_doc_type: authType, authority_doc_file_id: auth ? auth.id : null, ...(d.office_photo_file_ids ? { office_photo_file_ids: d.office_photo_file_ids } : {}) }); } finally { setSaving(false); } }}>
+          onClick={async () => { setSaving(true); try { await onSave({ reg_docs: picks.map((r) => ({ type: r.type, file_id: r.file.id })), reg_doc_number: regNumber, authority_doc_type: authType, authority_doc_file_id: auth ? auth.id : null }); } finally { setSaving(false); } }}>
           {saving ? 'Saving…' : 'Save change'}
         </Button>
         <Button size="sm" variant="outline" onClick={onCancel}>Cancel</Button>
       </div>
+    </div>
+  );
+}
+
+// Searchable list of active sales managers, like the manager pick on the Add user screen.
+function SalesManagerPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [managers, setManagers] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    api.get('/dsa-applications/sales-managers')
+      .then((r: any) => setManagers(r?.managers || []))
+      .catch(() => toast.error('Could not load the sales managers'))
+      .finally(() => setLoading(false));
+  }, []);
+  const picked = managers.find((m) => String(m.id) === String(value));
+  const initials = (n: string) => (n || '?').split(/\s+/).slice(0, 2).map((x) => x[0]?.toUpperCase()).join('');
+  return (
+    <div className="space-y-1.5">
+      <label className="text-xs font-medium text-foreground">Reports to (Sales Manager) <span className="text-red-500">*</span></label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button type="button" className={`flex w-full items-center justify-between gap-2 rounded-lg border bg-background px-3 py-2 text-left text-sm transition hover:border-primary/60 focus:outline-none focus:ring-2 focus:ring-primary/30 ${picked ? 'border-primary/50' : 'border-border'}`}>
+            {picked ? (
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">{initials(picked.full_name)}</span>
+                <span className="min-w-0"><span className="block truncate font-medium text-foreground">{picked.full_name}</span><span className="block truncate text-[11px] text-muted-foreground">{picked.phone || picked.user_id}</span></span>
+              </span>
+            ) : (
+              <span className="flex items-center gap-2 text-muted-foreground"><UserRound size={16} />{loading ? 'Loading sales managers…' : 'Select a sales manager'}</span>
+            )}
+            <ChevronsUpDown size={14} className="shrink-0 text-muted-foreground" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-[--radix-popover-trigger-width] p-0">
+          <Command>
+            <CommandInput placeholder="Search by name or phone…" />
+            <CommandList className="max-h-60">
+              <CommandEmpty>No sales manager found.</CommandEmpty>
+              <CommandGroup>
+                {managers.map((m) => (
+                  <CommandItem key={m.id} value={`${m.full_name} ${m.phone || ''} ${m.user_id || ''}`} onSelect={() => { onChange(String(m.id)); setOpen(false); }} className="gap-2">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">{initials(m.full_name)}</span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-sm">{m.full_name}</span><span className="block truncate text-[11px] text-muted-foreground">{[m.phone, m.user_id].filter(Boolean).join(' · ')}</span></span>
+                    {String(m.id) === String(value) && <Check size={14} className="text-primary" />}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
@@ -233,11 +388,14 @@ function Detail({ id }: { id: string }) {
   const [note, setNote] = useState('');
   const [fixSteps, setFixSteps] = useState<string[]>([]);
   const [ack, setAck] = useState(false);
+  const [showAgreement, setShowAgreement] = useState(false);
+  const [managerId, setManagerId] = useState('');
 
   const load = useCallback(async () => {
     try {
       const r = await api.get(`/dsa-applications/${id}`);
       setRes(r);
+      setManagerId((cur) => cur || (r?.application?.intended?.reporting_to ? String(r.application.intended.reporting_to) : ''));
     } catch (e: any) {
       toast.error(e.message || 'Could not load the application');
     } finally {
@@ -259,6 +417,9 @@ function Detail({ id }: { id: string }) {
   const app = res.application;
   const user = res.user || {};
   const status = app.status as string;
+  // The server says when a send-back is possible: submitted, or filled in and waiting only for the agreement / eSign.
+  const canCorrect = res.can_request_correction ?? status === 'submitted';
+  const beforeAgreement = canCorrect && status !== 'submitted';
   const flags: any[] = app.checks || [];
   const canEdit = ['draft', 'submitted', 'correction_needed'].includes(status);
   const lane = laneOf(app);
@@ -272,8 +433,9 @@ function Detail({ id }: { id: string }) {
         <div>
           <h1 className="text-xl font-bold text-foreground">{user.full_name}</h1>
           <p className="text-xs text-muted-foreground">{user.phone} · {user.user_code} · current role {user.role} · {app.application_no}</p>
+          <TypeTags app={app} />
         </div>
-        <StatusPill status={status} />
+        <StatusPill status={status} asExecutive={app.intended?.approved_as === 'executive'} />
       </div>
 
       {flags.length > 0 && (
@@ -341,9 +503,19 @@ function Detail({ id }: { id: string }) {
                   {s === 'gst_udyam' && app.data.gst_udyam?.document_file_id && (
                     <div className="flex flex-wrap gap-3 pt-1">
                       <button type="button" className="inline-flex items-center gap-1 text-xs text-primary"
-                        onClick={() => openDsaFile(app.data.gst_udyam.document_file_id).catch((e) => toast.error(e.message))}>
+                        onClick={() => openDsaFile(app.data.gst_udyam.document_file_id, app.data.gst_udyam.gst_choice === 'Has GST' ? 'GST document' : 'Udyam document').catch((e) => toast.error(e.message))}>
                         <ExternalLink size={12} />View the {app.data.gst_udyam.gst_choice === 'Has GST' ? 'GST' : 'Udyam'} document
                       </button>
+                    </div>
+                  )}
+                  {s === 'kyc' && app.data.kyc?.source === 'digilocker' && (
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      {files.filter((f) => f.kind === 'aadhaar_digilocker' || f.kind === 'pan_digilocker').map((f) => (
+                        <button key={f.id} type="button" className="inline-flex items-center gap-1 text-xs text-primary"
+                          onClick={() => openDsaFile(f.id, FILE_KIND_LABELS[f.kind]).catch((e) => toast.error(e.message))}>
+                          <ExternalLink size={12} />View {FILE_KIND_LABELS[f.kind].toLowerCase()}
+                        </button>
+                      ))}
                     </div>
                   )}
                   {s === 'kyc' && app.data.kyc?.source === 'upload' && (
@@ -351,7 +523,7 @@ function Detail({ id }: { id: string }) {
                       {([['aadhaar_front', 'Aadhaar front'], ['aadhaar_back', 'Aadhaar back'], ['pan_front', 'PAN front'], ['pan_back', 'PAN back']] as [string, string][])
                         .filter(([k]) => app.data.kyc.files?.[k]).map(([k, label]) => (
                           <button key={k} type="button" className="inline-flex items-center gap-1 text-xs text-primary"
-                            onClick={() => openDsaFile(app.data.kyc.files[k]).catch((e) => toast.error(e.message))}>
+                            onClick={() => openDsaFile(app.data.kyc.files[k], label).catch((e) => toast.error(e.message))}>
                             <ExternalLink size={12} />View {label.toLowerCase()}
                           </button>
                         ))}
@@ -361,7 +533,7 @@ function Detail({ id }: { id: string }) {
                     <div className="flex flex-wrap gap-3 pt-1">
                       {(app.data.work_setup.office_photos as any[]).map((ph, i) => (
                         <button key={ph.id} type="button" className="inline-flex items-center gap-1 text-xs text-primary"
-                          onClick={() => openDsaFile(ph.id).catch((e) => toast.error(e.message))}>
+                          onClick={() => openDsaFile(ph.id, `Office photo ${i + 1}`).catch((e) => toast.error(e.message))}>
                           <ExternalLink size={12} />View office photo {i + 1} ({officePhotoNote(ph, app.data.location)})
                         </button>
                       ))}
@@ -378,10 +550,10 @@ function Detail({ id }: { id: string }) {
                   {s === 'business_proof' && (
                     <div className="flex flex-wrap gap-3 pt-1">
                       {[...regDocsOf(app.data.business_proof).map((r) => [r.type, r.file_id]), ['Authority proof', app.data.business_proof.authority_doc_file_id],
-                        ...((app.data.business_proof.office_photos || []) as any[]).map((ph, i) => [`Office photo ${i + 1} (${officePhotoNote(ph, app.data.firm_address)})`, ph.id])].map(([label, fid]) => (
+                        ...((app.data.business_proof.office_photos || []) as any[]).map((ph, i) => [`${photoSlotTitle(ph, i)} (${officePhotoNote(ph, app.data.firm_address)})`, ph.id])].map(([label, fid]) => (
                         fid ? (
                           <button key={`${label}-${fid}`} type="button" className="inline-flex items-center gap-1 text-xs text-primary"
-                            onClick={() => openDsaFile(fid as number).catch((e) => toast.error(e.message))}>
+                            onClick={() => openDsaFile(fid as number, String(label)).catch((e) => toast.error(e.message))}>
                             <ExternalLink size={12} />View {String(label).toLowerCase()}
                           </button>
                         ) : null
@@ -394,10 +566,96 @@ function Detail({ id }: { id: string }) {
               )}
             </div>
           ))}
-          <div className="rounded-xl border border-border bg-card p-4 text-xs text-muted-foreground">
-            <div>Mobile verified: {app.otp_verified ? 'Yes' : 'No'}</div>
-            <div>Consent: {app.consent ? `Accepted ${fmt(app.consent.accepted_at)}` : 'Not yet'}</div>
-            <div>Agreement: {app.agreement ? `Signed by ${app.agreement.signed_name} on ${fmt(app.agreement.accepted_at)}` : 'Not yet'}</div>
+          <div className="rounded-xl border border-border bg-card p-4">
+            <b className="text-sm text-foreground">All documents ({files.length})</b>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">Every file the applicant (or a reviewer) uploaded for this application.</p>
+            {files.length === 0 ? (
+              <p className="mt-2 text-xs text-muted-foreground">No documents uploaded.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-border">
+                {files.map((f, i) => {
+                  const same = files.filter((x) => x.kind === f.kind);
+                  // A firm's office photo is named by its slot (inside, building / gate, other) when it has one.
+                  const slotted = f.kind === 'office_photo' ? ((app.data?.business_proof?.office_photos || []) as any[]).find((x) => x.id === f.id && x.slot) : null;
+                  const label = slotted ? photoSlotTitle(slotted, 0) : (FILE_KIND_LABELS[f.kind] || f.kind) + (same.length > 1 ? ` ${same.indexOf(f) + 1}` : '');
+                  return (
+                    <li key={f.id ?? i} className="flex items-center justify-between gap-3 py-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-medium text-foreground">{label}</div>
+                        <div className="truncate text-muted-foreground">{f.name}{f.size ? ` · ${f.size < 1048576 ? `${Math.round(f.size / 1024)} KB` : `${(f.size / 1048576).toFixed(1)} MB`}` : ''}</div>
+                      </div>
+                      <button type="button" className="inline-flex shrink-0 items-center gap-1 text-primary"
+                        onClick={() => openDsaFile(f.id, label).catch((e) => toast.error(e.message))}>
+                        <ExternalLink size={12} />View
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {app.data?.kyc && !files.some((f) => ['aadhaar_front', 'aadhaar_digilocker'].includes(f.kind)) && (
+              <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                No Aadhaar document is stored for this application (KYC done with {KYC_SOURCE_LABELS[app.data.kyc.source] || 'the details given'}).
+                {app.data.kyc.source === 'digilocker' ? ' DigiLocker verified the details above; the document itself was not saved for this application.' : ' Ask the applicant to verify again with DigiLocker or upload the documents if you need them.'}
+              </p>
+            )}
+          </div>
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="flex items-center justify-between">
+              <b className="text-sm text-foreground">Channel Partner Agreement</b>
+              {app.agreement?.accepted_at ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  <CheckCircle2 size={12} />
+                  eSigned via Aadhaar
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                  <Clock size={12} />
+                  Pending Signature
+                </span>
+              )}
+            </div>
+
+            <div className="mt-2 space-y-1 text-xs text-muted-foreground">
+              <div>Mobile verified: <span className="font-medium text-foreground">{app.otp_verified ? 'Yes' : 'No'}</span></div>
+              <div>Consent: <span className="font-medium text-foreground">{app.consent ? `Accepted on ${fmt(app.consent.accepted_at)}` : 'Not yet'}</span></div>
+              <div>
+                Agreement Status:{' '}
+                <span className="font-medium text-foreground">
+                  {app.agreement?.accepted_at
+                    ? `Signed by ${app.agreement.signed_name} on ${fmt(app.agreement.accepted_at)}`
+                    : 'Pending (applicant has not eSigned yet)'}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-2 pt-2 border-t border-border">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="text-xs gap-1.5"
+                onClick={() => setShowAgreement(true)}
+              >
+                <ExternalLink size={12} />
+                {app.agreement?.accepted_at ? 'View Signed Agreement' : 'Preview Agreement'}
+              </Button>
+              {app.agreement?.accepted_at && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5"
+                  onClick={() => downloadAgreementPdf(app.id, app.agreement?.file_id, `Signed_Agreement_${app.application_no || app.id}.pdf`).catch((e) => toast.error(e.message))}
+                >
+                  <Download size={12} />
+                  Download Signed Agreement
+                </Button>
+              )}
+            </div>
+            <AgreementPdfViewer open={showAgreement} onOpenChange={setShowAgreement} appId={app.id}
+              fileId={app.agreement?.accepted_at ? app.agreement?.file_id : null}
+              title={app.agreement?.accepted_at ? `Signed Channel Partner Agreement · ${app.application_no || app.id}` : 'Channel Partner Agreement (preview)'}
+              filename={`${app.agreement?.accepted_at ? 'Signed_' : ''}Channel_Partner_Agreement_${app.application_no || app.id}.pdf`} />
           </div>
         </div>
 
@@ -405,22 +663,31 @@ function Detail({ id }: { id: string }) {
           {status === 'submitted' && (
             <div className="space-y-3 rounded-xl border border-border bg-card p-4">
               <b className="text-sm text-foreground">Make this user a DSA</b>
-              <p className="text-xs text-muted-foreground">Reporting, branch and DSA assignment are done from the user's page after approval.</p>
+              <p className="text-xs text-muted-foreground">Every DSA or Executive must report to a sales manager. Branch and other assignments can be changed later from the user's page.</p>
+              <SalesManagerPicker value={managerId} onChange={setManagerId} />
               {flags.length > 0 && (
                 <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={ack} onChange={(e) => setAck(e.target.checked)} /><span>I have checked the verification flags above.</span></label>
               )}
-              <Button className="w-full" disabled={busy || (flags.length > 0 && !ack)}
-                onClick={() => { if (window.confirm(`Approve ${user.full_name} as a DSA? Their role changes to DSA now.`)) act(() => api.post(`/dsa-applications/${id}/approve`, { ack_checks: ack, note }), 'Approved. The user is now a DSA'); }}>
+              <Button className="w-full" disabled={busy || !managerId || (flags.length > 0 && !ack)}
+                onClick={() => { if (window.confirm(`Approve ${user.full_name} as a DSA? Their role changes to DSA now.`)) act(() => api.post(`/dsa-applications/${id}/approve`, { ack_checks: ack, note, reporting_to: Number(managerId) }), 'Approved. The user is now a DSA'); }}>
                 Approve and make DSA
               </Button>
+              <Button variant="outline" className="w-full" disabled={busy || !managerId || (flags.length > 0 && !ack)}
+                onClick={() => { if (window.confirm(`Approve ${user.full_name} as an Executive? Their role changes to Executive now, reporting to the selected sales manager.`)) act(() => api.post(`/dsa-applications/${id}/approve`, { ack_checks: ack, note, reporting_to: Number(managerId), approve_as: 'executive' }), 'Approved. The user is now an Executive'); }}>
+                Approve as Executive
+              </Button>
+              {!managerId && <p className="text-center text-[11px] text-amber-700 dark:text-amber-400">Select a sales manager to enable approval.</p>}
             </div>
           )}
 
-          {['submitted', 'correction_needed'].includes(status) && (
+          {(canCorrect || ['submitted', 'correction_needed'].includes(status)) && (
             <div className="space-y-3 rounded-xl border border-border bg-card p-4">
-              {status === 'submitted' && (
+              {canCorrect && (
                 <>
                   <b className="text-sm text-foreground">Send back for correction</b>
+                  {beforeAgreement && (
+                    <p className="text-xs text-muted-foreground">The applicant has not signed the agreement yet. They fix the chosen steps, check the review and then sign.</p>
+                  )}
                   <div className="flex flex-wrap gap-1.5">
                     {LANE_CORRECTABLE[lane].map((s) => (
                       <button key={s} type="button" onClick={() => setFixSteps((p) => (p.includes(s) ? p.filter((x) => x !== s) : [...p, s]))}
@@ -429,14 +696,16 @@ function Detail({ id }: { id: string }) {
                   </div>
                 </>
               )}
-              <Input placeholder={status === 'submitted' ? 'Note for the applicant (required)' : 'Reason for rejection'} value={note} onChange={(e) => setNote(e.target.value)} />
+              <Input placeholder={canCorrect ? 'Note for the applicant (required)' : 'Reason for rejection'} value={note} onChange={(e) => setNote(e.target.value)} />
               <div className="flex gap-2">
-                {status === 'submitted' && (
+                {canCorrect && (
                   <Button variant="outline" className="flex-1" disabled={busy || fixSteps.length === 0 || note.trim().length < 3}
                     onClick={() => act(() => api.post(`/dsa-applications/${id}/request-correction`, { steps: fixSteps, note }), 'Sent back for correction')}>Request correction</Button>
                 )}
-                <Button variant="destructive" className="flex-1" disabled={busy || note.trim().length < 3}
-                  onClick={() => { if (window.confirm('Reject this application? The user stays in their current role.')) act(() => api.post(`/dsa-applications/${id}/reject`, { note }), 'Application rejected'); }}>Reject</Button>
+                {['submitted', 'correction_needed'].includes(status) && (
+                  <Button variant="destructive" className="flex-1" disabled={busy || note.trim().length < 3}
+                    onClick={() => { if (window.confirm('Reject this application? The user stays in their current role.')) act(() => api.post(`/dsa-applications/${id}/reject`, { note }), 'Application rejected'); }}>Reject</Button>
+                )}
               </div>
             </div>
           )}

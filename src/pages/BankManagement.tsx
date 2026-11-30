@@ -6,6 +6,7 @@ import { Building2, Search, Plus, TrendingUp, FileText, Edit, ChevronDown, Chevr
 import { BankFormModal } from '@/components/BankFormModal';
 import { BankImportModal } from '@/components/BankImportModal';
 import { BranchFormTable } from '@/components/BranchFormTable';
+import BranchServiceAreaDialog from '@/components/BranchServiceAreaDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -15,7 +16,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
-import { API_URL, API_BASE_URL, getAuthHeaders } from '@/lib/api';
+import { API_URL, API_BASE_URL } from '@/lib/api';
+
+const API = API_URL;
+const API_BASE = API_BASE_URL;
+const authHeader = () => ({ 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` });
 
 interface BranchData {
   id?: number;
@@ -60,7 +65,7 @@ function BranchesListDialog({ bankId, onClose, banks }: { bankId: number; onClos
   const { data: branches = [], isLoading, refetch } = useQuery({
     queryKey: ['bank-branches', bankId],
     queryFn: async () => {
-      const res = await fetch(`${API_URL}/banks/${bankId}/branches`, { headers: getAuthHeaders() });
+      const res = await fetch(`${API}/banks/${bankId}/branches`, { headers: authHeader() });
       if (!res.ok) return [];
       return res.json();
     },
@@ -78,7 +83,7 @@ function BranchesListDialog({ bankId, onClose, banks }: { bankId: number; onClos
         const cStr = String(c).trim();
         if (cStr) {
           if (cStr.toLowerCase() === 'loan') catsSet.add('Loan');
-          
+          else if (cStr.toLowerCase().includes('credit')) catsSet.add('Credit Card');
           else catsSet.add(cStr);
         }
       });
@@ -86,7 +91,9 @@ function BranchesListDialog({ bankId, onClose, banks }: { bankId: number; onClos
 
     branches.forEach((b: any) => {
       const prod = (b.product || '').toLowerCase();
-      
+      if (prod.includes('credit card') || prod.includes('cc')) {
+        catsSet.add('Credit Card');
+      }
       if (
         b.new_car_purchase || b.used_car_purchase || b.used_car_refinance_up || b.used_car_bt_top_up ||
         prod.includes('car') || prod.includes('loan') || prod.includes('ucl')
@@ -97,7 +104,7 @@ function BranchesListDialog({ bankId, onClose, banks }: { bankId: number; onClos
 
     if (catsSet.size === 0) {
       catsSet.add('Loan');
-      
+      catsSet.add('Credit Card');
     }
     return Array.from(catsSet);
   }, [currentBank, branches]);
@@ -142,6 +149,8 @@ function BranchesListDialog({ bankId, onClose, banks }: { bankId: number; onClos
         const prodLower = (b.product || '').toLowerCase();
         if (catLower === 'loan') {
           if (prodLower === 'credit card' || prodLower === 'cc') return false;
+        } else if (catLower === 'credit card' || catLower === 'credit_card') {
+          if (!prodLower.includes('credit card') && !prodLower.includes('credit_card') && !prodLower.includes('cc')) return false;
         } else {
           if (!prodLower.includes(catLower)) return false;
         }
@@ -290,6 +299,8 @@ export default function BankManagement() {
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [editBank, setEditBank] = useState<any>(null);
   const [branchesDialogOpen, setBranchesDialogOpen] = useState<number | null>(null);
+  const [areaBank, setAreaBank] = useState<{ id: number; name: string } | null>(null);
+  const [branchTableBank, setBranchTableBank] = useState<{ id: number; name: string } | null>(null);
   const [activeTab, setActiveTab] = useState('overview');
   const [branches, setBranches] = useState<BranchData[]>([]);
   const [editingRow, setEditingRow] = useState<number | null>(null);
@@ -298,7 +309,7 @@ export default function BankManagement() {
     queryKey: ['banks'],
     queryFn: async () => {
       const res = await fetch(`${API_URL}/banks`, {
-        headers: getAuthHeaders(),
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
       });
       if (!res.ok) throw new Error('Failed to fetch banks');
       return res.json();
@@ -312,7 +323,7 @@ export default function BankManagement() {
       const allBranchesData = [];
       for (const bank of banks) {
         try {
-          const res = await fetch(`${API_URL}/banks/${bank.id}/branches`, { headers: getAuthHeaders() });
+          const res = await fetch(`${API}/banks/${bank.id}/branches`, { headers: authHeader() });
           if (res.ok) {
             const bankBranches = await res.json();
             allBranchesData.push(...bankBranches.map(branch => ({ ...branch, bank_id: bank.id, bank_name: bank.name })));
@@ -362,7 +373,7 @@ export default function BankManagement() {
     queryKey: ['loans-for-banks'],
     queryFn: async () => {
       const res = await fetch(`${API_URL}/loans`, {
-        headers: getAuthHeaders(),
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
       });
       if (!res.ok) throw new Error('Failed to fetch loans');
       return res.json();
@@ -399,15 +410,15 @@ export default function BankManagement() {
 
       let res;
       if (branch.id) {
-        res = await fetch(`${API_URL}/banks/${branch.bank_id}/branches/${branch.id}`, {
+        res = await fetch(`${API}/banks/${branch.bank_id}/branches/${branch.id}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          headers: { ...authHeader(), 'Content-Type': 'application/json' },
           body: JSON.stringify(updateData)
         });
       } else {
-        res = await fetch(`${API_URL}/banks/${branch.bank_id}/branches`, {
+        res = await fetch(`${API}/banks/${branch.bank_id}/branches`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          headers: { ...authHeader(), 'Content-Type': 'application/json' },
           body: JSON.stringify(updateData)
         });
       }
@@ -634,7 +645,7 @@ export default function BankManagement() {
             const disbursed = bankLoans.filter(l => l.status === 'disbursed').length;
             const branchCount = bank.branches ? bank.branches.length : 0;
             const logoUrl = bank.logo_url
-              ? (bank.logo_url.startsWith('http') ? bank.logo_url : `${API_BASE_URL}/${bank.logo_url.replace(/^\//, '')}`)
+              ? (bank.logo_url.startsWith('http') ? bank.logo_url : `${API_BASE}/${bank.logo_url.replace(/^\//, '')}`)
               : '';
             const isActive = bank.status === 'active';
 
@@ -688,6 +699,22 @@ export default function BankManagement() {
                 <div className="flex items-center gap-3 flex-shrink-0" onClick={e => e.stopPropagation()}>
                   <button
                     type="button"
+                    onClick={() => setAreaBank(bank)}
+                    className="px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-xs font-semibold shadow-xs transition-colors whitespace-nowrap inline-flex items-center gap-1"
+                    title="Where this bank serves: states, pincodes and map zones for all its branches"
+                  >
+                    <MapPin className="w-3.5 h-3.5" /> Service Area
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBranchTableBank(bank)}
+                    className="px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
+                    title="Branches of this bank, with each branch's own service area"
+                  >
+                    Branches
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => navigate('/product-management', { state: { bankId: bank.id, bankName: bank.name } })}
                     className="px-4 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-foreground text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
                   >
@@ -718,6 +745,22 @@ export default function BankManagement() {
         />
       )}
       <BankImportModal open={importModalOpen} onClose={() => setImportModalOpen(false)} onSuccess={refetch} />
+      {areaBank && (
+        <BranchServiceAreaDialog
+          bankId={areaBank.id}
+          bankName={areaBank.name}
+          onClose={() => setAreaBank(null)}
+          onSaved={() => {}}
+        />
+      )}
+      {branchTableBank && (
+        <BranchFormTable
+          branch={{ bank_id: branchTableBank.id }}
+          banks={banks}
+          onClose={() => setBranchTableBank(null)}
+          onSuccess={() => { refetch(); }}
+        />
+      )}
     </div>
   );
 }

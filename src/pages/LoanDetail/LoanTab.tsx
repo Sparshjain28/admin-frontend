@@ -1,6 +1,7 @@
 import { IndianRupee, FileText, Building2 } from 'lucide-react';
 import { formatCurrency } from '@/lib/mock-data';
 import { Card, Field, EditProps } from './shared';
+import PriceJourneyCard from './PriceJourneyCard';
 import { useAuth } from '@/contexts/AuthContext';
 
 interface LoanTabProps extends EditProps {
@@ -154,8 +155,9 @@ export default function LoanTab({
           )}
         </Card>
 
-        {/* Application Stage Details */}
-        <Card title="Application Stage Details" icon={<FileText size={16} />} iconBg="bg-[#0024A2]/10" iconColor="text-[#0024A2]" accent="border-purple-200/50">
+        {/* Application Stage Details + Price Journey */}
+        <div className="space-y-4">
+          <Card title="Application Stage Details" icon={<FileText size={16} />} iconBg="bg-[#0024A2]/10" iconColor="text-[#0024A2]" accent="border-purple-200/50">
           {(() => {
             let history: any[] = [];
             try {
@@ -208,7 +210,10 @@ export default function LoanTab({
               </div>
             );
           })()}
-        </Card>
+          </Card>
+
+          <PriceJourneyCard loan={loan} />
+        </div>
       </div>
 
       {/* Other Details */}

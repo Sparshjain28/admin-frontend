@@ -9,7 +9,7 @@ import DraggableDocumentViewer from '@/components/DraggableDocumentViewer';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import html2canvas from 'html2canvas';
-import { API_URL, getAuthHeaders } from '@/lib/api';
+import { API_URL } from '@/lib/api';
 
 const ROLE_SHORT_LABELS: Record<string, string> = {
   executive: 'Executive',
@@ -31,7 +31,7 @@ function ApprovedPayments({ folio, onOpenViewer }: { folio: any; onOpenViewer?: 
       if (folio.bill_number) params.append('billNumber', folio.bill_number);
       const res = await fetch(
         `${API_URL}/accountant/payments?${params}`,
-        { headers: getAuthHeaders() }
+        { headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` } }
       );
       if (!res.ok) return [];
       const data = await res.json();
@@ -68,6 +68,7 @@ export default function FolioDetails() {
     }
   }, [loanId, navigate]);
 
+
   const [showEdit, setShowEdit] = useState(false);
   const [saving, setSaving] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState('');
@@ -82,7 +83,7 @@ export default function FolioDetails() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...getAuthHeaders()
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
         }
       });
       const data = await response.json();
@@ -92,7 +93,7 @@ export default function FolioDetails() {
       queryClient.invalidateQueries({ queryKey: ['folio-ledger'] });
 
       if (response.ok && data.success) {
-        toast.success('Synced with Tally', { description: data.message || 'Updated folio ledger entries from Tally.' });
+        toast.success('Synced with Tally', { description: data.message || 'Updated bill ledger entries from Tally.' });
       } else {
         toast.error('Sync Error', { description: data.error || 'Failed to sync with Tally.' });
       }
@@ -156,7 +157,7 @@ export default function FolioDetails() {
       try {
         const res = await fetch(
           `${API_URL}/loans?search=${encodeURIComponent(searchQuery)}`,
-          { headers: getAuthHeaders() }
+          { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` } }
         );
         if (res.ok) {
           const data = await res.json();
@@ -191,7 +192,7 @@ export default function FolioDetails() {
           const res = await fetch(
             `${API_URL}/accountant/folio-accounts`,
             {
-              headers: getAuthHeaders(),
+              headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
             }
           );
           if (!res.ok) return null;
@@ -211,7 +212,7 @@ export default function FolioDetails() {
         const res = await fetch(
           `${API_URL}/accountant/folio-accounts`,
           {
-            headers: getAuthHeaders(),
+            headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
           }
         );
         if (!res.ok) return null;
@@ -228,10 +229,11 @@ export default function FolioDetails() {
   });
 
   useEffect(() => {
-    if (folio?.loan_id) {
-      navigate(`/loans/${folio.loan_id}/payments`, { replace: true });
+    const targetLoan = folio?.loan_id || folio?.linked_loan_id;
+    if (targetLoan) {
+      navigate(`/loans/${targetLoan}/payments`, { replace: true });
     }
-  }, [folio?.loan_id, navigate]);
+  }, [folio?.loan_id, folio?.linked_loan_id, navigate]);
 
   const hierarchyChain = useMemo(() => {
     if (!folio) return [];
@@ -253,7 +255,8 @@ export default function FolioDetails() {
     };
     const result: Array<{ name: string, role: string }> = [];
     if (folio.created_by_name) {
-      result.push({ name: folio.created_by_name, role: ROLE_LABELS[folio.created_by_role] || folio.created_by_role || 'Executive' });
+      result.push({ name: 
+        folio.created_by_name, role: ROLE_LABELS[folio.created_by_role] || folio.created_by_role || 'Executive' });
     }
     if (folio.hierarchy && folio.hierarchy.length > 0) {
       folio.hierarchy.forEach((h: any) => {
@@ -268,7 +271,7 @@ export default function FolioDetails() {
     queryKey: ['lenders-for-folio-edit'],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/banks`, {
-        headers: getAuthHeaders()
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
       });
       if (!response.ok) return [];
       return await response.json();
@@ -366,7 +369,7 @@ export default function FolioDetails() {
         `${API_URL}/accountant/folio-accounts/${folio.id}/payment-received`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
           body: JSON.stringify({ amount: parseFloat(paymentAmount), remarks: paymentRemarks }),
         }
       );
@@ -424,7 +427,7 @@ export default function FolioDetails() {
   }
 
   if (!folio) {
-    return <div className="py-20 text-center text-muted-foreground">Folio not found</div>;
+    return <div className="py-20 text-center text-muted-foreground">Bill not found</div>;
   }
 
   return (
@@ -547,7 +550,7 @@ export default function FolioDetails() {
           </div>
         ) : (
           <div className="bg-card p-3 rounded-lg border border-border shadow-sm flex items-center justify-between">
-            <p className="text-muted-foreground text-sm">No loan linked to this folio yet</p>
+            <p className="text-muted-foreground text-sm">No loan linked to this bill yet</p>
             <button onClick={() => setShowEdit(true)} className="px-3 py-1 bg-blue-600 text-white rounded text-xs font-semibold hover:bg-blue-700">Map Loan</button>
           </div>
         )}
@@ -588,8 +591,8 @@ export default function FolioDetails() {
         ) : (
           <div className="lg:grid lg:grid-cols-3 gap-2">
             <div className="bg-card p-3 rounded-lg border border-border shadow-sm flex items-center justify-between col-span-3">
-              <p className="text-muted-foreground text-sm">No loan linked to this folio yet</p>
-              <button onClick={() => setShowEdit(true)} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 transition">Map Loan to Folio</button>
+              <p className="text-muted-foreground text-sm">No loan linked to this bill yet</p>
+              <button onClick={() => setShowEdit(true)} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 transition">Map Loan to Bill</button>
             </div>
           </div>
         )}
@@ -621,7 +624,7 @@ export default function FolioDetails() {
         <div className="fixed inset-0 flex items-start sm:items-center justify-center bg-black/40 backdrop-blur-sm z-50 p-4 overflow-y-auto">
           <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-3xl max-h-[75vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
-              <h2 className="text-sm font-bold text-foreground">Edit Folio</h2>
+              <h2 className="text-sm font-bold text-foreground">Edit Bill</h2>
               <button type="button" onClick={() => setShowEdit(false)} className="p-1 text-muted-foreground hover:bg-muted rounded-lg transition-colors"><X size={16} /></button>
             </div>
             <div className="flex-1 overflow-y-auto p-4">
@@ -908,7 +911,7 @@ export default function FolioDetails() {
                   }
                   const res = await fetch(`${API_URL}/accountant/folio-accounts/${folio.id}`, {
                     method: 'PUT',
-                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
                     body: JSON.stringify(body),
                   });
                   if (!res.ok) {
@@ -917,10 +920,10 @@ export default function FolioDetails() {
                   }
                   queryClient.invalidateQueries({ queryKey: ['folio-detail'] });
                   queryClient.invalidateQueries({ queryKey: ['folio-accounts'] });
-                  toast.success('Folio details updated');
+                  toast.success('Bill details updated');
                   setShowEdit(false);
                 } catch (err: any) {
-                  toast.error(err.message || 'Failed to update folio');
+                  toast.error(err.message || 'Failed to update bill');
                 } finally {
                   setSaving(false);
                 }

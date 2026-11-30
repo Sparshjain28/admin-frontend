@@ -1,17 +1,25 @@
 // Shared labels / field definitions for the DSA onboarding screens
 // (applicant wizard: BecomeDsa.tsx, reviewer screens: DsaApplications.tsx).
 
-// Business proof step: the documents each business type uploads, then 3 to 4 photos of the office (every firm).
+// Business proof step: the documents each business type may upload (all optional), then the 4 office photos (every firm).
 // Registration: pick 'one' = choose one of the documents (required: false = it may be left out); pick 'each' = one upload box per
-// document, all required except those listed in optional. A sole proprietorship, a partnership and an HUF already gave GST / Udyam,
-// so nothing is required from them here (registration or authority). The backend (REG_RULES) holds the same rules.
+// document, those listed in optional may be left out. Every business already gave GST / Udyam, so for every type the registration
+// documents and the authority proof are optional. The backend (REG_RULES) holds the same rules.
 // HUF has no RBI list, so its documents are ours.
 export type RegRule = { pick: 'one' | 'each'; docs: string[]; optional: string[]; required?: boolean };
-export const FIRM_PHOTO_MIN = 3;
-export const FIRM_PHOTO_MAX = 4;
+// Exactly 4 office photos, one per slot: 1 inside, 1 of the building / gate, 2 others. Required even when the documents are skipped.
+export type FirmPhotoSlot = 'interior' | 'building' | 'other';
+export const FIRM_PHOTO_SLOTS: FirmPhotoSlot[] = ['interior', 'building', 'other', 'other'];
+export const FIRM_PHOTO_SLOT_LABEL: Record<FirmPhotoSlot, string> = { interior: 'Inside the office', building: 'Building / gate', other: 'Other' };
+// Reviewer label of a firm's office photo: its slot when one was given, else its number.
+export const photoSlotTitle = (ph: { slot?: string } | undefined, i: number) =>
+  ph?.slot && ph.slot in FIRM_PHOTO_SLOT_LABEL ? `Office photo: ${FIRM_PHOTO_SLOT_LABEL[ph.slot as FirmPhotoSlot]}` : `Office photo ${i + 1}`;
+export const FIRM_PHOTO_MIN = FIRM_PHOTO_SLOTS.length;
+export const FIRM_PHOTO_MAX = FIRM_PHOTO_SLOTS.length;
 const COMPANY_AUTH = ['Board Resolution', 'Power of Attorney'];
 const PARTNER_AUTH = ['Partnership Letter', 'Power of Attorney'];
-const COMPANY_REG: RegRule = { pick: 'each', docs: ['Certificate of Incorporation', 'Memorandum of Association (MOA)', 'Articles of Association (AOA)'], optional: [] };
+const COMPANY_DOCS = ['Certificate of Incorporation', 'Memorandum of Association (MOA)', 'Articles of Association (AOA)'];
+const COMPANY_REG: RegRule = { pick: 'each', docs: COMPANY_DOCS, optional: COMPANY_DOCS };
 type ProofRule = { registration: RegRule; authority: string[]; authorityRequired: boolean; hint: string };
 export const BUSINESS_PROOF_DOCS: Record<string, ProofRule> = {
   'Sole Proprietorship': {
@@ -25,12 +33,12 @@ export const BUSINESS_PROOF_DOCS: Record<string, ProofRule> = {
     hint: 'Optional. Your GST or Udyam is already taken. You can add the partnership deed and the registration certificate (if registered).',
   },
   LLP: {
-    registration: { pick: 'each', docs: ['Certificate of Incorporation', 'LLP Agreement'], optional: [] },
-    authority: PARTNER_AUTH, authorityRequired: true,
-    hint: 'Upload both documents.',
+    registration: { pick: 'each', docs: ['Certificate of Incorporation', 'LLP Agreement'], optional: ['Certificate of Incorporation', 'LLP Agreement'] },
+    authority: PARTNER_AUTH, authorityRequired: false,
+    hint: 'Optional. Your GST or Udyam is already taken. You can add the certificate of incorporation and the LLP agreement.',
   },
-  'Private Limited': { registration: COMPANY_REG, authority: COMPANY_AUTH, authorityRequired: true, hint: 'Upload all three documents.' },
-  'Public Limited': { registration: COMPANY_REG, authority: COMPANY_AUTH, authorityRequired: true, hint: 'Upload all three documents.' },
+  'Private Limited': { registration: COMPANY_REG, authority: COMPANY_AUTH, authorityRequired: false, hint: 'Optional. Your GST or Udyam is already taken. You can add the COI, MOA and AOA.' },
+  'Public Limited': { registration: COMPANY_REG, authority: COMPANY_AUTH, authorityRequired: false, hint: 'Optional. Your GST or Udyam is already taken. You can add the COI, MOA and AOA.' },
   HUF: {
     registration: { pick: 'each', docs: ['HUF Deed / Declaration'], optional: ['HUF Deed / Declaration'] },
     authority: ['Power of Attorney', 'Other'], authorityRequired: false,

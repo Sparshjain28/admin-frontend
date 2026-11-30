@@ -5,14 +5,18 @@ import { useNavigate } from 'react-router-dom';
 import { Calendar, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, Download, Eye, FileText, Filter, Loader2, Search, X, Zap } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
-import { api, API_URL, getAuthHeaders } from '@/lib/api';
+import { api, API_URL } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import RtoSummaryBar from '@/components/rto/RtoSummaryBar';
 import { RtoFlagBadge, TxnCell, RcCell, txnText, rcText, istDateTime, istShort } from '@/components/rto/rtoShared';
 
 const getPddDays = (loan: any): number | null => {
   if (!loan.disbursement_date) return null;
-  const days = Math.floor((Date.now() - new Date(loan.disbursement_date).getTime()) / 86400000);
+  const isCompleted = String(loan.pdd_status || '').toLowerCase() === 'completed';
+  const endTimestamp = isCompleted
+    ? new Date(loan.pdd_completed_at || loan.updated_at || Date.now()).getTime()
+    : Date.now();
+  const days = Math.floor((endTimestamp - new Date(loan.disbursement_date).getTime()) / 86400000);
   return days >= 1 ? days : null;
 };
 
@@ -92,6 +96,7 @@ export default function PDDTracking() {
   const isAdmin = user?.role === 'admin';
   const isLoanOps = user?.role === 'loan_operations';
   const isOps = user?.role === 'operation_team' || user?.role === 'ops_team' || isLoanOps;
+  const isBranchManagerOrDsa = user?.role === 'branch_manager' || user?.role === 'dsa';
   const canUpdatePdd = user?.role === 'admin' || isOps;
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [isProcessingRc, setIsProcessingRc] = useState(false);
@@ -101,59 +106,76 @@ export default function PDDTracking() {
     setIsProcessingRc(true);
     let successCount = 0;
 
-    // Selection can span pages, so read each selected loan from what has been loaded.
-    const selected = Array.from(selectedIds).map(id => seenLoansRef.current.get(id)).filter(Boolean);
-    for (const loan of selected) {
-      if (!loan.vehicle_number) continue;
-      try {
-        const res = await fetch(
-          `${API_URL}/rc-verification/lookup`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...getAuthHeaders(),
-            },
-            body: JSON.stringify({
-              rc_number: loan.vehicle_number,
-              _source: 'pdd-process',
-              force_fresh: true,
-            }),
-          }
-        );
-        const data = await res.json();
-        const rc = data?.data;
-        if (data.success && rc) {
-          const rcDetails = rc.rc_details || rc.rc_data || rc;
-          const extractedFinancer = rcDetails.financer || rcDetails.finance_details?.financer;
-          const isNotFinanced = rcDetails.financed === false || rcDetails.finance_status === 'Not Financed';
-          const newHpn = extractedFinancer ? extractedFinancer : (isNotFinanced ? 'NO HPN' : '');
+    // Selection can span pages, so read each selected loan from what has been loaded or visibleLoans
+    const selected = Array.from(selectedIds)
+      .map(id => seenLoansRef.current.get(id) || visibleLoans.find((l: any) => l.id === id))
+      .filter(Boolean);
 
-          const putRes = await fetch(
-            `${API_URL}/loans/${loan.id}`,
-            {
-              method: 'PUT',
-              headers: {
-                'Content-Type': 'application/json',
-                ...getAuthHeaders(),
-              },
-              body: JSON.stringify({ new_hpn: newHpn }),
+    const validLoans = selected.filter((l: any) => l.vehicle_number);
+
+    if (validLoans.length === 0) {
+      toast.error('No vehicle numbers found in selected cases.');
+      setIsProcessingRc(false);
+      return;
+    }
+
+    // Process in concurrent batches of 6 at a single time
+    const BATCH_SIZE = 6;
+    for (let i = 0; i < validLoans.length; i += BATCH_SIZE) {
+      const chunk = validLoans.slice(i, i + BATCH_SIZE);
+      await Promise.allSettled(
+        chunk.map(async (loan: any) => {
+          try {
+            const res = await fetch(
+              `${API_URL}/rc-verification/lookup`,
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${localStorage.getItem('auth_token')}`,
+                },
+                body: JSON.stringify({
+                  rc_number: loan.vehicle_number,
+                  _source: 'pdd-process',
+                  force_fresh: true,
+                }),
+              }
+            );
+            const data = await res.json();
+            const rc = data?.data;
+            if (data?.success && rc) {
+              const rcDetails = rc.rc_details || rc.rc_data || rc;
+              const extractedFinancer = rcDetails.financer || rcDetails.finance_details?.financer;
+              const isNotFinanced = rcDetails.financed === false || rcDetails.finance_status === 'Not Financed';
+              const newHpn = extractedFinancer ? extractedFinancer : (isNotFinanced ? 'NO HPN' : '');
+
+              const putRes = await fetch(
+                `${API_URL}/loans/${loan.id}`,
+                {
+                  method: 'PUT',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${localStorage.getItem('auth_token')}`,
+                  },
+                  body: JSON.stringify({ new_hpn: newHpn }),
+                }
+              );
+              if (putRes.ok) {
+                successCount++;
+              }
             }
-          );
-          if (putRes.ok) {
-            successCount++;
+          } catch (e) {
+            console.error('RC lookup error:', e);
           }
-        }
-      } catch (e) {
-        console.error('RC lookup error:', e);
-      }
+        })
+      );
     }
 
     setIsProcessingRc(false);
     setSelectedIds(new Set());
     queryClient.invalidateQueries({ queryKey: ['pdd-management-loans'] });
     if (successCount > 0) {
-      toast.success(`Successfully processed and updated ${successCount} RC(s)!`);
+      toast.success(`Successfully batch processed and updated ${successCount} RC(s)!`);
     } else {
       toast.error('Failed to process the selected RC(s).');
     }
@@ -168,7 +190,7 @@ export default function PDDTracking() {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            ...getAuthHeaders(),
+            Authorization: `Bearer ${localStorage.getItem('auth_token')}`,
           },
           body: JSON.stringify({ pdd_status: status }),
         }
@@ -193,7 +215,7 @@ export default function PDDTracking() {
           `${API_URL}/loans/${id}`,
           {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
             body: JSON.stringify({ pdd_status: status }),
           }
         ).catch(() => { })
@@ -348,7 +370,7 @@ export default function PDDTracking() {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
-  const hasManagerNameFilter = !isAdmin && !isSalesManager;
+  const hasManagerNameFilter = !isAdmin && !isSalesManager && !isBranchManagerOrDsa;
   const { data: managerNames = [] } = useQuery<string[]>({
     queryKey: ['pdd-manager-names'],
     queryFn: async () => {
@@ -370,7 +392,7 @@ export default function PDDTracking() {
         ]);
       return flatten(tree).filter(m => m.id && m.name);
     },
-    enabled: isSalesManager,
+    enabled: isSalesManager || isBranchManagerOrDsa,
   });
 
   const { data: userList = [] } = useQuery({
@@ -391,9 +413,14 @@ export default function PDDTracking() {
     enabled: userTypeFilter === 'dsa' || userTypeFilter === 'branch_manager' || userTypeFilter === 'sales_manager' || userTypeFilter === 'executive' || userTypeFilter === 'team_leader',
   });
 
-  // For Sales Manager: derive user list directly from their hierarchy
+  // For Sales Manager and BM/DSA: derive user list directly from their hierarchy
   // (by-role API is admin-only). For admin: use the by-role API result as-is.
   const filteredUserList = useMemo(() => {
+    if (isBranchManagerOrDsa) {
+      if (userTypeFilter === 'executive') return smTeamMembers.filter((m: any) => m.role === 'executive');
+      if (userTypeFilter === 'team_leader') return smTeamMembers.filter((m: any) => m.role === 'team_leader');
+      return [];
+    }
     if (isSalesManager) {
       if (userTypeFilter === 'dsa') return smTeamMembers.filter((m: any) => m.role === 'dsa');
       if (userTypeFilter === 'branch_manager') return smTeamMembers.filter((m: any) => m.role === 'branch_manager');
@@ -401,7 +428,7 @@ export default function PDDTracking() {
     }
     // Admin: use the by-role API result directly (covers dsa, branch_manager, sales_manager)
     return userList;
-  }, [userList, isSalesManager, userTypeFilter, smTeamMembers]);
+  }, [userList, isSalesManager, isBranchManagerOrDsa, userTypeFilter, smTeamMembers]);
 
   // Fetch all banks for lender filter
   const { data: allBanks = [] } = useQuery({
@@ -568,7 +595,7 @@ export default function PDDTracking() {
             className={`px-3 py-1.5 bg-emerald-100 text-emerald-700 hover:bg-emerald-200 rounded-md font-semibold text-xs flex items-center gap-1.5 transition-colors shadow-sm ${isProcessingRc ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
             {isProcessingRc ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
-            {isProcessingRc ? 'Processing...' : 'Process RC'}
+            {isProcessingRc ? `Processing ${selectedIds.size} RCs...` : 'Process RC'}
           </button>
           <button
             onClick={() => handleBulkPddStatus('In Progress')}
@@ -598,7 +625,7 @@ export default function PDDTracking() {
         <select value={daysFilter} onChange={event => setFilter(setDaysFilter, event.target.value)} className="h-7 flex-shrink-0 rounded-lg border border-border bg-background px-1 text-xs text-foreground min-w-[6rem]">
           <option value="all">All PDD Days</option><option value="1-30">1–30</option><option value="31-45">31–45</option><option value="46-60">46–60</option><option value="61-90">61–90</option><option value="90+">90+</option>
         </select>
-        {!isAdmin && !isSalesManager && <select value={managerFilter} onChange={event => setFilter(setManagerFilter, event.target.value)} className="h-7 flex-shrink-0 rounded-lg border border-border bg-background px-1 text-xs text-foreground min-w-[6rem]"><option value="all">All Managers</option>{filterOptions.managers.map(name => <option key={name}>{name}</option>)}</select>}
+        {!isBranchManagerOrDsa && !isAdmin && !isSalesManager && <select value={managerFilter} onChange={event => setFilter(setManagerFilter, event.target.value)} className="h-7 flex-shrink-0 rounded-lg border border-border bg-background px-1 text-xs text-foreground min-w-[6rem]"><option value="all">All Managers</option>{filterOptions.managers.map(name => <option key={name}>{name}</option>)}</select>}
         {isAdmin && (() => {
           const roleLabel: Record<string, string> = { sales_manager: 'SM', branch_manager: 'BM', dsa: 'DSA', team_leader: 'TL', executive: 'Exec' };
           const selectedManagerName = managerFilter !== 'all' ? (allManagerUsers.find((u: any) => u.id === managerFilter)?.name ?? 'All Managers') : 'All Managers';
@@ -817,13 +844,17 @@ export default function PDDTracking() {
           }}
         >
           <option value="all">All User Types</option>
-          <option value="dsa">DSA</option>
-          <option value="branch_manager">Branch Manager</option>
-          {!isSalesManager && <option value="sales_manager">Sales Manager</option>}
-          {(userTypeFilter === 'dsa' || userTypeFilter === 'branch_manager' || userTypeFilter === 'sales_manager') && filteredUserList.length > 0 && (
+          {!isBranchManagerOrDsa && <option value="dsa">DSA</option>}
+          {!isBranchManagerOrDsa && <option value="branch_manager">Branch Manager</option>}
+          {!isBranchManagerOrDsa && !isSalesManager && <option value="sales_manager">Sales Manager</option>}
+          {isBranchManagerOrDsa && <option value="executive">Executive</option>}
+          {isBranchManagerOrDsa && <option value="team_leader">Team Leader</option>}
+          {(userTypeFilter === 'dsa' || userTypeFilter === 'branch_manager' || userTypeFilter === 'sales_manager' || userTypeFilter === 'executive' || userTypeFilter === 'team_leader') && filteredUserList.length > 0 && (
             <optgroup label={
               userTypeFilter === 'dsa' ? 'DSA Users' :
-                userTypeFilter === 'branch_manager' ? 'Branch Managers' : 'Sales Managers'
+                userTypeFilter === 'branch_manager' ? 'Branch Managers' :
+                  userTypeFilter === 'sales_manager' ? 'Sales Managers' :
+                    userTypeFilter === 'executive' ? 'Executives' : 'Team Leaders'
             }>
               {filteredUserList.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
             </optgroup>
@@ -847,7 +878,7 @@ export default function PDDTracking() {
             </div>
             <div className="max-h-[calc(88vh-136px)] space-y-4 overflow-y-auto px-5 py-4 pb-28">
               <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">PDD Days<select value={daysFilter} onChange={event => setFilter(setDaysFilter, event.target.value)} className="mt-1 block h-12 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="all">All PDD Days</option><option value="1-30">1–30</option><option value="31-45">31–45</option><option value="46-60">46–60</option><option value="61-90">61–90</option><option value="90+">90+</option></select></label>
-              {!isAdmin && !isSalesManager && <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Manager Filter<select value={managerFilter} onChange={event => setFilter(setManagerFilter, event.target.value)} className="mt-1 block h-12 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="all">All Managers</option>{filterOptions.managers.map(name => <option key={name}>{name}</option>)}</select></label>}
+              {!isBranchManagerOrDsa && !isAdmin && !isSalesManager && <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Manager Filter<select value={managerFilter} onChange={event => setFilter(setManagerFilter, event.target.value)} className="mt-1 block h-12 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="all">All Managers</option>{filterOptions.managers.map(name => <option key={name}>{name}</option>)}</select></label>}
               {isAdmin && (() => {
                 const roleLabel: Record<string, string> = { sales_manager: 'SM', branch_manager: 'BM', dsa: 'DSA', team_leader: 'TL', executive: 'Exec' };
                 const visibleUsers = managerSearch.trim()
@@ -947,7 +978,7 @@ export default function PDDTracking() {
                 )}
               </div>
               <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">PDD Status<select value={statusFilter} onChange={event => setFilter(setStatusFilter, event.target.value)} className="mt-1 block h-12 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="all">All PDD Status</option><option>Completed</option><option>WIP</option><option>Pending</option></select></label>
-              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">User Type<select value={userTypeFilter} onChange={event => { const value = event.target.value; setFilter(setUserTypeFilter, value); setSelectedUser(''); }} className="mt-1 block h-12 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="all">All User Type</option><option value="dsa">DSA</option><option value="branch_manager">Branch Manager</option>{!isSalesManager && <option value="sales_manager">Sales Manager</option>}</select></label>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">User Type<select value={userTypeFilter} onChange={event => { const value = event.target.value; setFilter(setUserTypeFilter, value); setSelectedUser(''); }} className="mt-1 block h-12 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="all">All User Type</option>{!isBranchManagerOrDsa && <option value="dsa">DSA</option>}{!isBranchManagerOrDsa && <option value="branch_manager">Branch Manager</option>}{!isBranchManagerOrDsa && !isSalesManager && <option value="sales_manager">Sales Manager</option>}{isBranchManagerOrDsa && <option value="executive">Executive</option>}{isBranchManagerOrDsa && <option value="team_leader">Team Leader</option>}</select></label>
               {userTypeFilter === 'dsa' && (
                 <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">DSA<select value={selectedUser} onChange={event => setFilter(setSelectedUser, event.target.value)} className="mt-1 block h-12 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="">All DSAs</option>{filteredUserList.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
               )}
@@ -956,6 +987,12 @@ export default function PDDTracking() {
               )}
               {userTypeFilter === 'sales_manager' && (
                 <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sales Manager<select value={selectedUser} onChange={event => setFilter(setSelectedUser, event.target.value)} className="mt-1 block h-12 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="">All Sales Managers</option>{filteredUserList.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
+              )}
+              {userTypeFilter === 'executive' && (
+                <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Executive<select value={selectedUser} onChange={event => setFilter(setSelectedUser, event.target.value)} className="mt-1 block h-12 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="">All Executives</option>{filteredUserList.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
+              )}
+              {userTypeFilter === 'team_leader' && (
+                <label className="block text-xs font-semibold uppercase tracking-wide text-muted-foreground">Team Leader<select value={selectedUser} onChange={event => setFilter(setSelectedUser, event.target.value)} className="mt-1 block h-12 w-full rounded-xl border border-border bg-background px-3 text-sm font-normal normal-case text-foreground"><option value="">All Team Leaders</option>{filteredUserList.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
               )}
             </div>
             <div className="absolute inset-x-0 bottom-0 flex gap-3 border-t border-border bg-background px-5 py-4"><button type="button" onClick={resetFilters} className="h-12 flex-1 rounded-xl border border-primary text-primary text-sm font-bold">Reset</button><button type="button" onClick={applyMobileFilters} className="h-12 flex-1 rounded-xl bg-primary text-primary-foreground text-sm font-bold">Apply</button></div>

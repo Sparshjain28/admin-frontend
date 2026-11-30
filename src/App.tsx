@@ -1,8 +1,9 @@
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
+import { DsaFileViewerHost } from "@/pages/dsa/DsaFileViewerHost";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import React, { Suspense, lazy, useEffect } from "react";
 import { cleanupDigilocker } from "@/lib/digilockerCleanup";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
@@ -36,6 +37,8 @@ const FieldPermissions = lazy(() => import("@/pages/FieldPermissions"));
 const DashboardPermissions = lazy(() => import("@/pages/DashboardPermissions"));
 const PayoutManagement = lazy(() => import("@/pages/PayoutManagement"));
 const ExpenseManagement = lazy(() => import("@/pages/ExpenseManagement"));
+const SmApprovalsInbox = lazy(() => import("@/pages/sm/SmApprovalsInbox"));
+const SmEarningsVerification = lazy(() => import("@/pages/sm/SmEarningsVerification"));
 const RCLimitBills = lazy(() => import("@/pages/RCLimitBills"));
 const RCLimitPayments = lazy(() => import("@/pages/RCLimitPayments"));
 const LoanComparisonChargesPage = lazy(() => import("@/pages/LoanComparisonChargesPage"));
@@ -170,6 +173,11 @@ function RootRedirect() {
   }
 }
 
+function LeadDetailRedirect() {
+  const { id } = useParams<{ id: string }>();
+  return <Navigate to={`/loans/${id}`} replace />;
+}
+
 function AppRoutes() {
   const auth = useAuth();
   const location = useLocation();
@@ -295,6 +303,21 @@ function AppRoutes() {
             <LoanPaymentRequest />
           </RoleProtectedRoute>
         } />
+        <Route path="/rc-limits/ledger/:id" element={
+          <RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager', 'loan_operations', 'accountant', 'operation_team']}>
+            <LoanPaymentRequest />
+          </RoleProtectedRoute>
+        } />
+        <Route path="/rc-limits/bills/ledger/:id" element={
+          <RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager', 'loan_operations', 'accountant', 'operation_team']}>
+            <LoanPaymentRequest />
+          </RoleProtectedRoute>
+        } />
+        <Route path="/rc-ledger/:id" element={
+          <RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager', 'loan_operations', 'accountant', 'operation_team']}>
+            <LoanPaymentRequest />
+          </RoleProtectedRoute>
+        } />
         <Route path="/add-lead" element={<ProtectedRoute><AddLead /></ProtectedRoute>} />
         <Route path="/leads-list" element={
           <RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}>
@@ -302,6 +325,7 @@ function AppRoutes() {
           </RoleProtectedRoute>
         } />
         <Route path="/leads/:id" element={<ProtectedRoute><LeadDetail /></ProtectedRoute>} />
+        <Route path="/lead-detail/:id" element={<ProtectedRoute><LeadDetailRedirect /></ProtectedRoute>} />
         <Route path="/offline-disbursement" element={
           <RoleProtectedRoute allowedRoles={['admin', 'sales_manager', 'loan_operations', 'operation_team']}>
             <OfflineDisbursement />
@@ -322,6 +346,26 @@ function AppRoutes() {
         <Route path="/payouts" element={
           <RoleProtectedRoute allowedRoles={['admin', 'accountant']}>
             <PayoutManagement />
+          </RoleProtectedRoute>
+        } />
+        <Route path="/sm/approvals" element={
+          <RoleProtectedRoute allowedRoles={['admin', 'sales_manager', 'manager', 'accountant']}>
+            <SmApprovalsInbox />
+          </RoleProtectedRoute>
+        } />
+        <Route path="/approvals/rc-payments" element={
+          <RoleProtectedRoute allowedRoles={['admin', 'sales_manager', 'manager', 'accountant']}>
+            <SmApprovalsInbox />
+          </RoleProtectedRoute>
+        } />
+        <Route path="/sm/earnings" element={
+          <RoleProtectedRoute allowedRoles={['admin', 'sales_manager', 'manager', 'accountant']}>
+            <SmEarningsVerification />
+          </RoleProtectedRoute>
+        } />
+        <Route path="/approvals/earnings" element={
+          <RoleProtectedRoute allowedRoles={['admin', 'sales_manager', 'manager', 'accountant']}>
+            <SmEarningsVerification />
           </RoleProtectedRoute>
         } />
         {/* Temporarily disabled - uncomment to re-enable in future
@@ -471,6 +515,7 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
+      <DsaFileViewerHost />
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AuthProvider>
           <AppRoutes />

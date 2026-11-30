@@ -14,6 +14,7 @@ import { format } from 'date-fns';
 import LoanApplicationStageManager from '@/components/LoanApplicationStageManager';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import RtoStatusCard from '@/components/rto/RtoStatusCard';
+import { getPredictedTerms } from './LoanDetail/priceLevels';
 
 const LoanTab = lazy(() => import('./LoanDetail/LoanTab').then(m => ({ default: m.default })));
 const VehicleTab = lazy(() => import('./LoanDetail/VehicleTab').then(m => ({ default: m.default })));
@@ -716,7 +717,7 @@ export default function LoanDetail() {
     let cancelled = false;
 
     async function buildDocumentBundle() {
-      if (!documents.length) {
+      if (!documents.length || !loan?.id) {
         setDocumentShareBundle(null);
         return;
       }
@@ -743,7 +744,7 @@ export default function LoanDetail() {
     return () => {
       cancelled = true;
     };
-  }, [documents]);
+  }, [loan?.id, documents]);
 
   const handleReapply = () => {
     if (!loan) return;
@@ -1076,55 +1077,9 @@ export default function LoanDetail() {
     );
   }
 
-  let tentativeLoanAmount: number | null = null;
-  let tentativeTenure: string | null = null;
-  let tentativeRoi: string | null = null;
-  let tentativeEmi: string | null = null;
-
-  if (loan) {
-    const stageData = loan.stage_data || {};
-    let leadStageData: any = {};
-    try {
-      leadStageData = typeof loan.lead_stage_data === 'string' ? JSON.parse(loan.lead_stage_data) : (loan.lead_stage_data || {});
-    } catch (e) { }
-
-    const bankDetails = stageData.selectedBankDetails || leadStageData.selectedBankDetails || {};
-
-    if (bankDetails.loanAmountNumeric || bankDetails.maxLoanAmountNumeric) {
-      tentativeLoanAmount = Number(bankDetails.maxLoanAmountNumeric || bankDetails.loanAmountNumeric);
-    } else if (bankDetails.maxLoanAmount) {
-      const parts = String(bankDetails.maxLoanAmount).split('-');
-      const lastPart = parts[parts.length - 1].trim();
-      const maxL = lastPart.replace(/[^0-9.]/g, '');
-      if (maxL) {
-        if (String(bankDetails.maxLoanAmount).includes('L')) {
-          tentativeLoanAmount = Number(maxL) * 100000;
-        } else {
-          tentativeLoanAmount = Number(maxL);
-        }
-      }
-    }
-
-    if (bankDetails.roiNumeric) {
-      tentativeRoi = String(bankDetails.roiNumeric);
-    } else if (bankDetails.roi) {
-      tentativeRoi = String(bankDetails.roi).replace(/[^0-9.]/g, '');
-    }
-
-    if (bankDetails.tenureNumeric) {
-      tentativeTenure = String(bankDetails.tenureNumeric);
-    } else if (bankDetails.maxTenure) {
-      tentativeTenure = String(bankDetails.maxTenure).replace(/[^0-9]/g, '');
-    }
-
-    if (bankDetails.emiNumeric || bankDetails.maxEmiNumeric) {
-      tentativeEmi = String(bankDetails.maxEmiNumeric || bankDetails.emiNumeric);
-    } else if (bankDetails.loanEmi) {
-      const parts = String(bankDetails.loanEmi).split('-');
-      const lastPart = parts[parts.length - 1].trim();
-      tentativeEmi = lastPart.replace(/[^0-9.]/g, '');
-    }
-  }
+  const {
+    amount: tentativeLoanAmount, tenure: tentativeTenure, roi: tentativeRoi, emi: tentativeEmi,
+  } = getPredictedTerms(loan);
 
   const displayLoanAmount = loan?.loan_amount > 0 ? Number(loan.loan_amount) : (tentativeLoanAmount || 0);
   const displayTenure = loan?.tenure ? `${loan.tenure} months` : (tentativeTenure ? `${tentativeTenure} months` : 'NA');

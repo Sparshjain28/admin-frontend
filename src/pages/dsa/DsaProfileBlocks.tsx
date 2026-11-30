@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Building2, ChevronDown, ChevronUp, ClipboardList, ExternalLink } from 'lucide-react';
-import { STATUS_META, STEP_LABELS, laneOf, regDocsOf, summaryRows } from '@/pages/dsa/dsaConfig';
+import { STATUS_META, STEP_LABELS, laneOf, officePhotoNote, photoSlotTitle, regDocsOf, summaryRows } from '@/pages/dsa/dsaConfig';
 import { fetchDsaFileUrl, openDsaFile } from '@/pages/dsa/dsaFiles';
 import { recordRows } from '@/pages/dsa/dsaRecord';
 
@@ -20,7 +20,7 @@ function Cell({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-muted/15 p-2 rounded-lg border border-border/50">
       <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">{label}</p>
-      <p className="mt-0.5 text-xs font-semibold text-foreground break-words">{value}</p>
+      <p className="mt-0.5 text-xs font-semibold text-foreground break-words uppercase">{value}</p>
     </div>
   );
 }
@@ -59,7 +59,7 @@ function FileLinks({ items }: { items: [string, number | null | undefined][] }) 
   return (
     <div className="mt-2 flex flex-wrap gap-3">
       {have.map(([label, id]) => (
-        <button key={label} type="button" className="inline-flex items-center gap-1 text-xs text-primary" onClick={() => openDsaFile(id as number).catch((e) => toast.error(e.message))}>
+        <button key={label} type="button" className="inline-flex items-center gap-1 text-xs text-primary" onClick={() => openDsaFile(id as number, label).catch((e) => toast.error(e.message))}>
           <ExternalLink size={12} />View {label.toLowerCase()}
         </button>
       ))}
@@ -75,7 +75,7 @@ function Thumb({ id, label }: { id: number; label: string }) {
     return () => { if (made) URL.revokeObjectURL(made); };
   }, [id]);
   return (
-    <button type="button" title={label} onClick={() => openDsaFile(id).catch((e) => toast.error(e.message))}
+    <button type="button" title={label} onClick={() => openDsaFile(id, label).catch((e) => toast.error(e.message))}
       className="h-20 w-20 overflow-hidden rounded-lg border border-border bg-muted/40">
       {url ? <img src={url} alt={label} className="h-full w-full object-cover" /> : <span className="text-[10px] text-muted-foreground">…</span>}
     </button>
@@ -116,7 +116,7 @@ export function DsaApplicationBlock({ info }: { info: any }) {
   const steps = lane === 'firm' ? ['pan', 'kyc', 'bank'] : ['display_name', 'work_setup', 'location', 'pan', 'kyc', 'bank'];
   const intended = info.intended || {};
   const appRows: Rows = ([
-    ['Application no.', info.application_no], ['Type', lane === 'firm' ? 'Firm / company' : 'Individual'], ['Status', meta?.label || info.status],
+    ['Application no.', info.application_no], ['Type', lane === 'firm' ? 'Business' : 'Individual'], ['Status', meta?.label || info.status],
     ['Invited by', info.requested_by_name], ['Invited on', fmt(info.requested_at)], ['Submitted on', fmt(info.submitted_at)],
     ['Reviewed by', info.reviewed_by_name], ['Reviewed on', fmt(info.reviewed_at)], ['Review note', info.review_note],
     ['Mobile verified by OTP', info.otp_verified ? 'Yes' : 'No'],
@@ -141,7 +141,8 @@ export function DsaApplicationBlock({ info }: { info: any }) {
 
       <Group title="Application" rows={appRows} />
       {steps.map((s) => (d[s] ? <Group key={s} title={lane === 'firm' && s === 'pan' ? "Applicant's PAN" : lane === 'firm' && s === 'kyc' ? "Applicant's KYC" : STEP_LABELS[s] || pretty(s)} rows={summaryRows(s, d[s])}>
-        {s === 'work_setup' && photoIds.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{photoIds.map((id, i) => <Thumb key={id} id={id} label={`Office photo ${i + 1}`} />)}</div>}
+        {s === 'kyc' && d.kyc?.source === 'upload' && <FileLinks items={[['Aadhaar front', d.kyc.files?.aadhaar_front], ['Aadhaar back', d.kyc.files?.aadhaar_back], ['PAN front', d.kyc.files?.pan_front], ['PAN back', d.kyc.files?.pan_back]]} />}
+        {s === 'work_setup' && photoIds.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{photoIds.map((id, i) => <Thumb key={id} id={id} label={`Office photo ${i + 1} (${officePhotoNote((d.work_setup?.office_photos || []).find((x: any) => x.id === id), loc)})`} />)}</div>}
         {s === 'location' && loc?.mode === 'gps' && loc.lat != null && <MapBlock lat={loc.lat} lng={loc.lng} accuracy={loc.accuracy} />}
       </Group> : null))}
 
@@ -188,7 +189,7 @@ export function FirmBlock({ info }: { info: any }) {
   return (
     <div className={CARD}>
       <h3 className="mb-1 flex flex-wrap items-center gap-1.5 font-heading text-xs font-bold text-foreground sm:text-sm">
-        <Building2 size={13} className="text-primary" /> Firm / Company Details
+        <Building2 size={13} className="text-primary" /> Business Details
         {bd.business_type && <span className="rounded border border-primary/20 bg-primary/10 px-1.5 text-[10px] font-semibold text-primary">{bd.business_type}</span>}
       </h3>
       <Group title="Business" rows={summaryRows('business_details', bd)} />
@@ -205,7 +206,7 @@ export function FirmBlock({ info }: { info: any }) {
       <Group title="Certificate check" rows={certRows} />
       <Group title="Office" rows={summaryRows('firm_address', fa)}>{hasLoc && <MapBlock lat={fa.lat} lng={fa.lng} accuracy={fa.accuracy} />}</Group>
       <Group title="Business proof" rows={summaryRows('business_proof', bp)}>
-        {(bp.office_photo_file_ids || []).length > 0 && <div className="mt-2 flex flex-wrap gap-2">{(bp.office_photo_file_ids as number[]).map((id, i) => <Thumb key={id} id={id} label={`Office photo ${i + 1}`} />)}</div>}
+        {(bp.office_photo_file_ids || []).length > 0 && <div className="mt-2 flex flex-wrap gap-2">{(bp.office_photo_file_ids as number[]).map((id, i) => <Thumb key={id} id={id} label={`${photoSlotTitle((bp.office_photos || []).find((x: any) => x.id === id), i)} (${officePhotoNote((bp.office_photos || []).find((x: any) => x.id === id), fa)})`} />)}</div>}
       </Group>
       <FileLinks items={[['GST / Udyam certificate', g.document_file_id], ...regDocsOf(bp).map((r): [string, number] => [r.type, r.file_id]), ['Authority proof', bp.authority_doc_file_id]]} />
 

@@ -226,3 +226,5 @@ export const supabase = {
     },
   },
 };
+
+export default api;

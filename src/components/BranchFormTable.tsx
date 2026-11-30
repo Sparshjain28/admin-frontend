@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Plus, Trash2, Save, Edit, Check, Upload, Download } from 'lucide-react';
+import { X, Plus, Trash2, Save, Edit, Check, Upload, Download, MapPin } from 'lucide-react';
+import BranchServiceAreaDialog from '@/components/BranchServiceAreaDialog';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -8,17 +9,10 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-
-import { API_URL, getAuthHeaders } from '@/lib/api';
+import { API_URL } from '@/lib/api';
 
 const API = API_URL;
-const authHeader = () => getAuthHeaders();
-
-declare global {
-  interface Window {
-    google: any;
-  }
-}
+const authHeader = () => ({ 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` });
 
 interface BranchFormTableProps {
   branch: any;
@@ -30,57 +24,8 @@ interface BranchFormTableProps {
   productId?: number;
 }
 
-// ─── Location Input with Google Places Autocomplete ─────────────────────────
-function LocationAutocompleteInput({
-  value,
-  onChange,
-  placeholder,
-  className
-}: {
-  value: string;
-  onChange: (val: string) => void;
-  placeholder?: string;
-  className?: string;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const autocompleteRef = useRef<any>(null);
-
-  useEffect(() => {
-    if (!inputRef.current) return;
-
-    // Initialize Google Places Autocomplete if window.google is available
-    if ((window as any).google && (window as any).google.maps && (window as any).google.maps.places) {
-      try {
-        autocompleteRef.current = new (window as any).google.maps.places.Autocomplete(inputRef.current, {
-          types: ['geocode', 'establishment'],
-          componentRestrictions: { country: 'in' } // restrict to India
-        });
-
-        autocompleteRef.current.addListener('place_changed', () => {
-          const place = autocompleteRef.current.getPlace();
-          if (place && place.formatted_address) {
-            onChange(place.formatted_address);
-          } else if (place && place.name) {
-            onChange(place.name);
-          }
-        });
-      } catch (err) {
-        console.warn('Google Places Autocomplete init error:', err);
-      }
-    }
-  }, []);
-
-  return (
-    <input
-      ref={inputRef}
-      type="text"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder || 'Search city, state, or location...'}
-      className={className}
-    />
-  );
-}
+// ─── Location input with place suggestions (Ola Maps, through our API) ───────
+interface PlaceSuggestion { description: string }
 
 function LocationInput({ value, onChange, placeholder, tabIndex }: { 
   value: string; 
@@ -88,11 +33,11 @@ function LocationInput({ value, onChange, placeholder, tabIndex }: {
   placeholder?: string;
   tabIndex?: number;
 }) {
-  const [predictions, setPredictions] = useState<any[]>([]);
+  const [predictions, setPredictions] = useState<PlaceSuggestion[]>([]);
   const [showPredictions, setShowPredictions] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const serviceRef = useRef<any>(null);
+  const requestRef = useRef(0);
+  const timerRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -101,36 +46,34 @@ function LocationInput({ value, onChange, placeholder, tabIndex }: {
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => { document.removeEventListener('mousedown', handleClickOutside); window.clearTimeout(timerRef.current); };
   }, []);
 
-  useEffect(() => {
-    if (window.google && window.google.maps && window.google.maps.places) {
-      serviceRef.current = new window.google.maps.places.AutocompleteService();
-    }
-  }, []);
-
+  // Suggestions a moment after the last key; only the latest request is shown.
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     onChange(val);
-
-    if (val.length > 2 && serviceRef.current) {
-      serviceRef.current.getPlacePredictions(
-        { input: val, componentRestrictions: { country: 'in' } },
-        (results: any[], status: any) => {
-          if (status === window.google.maps.places.PlacesServiceStatus.OK && results) {
-            setPredictions(results);
-            setShowPredictions(true);
-          } else {
-            setPredictions([]);
-            setShowPredictions(false);
-          }
-        }
-      );
-    } else {
+    window.clearTimeout(timerRef.current);
+    if (val.trim().length <= 2) {
       setPredictions([]);
       setShowPredictions(false);
+      return;
     }
+    const request = ++requestRef.current;
+    timerRef.current = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`${API}/banks/geo/suggest?q=${encodeURIComponent(val.trim())}`, { headers: authHeader() });
+        const data = await res.json().catch(() => null);
+        if (request !== requestRef.current) return;
+        const list: PlaceSuggestion[] = res.ok ? (data?.suggestions || []) : [];
+        setPredictions(list);
+        setShowPredictions(list.length > 0);
+      } catch {
+        if (request !== requestRef.current) return;
+        setPredictions([]);
+        setShowPredictions(false);
+      }
+    }, 300);
   };
 
   const handleSelectPrediction = (description: string) => {
@@ -142,7 +85,6 @@ function LocationInput({ value, onChange, placeholder, tabIndex }: {
   return (
     <div ref={containerRef} className="relative w-full">
       <input
-        ref={inputRef}
         type="text"
         className="w-full h-7 border border-gray-300 px-1 bg-white focus:outline-blue-500 text-xs"
         value={value}
@@ -152,9 +94,9 @@ function LocationInput({ value, onChange, placeholder, tabIndex }: {
       />
       {showPredictions && predictions.length > 0 && (
         <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-300 rounded shadow-lg z-50 max-h-40 overflow-y-auto">
-          {predictions.map((p: any, i: number) => (
+          {predictions.map((p, i) => (
             <div
-              key={p.place_id || i}
+              key={`${p.description}-${i}`}
               className="px-2 py-1 hover:bg-blue-50 cursor-pointer text-[11px] truncate text-gray-700"
               onMouseDown={(e) => {
                 e.preventDefault();
@@ -210,6 +152,8 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
     }
   };
   const [existingBranches, setExistingBranches] = useState<any[]>([]);
+  const [areaBranch, setAreaBranch] = useState<{ id: number; bank_id?: number; branch_name: string; latitude?: string | number | null; longitude?: string | number | null; geo_limit?: string | null } | null>(null);
+  const [areaBranchIds, setAreaBranchIds] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
   const [branchesToSave, setBranchesToSave] = useState<any[]>([]);
@@ -244,7 +188,7 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
         const cStr = String(c).trim();
         if (cStr) {
           if (cStr.toLowerCase() === 'loan') catsSet.add('Loan');
-          // credit card removed
+          else if (cStr.toLowerCase().includes('credit')) catsSet.add('Credit Card');
           else catsSet.add(cStr);
         }
       });
@@ -252,7 +196,9 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
 
     existingBranches.forEach((b: any) => {
       const prod = (b.product || '').toLowerCase();
-      // credit card removed
+      if (prod.includes('credit card') || prod.includes('cc')) {
+        catsSet.add('Credit Card');
+      }
       if (
         b.new_car_purchase || b.used_car_purchase || b.used_car_refinance_up || b.used_car_bt_top_up ||
         prod.includes('car') || prod.includes('loan') || prod.includes('ucl')
@@ -263,7 +209,7 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
 
     if (catsSet.size === 0) {
       catsSet.add('Loan');
-      // credit card removed
+      catsSet.add('Credit Card');
     }
 
     return Array.from(catsSet);
@@ -348,6 +294,10 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
 
         if (catLower === 'loan') {
           if (prodLower === 'credit card' || prodLower === 'cc') return false;
+        } else if (catLower === 'credit card' || catLower === 'credit_card') {
+          if (!prodLower.includes('credit card') && !prodLower.includes('credit_card') && !prodLower.includes('cc')) {
+            return false;
+          }
         } else {
           if (!prodLower.includes(catLower)) return false;
         }
@@ -402,6 +352,19 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
     } catch (error) {
     } finally {
       setLoading(false);
+    }
+    fetchServiceAreaIds();
+  };
+
+  // Which branches have a service area, for the map-pin badge. Optional: older backends return 404.
+  const fetchServiceAreaIds = async () => {
+    try {
+      const res = await fetch(`${API}/banks/${branch.bank_id}/service-areas`, { headers: authHeader() });
+      if (!res.ok) return;
+      const data = await res.json();
+      setAreaBranchIds(new Set((data.branch_ids || []).map(Number)));
+    } catch {
+      // badge only
     }
   };
 
@@ -1135,6 +1098,14 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
                       <TableCell className="p-1 text-center">
                         <div className="flex justify-center gap-2">
                           <button onClick={() => startEditing(b)} tabIndex={-1} className="text-blue-400 hover:text-blue-600"><Edit size={14} /></button>
+                          <button
+                            onClick={() => setAreaBranch(b)}
+                            tabIndex={-1}
+                            title={areaBranchIds.has(b.id) ? 'Service area set — click to edit' : 'Set service area (states, pincodes, map zones)'}
+                            className={areaBranchIds.has(b.id) ? 'text-green-600 hover:text-green-700' : 'text-gray-300 hover:text-blue-600'}
+                          >
+                            <MapPin size={14} />
+                          </button>
                           <button onClick={() => handleDelete(b.id)} tabIndex={-1} className="text-gray-300 hover:text-red-500"><Trash2 size={14} /></button>
                         </div>
                       </TableCell>
@@ -1268,6 +1239,14 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
           )}
         </div>
       </div>
+      {areaBranch && (
+        <BranchServiceAreaDialog
+          bankId={areaBranch.bank_id || branch.bank_id}
+          branch={areaBranch}
+          onClose={() => setAreaBranch(null)}
+          onSaved={() => fetchServiceAreaIds()}
+        />
+      )}
     </div>,
     document.body
   );

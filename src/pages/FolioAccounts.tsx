@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import PaymentRequestModal from '@/components/PaymentRequestModal';
-import { API_URL, getAuthHeaders } from '@/lib/api';
+import { API_URL } from '@/lib/api';
 
 export default function FolioAccounts() {
   const { user } = useAuth();
@@ -44,7 +44,7 @@ export default function FolioAccounts() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...getAuthHeaders()
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
         }
       });
       const data = await response.json();
@@ -58,7 +58,7 @@ export default function FolioAccounts() {
 
       if (response.ok && data.success) {
         if (isSyncedNow) {
-          toast.success('Products Synced', { description: 'All products and folios are synced with Tally.' });
+          toast.success('Products Synced', { description: 'All products and bills are synced with Tally.' });
         } else {
           toast.success('Tally Sync Completed', { description: data.message || 'Successfully synced items with Tally.' });
         }
@@ -79,7 +79,7 @@ export default function FolioAccounts() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...getAuthHeaders()
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
         },
         body: JSON.stringify({ action })
       });
@@ -121,7 +121,7 @@ export default function FolioAccounts() {
     amount: '',
     custom_purpose: '',
     transaction_type: 'CR',
-    bank_account: 'Yes Bank',
+    bank_account: '',
     transaction_id: ''
   });
 
@@ -162,7 +162,7 @@ export default function FolioAccounts() {
     queryKey: ['folio-accounts', user?.id],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/accountant/folio-accounts`, {
-        headers: getAuthHeaders()
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
       });
       if (!response.ok) return [];
       return await response.json();
@@ -174,7 +174,7 @@ export default function FolioAccounts() {
     queryKey: ['tally-status'],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/accountant/tally/status`, {
-        headers: getAuthHeaders()
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
       });
       if (!response.ok) return null;
       return await response.json();
@@ -199,7 +199,7 @@ export default function FolioAccounts() {
 
       if (prevSyncedRef.current !== undefined && prevSyncedRef.current !== tallyStatusData.productsSynced) {
         if (tallyStatusData.productsSynced) {
-          toast.success('Products Synced', { description: 'All products and folios are synced with Tally.' });
+          toast.success('Products Synced', { description: 'All products and bills are synced with Tally.' });
         } else {
           toast.error('Products Unsynced', { description: `${tallyStatusData.productSyncDetails?.unsynced || 1} unsynced items remaining.` });
         }
@@ -218,7 +218,7 @@ export default function FolioAccounts() {
       try {
         const res = await fetch(
           `${API_URL}/loans/search?q=${encodeURIComponent(loanSearchTerm)}`,
-          { headers: getAuthHeaders() }
+          { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` } }
         );
         if (res.ok) {
           const data = await res.json();
@@ -234,7 +234,7 @@ export default function FolioAccounts() {
     queryKey: ['lenders-for-folio'],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/banks`, {
-        headers: getAuthHeaders()
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
       });
       if (!response.ok) return [];
       return await response.json();
@@ -256,7 +256,7 @@ export default function FolioAccounts() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...getAuthHeaders()
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
         },
         body: JSON.stringify({
           loan_id: formData.loan_id ? Number(formData.loan_id) : null,
@@ -268,15 +268,15 @@ export default function FolioAccounts() {
           amount: Number(formData.amount),
           opening_balance: Number(formData.amount),
           current_balance: Number(formData.amount),
-          bank_account: formData.bank_account || 'Yes Bank',
+          bank_account: formData.bank_account || '',
           transaction_id: formData.transaction_id || null,
           utr_number: formData.transaction_id || null
         })
       });
 
       if (response.ok) {
-        toast.success('Folio account created successfully');
-        setFormData({ loan_id: '', loan_number: '', loan_account_number: '', lender_id: '', lender_name: '', bill_number: '', customer_name: '', purpose: 'payment_received', amount: '', custom_purpose: '', transaction_type: 'CR', bank_account: 'Yes Bank' });
+        toast.success('Bill account created successfully');
+        setFormData({ loan_id: '', loan_number: '', loan_account_number: '', lender_id: '', lender_name: '', bill_number: '', customer_name: '', purpose: 'payment_received', amount: '', custom_purpose: '', transaction_type: 'CR', bank_account: '' });
         setShowCreateForm(false);
         setShowNewCustomerForm(false);
         setLenderSearchTerm('');
@@ -284,10 +284,12 @@ export default function FolioAccounts() {
         queryClient.invalidateQueries({ queryKey: ['folio-accounts'] });
       } else {
         const error = await response.json();
-        toast.error(error.error || 'Failed to create folio account');
+        console.log('[FolioCreate] API error response:', error);
+        toast.error(error.error || 'Failed to create bill account');
       }
     } catch (error) {
-      toast.error('Failed to create folio account');
+      console.log('[FolioCreate] Network/other error:', error);
+      toast.error('Failed to create bill account');
     } finally {
       setIsCreating(false);
     }
@@ -298,19 +300,21 @@ export default function FolioAccounts() {
     try {
       const response = await fetch(`${API_URL}/accountant/folio-accounts/${folioId}`, {
         method: 'DELETE',
-        headers: getAuthHeaders()
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+        }
       });
 
       if (response.ok) {
-        toast.success('Folio account deleted successfully');
+        toast.success('Bill account deleted successfully');
         setDeleteConfirmFolioId(null);
         queryClient.invalidateQueries({ queryKey: ['folio-accounts'] });
       } else {
         const error = await response.json();
-        toast.error(error.error || 'Failed to delete folio account');
+        toast.error(error.error || 'Failed to delete bill account');
       }
     } catch (error) {
-      toast.error('Failed to delete folio account');
+      toast.error('Failed to delete bill account');
     } finally {
       setIsDeleting(false);
     }
@@ -410,7 +414,7 @@ export default function FolioAccounts() {
         const response = await fetch(
           `${API_URL}/accountant/folio-accounts/bill/${term}`,
           {
-            headers: getAuthHeaders()
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
           }
         );
         if (response.ok) {
@@ -487,7 +491,7 @@ export default function FolioAccounts() {
                 className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2 rounded-lg transition-colors font-medium text-sm whitespace-nowrap shadow-sm"
               >
                 <Plus size={18} />
-                New Folio
+                New Bill
               </button>
             ) : null}
 
@@ -536,7 +540,7 @@ export default function FolioAccounts() {
                     ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
                     : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/20'
                 }`}
-                title={isSyncingTally ? 'Syncing with Tally...' : `Product Sync Status: ${tallyStatusData?.productsSynced ? (tallyStatusData?.productSyncDetails?.pendingApproval ? `All active products & folios are synced with Tally (${tallyStatusData.productSyncDetails.pendingApproval} pending admin approval)` : 'All products & folios are synced with Tally') : `${tallyStatusData?.productSyncDetails?.unsynced || 0} unsynced items remaining (Click to sync now)`}`}
+                title={isSyncingTally ? 'Syncing with Tally...' : `Product Sync Status: ${tallyStatusData?.productsSynced ? (tallyStatusData?.productSyncDetails?.pendingApproval ? `All active products & bills are synced with Tally (${tallyStatusData.productSyncDetails.pendingApproval} pending admin approval)` : 'All products & bills are synced with Tally') : `${tallyStatusData?.productSyncDetails?.unsynced || 0} unsynced items remaining (Click to sync now)`}`}
               >
                 {isSyncingTally ? (
                   <RefreshCw size={14} className="animate-spin text-amber-600 dark:text-amber-400" />
@@ -551,9 +555,9 @@ export default function FolioAccounts() {
                   ) : isTallyStatusLoading ? (
                     'Checking Sync...'
                   ) : tallyStatusData?.productsSynced ? (
-                    'Sync Folio Now'
+                    'Sync Bills Now'
                   ) : (
-                    `Sync Folio Now (${tallyStatusData?.productSyncDetails?.unsynced || 0})`
+                    `Sync Bills Now (${tallyStatusData?.productSyncDetails?.unsynced || 0})`
                   )}
                 </span>
               </button>
@@ -670,7 +674,7 @@ export default function FolioAccounts() {
                         type="button"
                         onClick={(e) => { e.stopPropagation(); setDeleteConfirmFolioId(folio.id); }}
                         className="p-1.5 hover:bg-red-500/20 rounded-lg text-red-600 dark:text-red-400 shrink-0"
-                        title="Delete folio"
+                        title="Delete bill"
                       >
                         <Trash2 size={16} />
                       </button>
@@ -691,10 +695,10 @@ export default function FolioAccounts() {
               <div className="p-2 bg-red-500/10 rounded-lg">
                 <AlertCircle className="text-red-600 dark:text-red-400" size={24} />
               </div>
-              <h3 className="text-lg font-bold text-foreground">Delete Folio?</h3>
+              <h3 className="text-lg font-bold text-foreground">Delete Bill?</h3>
             </div>
             <p className="text-sm text-muted-foreground mb-6">
-              This action cannot be undone. All data associated with this folio account will be permanently deleted.
+              This action cannot be undone. All data associated with this bill account will be permanently deleted.
             </p>
             <div className="flex gap-3">
               <button
@@ -721,7 +725,7 @@ export default function FolioAccounts() {
         <div className="fixed inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-card border border-border shadow-2xl rounded-2xl p-4 max-w-2xl w-full animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between ">
-              <h2 className="text-lg font-bold text-foreground">Create Folio Account</h2>
+              <h2 className="text-lg font-bold text-foreground">Create Bill Account</h2>
               <button
                 onClick={() => setShowCreateForm(false)}
                 className="p-1 text-muted-foreground hover:bg-muted rounded-lg transition-colors"
@@ -972,6 +976,7 @@ export default function FolioAccounts() {
                   required
                   className="w-full px-4 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground"
                 >
+                  <option value="">-- Select Bank Account --</option>
                   <option value="Yes Bank">Yes Bank</option>
                   <option value="Axis Bank">Axis Bank</option>
                   <option value="IDFC Bank">IDFC Bank</option>
@@ -1085,7 +1090,7 @@ export default function FolioAccounts() {
                   onClick={() => {
                     setShowCreateForm(false);
                     setShowNewCustomerForm(false);
-                    setFormData({ loan_id: '', loan_number: '', loan_account_number: '', lender_id: '', lender_name: '', bill_number: '', customer_name: '', purpose: 'payment_received', amount: '', custom_purpose: '', transaction_type: 'CR', bank_account: 'Yes Bank', transaction_id: '' });
+                    setFormData({ loan_id: '', loan_number: '', loan_account_number: '', lender_id: '', lender_name: '', bill_number: '', customer_name: '', purpose: 'payment_received', amount: '', custom_purpose: '', transaction_type: 'CR', bank_account: '', transaction_id: '' });
                   }}
                   className="flex-1 px-4 py-2 bg-muted hover:bg-muted/80 text-foreground rounded-lg transition-colors font-medium"
                 >

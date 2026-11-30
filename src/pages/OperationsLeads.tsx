@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { api, API_URL, getAuthHeaders } from "@/lib/api";
+import { api, API_URL } from "@/lib/api";
 import {
   Search,
   Eye,
@@ -49,10 +49,14 @@ const MaskedMobile = ({ mobile }: { mobile: string }) => {
 function getPddDays(loan: any): number | null {
   const dateStr = loan.disbursement_date;
   if (!dateStr) return null;
+  const isCompleted = String(loan.pdd_status || '').toLowerCase() === 'completed';
+  const endTimestamp = isCompleted
+    ? new Date(loan.pdd_completed_at || loan.updated_at || Date.now()).getTime()
+    : Date.now();
   const days = Math.floor(
-    (Date.now() - new Date(dateStr).getTime()) / 86400000,
+    (endTimestamp - new Date(dateStr).getTime()) / 86400000,
   );
-  return days >= 1 ? days : null;
+  return days >= 0 ? days : 0;
 }
 
 function getPddBucket(days: number | null): string {
@@ -129,7 +133,7 @@ export default function OperationsLeads() {
 
   const { data: loans = [], isLoading } = useQuery({
     queryKey: ['ops-loans'],
-    queryFn: () => api.get('/loans?limit=2000'),
+    queryFn: () => api.get('/loans?limit=2000&view=ops&application_stage=DISBURSED'),
     enabled: !!user,
   });
 
@@ -175,9 +179,13 @@ return { mapResponse, paymentResponse };
       setFolioSearch("");
       setFolioSearchResults([]);
       
-      // Navigate to FolioAccounts with the bill number to auto-load folio details
+      // Navigate to Bills with the bill number or dashboard
       setTimeout(() => {
-        navigate(`/accountant/folio?bill=${variables.billNumber}`);
+        if (user?.role === 'accountant') {
+          navigate(`/rc-limits/bills`);
+        } else {
+          navigate(`/accountant/folio?bill=${variables.billNumber}`);
+        }
       }, 500);
     },
     onError: (error: any) => {
@@ -280,85 +288,90 @@ setBillError(error.message || "Failed to map bill number and create payment requ
     let successCount = 0;
     
     const selected = filtered.filter((l: any) => selectedIds.has(l.id));
-    for (const loan of selected) {
-      if (!loan.vehicle_number) continue;
-      setRcResults((prev) => ({ ...prev, [loan.id]: { loading: true } }));
-      try {
-        const res = await fetch(
-          `${API_URL}/rc-verification/lookup`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...getAuthHeaders(),
-            },
-            body: JSON.stringify({
-              rc_number: loan.vehicle_number,
-              _source: "ops-process",
-              force_fresh: true,
-            }),
-          },
-        );
-        const data = await res.json();
-        const rc = data?.data;
-        if (data.success && rc) {
-          // The API returns data as { rc_details: {...}, challan_info: {...} }
-          const rcDetails = rc.rc_details || rc.rc_data || rc;
-          const extractedFinancer = rcDetails.financer || rcDetails.finance_details?.financer;
-          const isNotFinanced = rcDetails.financed === false || rcDetails.finance_status === 'Not Financed';
-          
-          const newHpn = extractedFinancer ? extractedFinancer : (isNotFinanced ? "NO HPN" : "");
-          
-          setRcResults((prev) => ({
-            ...prev,
-            [loan.id]: { loading: false, financer: newHpn || "—" },
-          }));
-          
-          // Always update the frontend cache and DB, even if empty
-          queryClient.setQueryData(["ops-loans"], (old: any) =>
-            Array.isArray(old)
-              ? old.map((l: any) =>
-                  l.id === loan.id ? { ...l, new_hpn: newHpn } : l,
-                )
-              : old,
-          );
-          
-          const putRes = await fetch(
-            `${API_URL}/loans/${loan.id}`,
-            {
-              method: "PUT",
-              headers: {
-                "Content-Type": "application/json",
-                ...getAuthHeaders(),
-              },
-              body: JSON.stringify({ new_hpn: newHpn }),
-            },
-          );
-          
-          if (!putRes.ok) {
-            console.error(
-              "Failed to save new_hpn:",
-              putRes.status,
-              await putRes.text(),
-            );
-          } else {
-            successCount++;
-            // Invalidate the query to fetch fresh data from the database
-            queryClient.invalidateQueries({ queryKey: ["ops-loans"] });
-          }
-        } else {
-          setRcResults((prev) => ({
-            ...prev,
-            [loan.id]: { loading: false, error: "No RC data" },
-          }));
-        }
-      } catch {
-        setRcResults((prev) => ({
-          ...prev,
-          [loan.id]: { loading: false, error: "Failed" },
-        }));
-      }
+    const validLoans = selected.filter((l: any) => l.vehicle_number);
+
+    if (validLoans.length === 0) {
+      toast.error('No vehicle numbers found in selected cases.');
+      setIsProcessingRc(false);
+      return;
     }
+
+    // Process in concurrent batches of 6 at a single time
+    const BATCH_SIZE = 6;
+    for (let i = 0; i < validLoans.length; i += BATCH_SIZE) {
+      const chunk = validLoans.slice(i, i + BATCH_SIZE);
+      await Promise.allSettled(
+        chunk.map(async (loan: any) => {
+          setRcResults((prev) => ({ ...prev, [loan.id]: { loading: true } }));
+          try {
+            const res = await fetch(
+              `${API_URL}/rc-verification/lookup`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${localStorage.getItem("auth_token")}`,
+                },
+                body: JSON.stringify({
+                  rc_number: loan.vehicle_number,
+                  _source: "ops-process",
+                  force_fresh: true,
+                }),
+              },
+            );
+            const data = await res.json();
+            const rc = data?.data;
+            if (data?.success && rc) {
+              const rcDetails = rc.rc_details || rc.rc_data || rc;
+              const extractedFinancer = rcDetails.financer || rcDetails.finance_details?.financer;
+              const isNotFinanced = rcDetails.financed === false || rcDetails.finance_status === 'Not Financed';
+              const newHpn = extractedFinancer ? extractedFinancer : (isNotFinanced ? "NO HPN" : "");
+
+              setRcResults((prev) => ({
+                ...prev,
+                [loan.id]: { loading: false, financer: newHpn || "—" },
+              }));
+
+              // Update the frontend cache and DB
+              queryClient.setQueryData(["ops-loans"], (old: any) =>
+                Array.isArray(old)
+                  ? old.map((l: any) =>
+                      l.id === loan.id ? { ...l, new_hpn: newHpn, rc_checked_at: new Date().toISOString() } : l,
+                    )
+                  : old,
+              );
+
+              const putRes = await fetch(
+                `${API_URL}/loans/${loan.id}`,
+                {
+                  method: "PUT",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${localStorage.getItem("auth_token")}`,
+                  },
+                  body: JSON.stringify({ new_hpn: newHpn }),
+                },
+              );
+
+              if (putRes.ok) {
+                successCount++;
+              }
+            } else {
+              setRcResults((prev) => ({
+                ...prev,
+                [loan.id]: { loading: false, error: "No RC data" },
+              }));
+            }
+          } catch {
+            setRcResults((prev) => ({
+              ...prev,
+              [loan.id]: { loading: false, error: "Failed" },
+            }));
+          }
+        })
+      );
+    }
+    queryClient.invalidateQueries({ queryKey: ["ops-loans"] });
     
     setIsProcessingRc(false);
     setSelectedIds(new Set());
@@ -380,9 +393,12 @@ setBillError(error.message || "Failed to map bill number and create payment requ
             method: "PUT",
             headers: {
               "Content-Type": "application/json",
-              ...getAuthHeaders(),
+              Authorization: `Bearer ${localStorage.getItem("auth_token")}`,
             },
-            body: JSON.stringify({ pdd_status: status }),
+            body: JSON.stringify({
+              pdd_status: status,
+              pdd_completed_at: status.toLowerCase() === 'completed' ? new Date().toISOString() : null,
+            }),
           },
         ).catch(() => {}),
       ),
@@ -633,6 +649,11 @@ setBillError(error.message || "Failed to map bill number and create payment requ
                     ) : (
                       <p className="text-muted-foreground">—</p>
                     )}
+                    {loan.rc_checked_at && !rc?.loading && (
+                      <p className="text-[10px] text-muted-foreground">
+                        RC checked: {fmt(loan.rc_checked_at)}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <p className="text-muted-foreground font-medium mb-0.5">
@@ -862,6 +883,11 @@ Created By                    </th>
                                 —
                               </span>
                             )}
+                            {loan.rc_checked_at && !rc?.loading && (
+                              <p className="text-[9px] text-muted-foreground" title="When the RC was last fetched from the RC API">
+                                RC checked: {fmt(loan.rc_checked_at)}
+                              </p>
+                            )}
                           </td>
                         </>
                       )}
@@ -1083,7 +1109,7 @@ Created By                    </th>
 
             <div className="mb-4">
               <label className="block text-sm font-semibold text-foreground mb-2">
-                Search Folio
+                Search Bill
               </label>
               <div className="relative">
                 <input
@@ -1105,7 +1131,7 @@ Created By                    </th>
                     try {
                       const res = await fetch(
                         `${API_URL}/accountant/folio-accounts`,
-                        { headers: getAuthHeaders() }
+                        { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` } }
                       );
                       if (res.ok) {
                         const all = await res.json();

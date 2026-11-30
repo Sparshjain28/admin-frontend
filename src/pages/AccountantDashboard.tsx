@@ -1,19 +1,35 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { IndianRupee, TrendingUp, AlertCircle, CheckCircle2, Clock, FileText, ArrowRight } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useNavigate } from 'react-router-dom';
-import { API_URL, getAuthHeaders } from '@/lib/api';
+import LedgerDetailModal from '@/components/LedgerDetailModal';
+import { API_URL } from '@/lib/api';
 
 export default function AccountantDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
+  const [showLedgerModal, setShowLedgerModal] = useState(false);
+  const [viewingLedger, setViewingLedger] = useState<any>(null);
+  const [loanDetails, setLoanDetails] = useState<any>(null);
+
+  const handleOpenLedger = (payment: any) => {
+    const lid = payment.loan_id || payment.linked_loan_id;
+    if (lid) {
+      navigate(`/rc-limits/bills/ledger/${lid}`);
+    } else {
+      setViewingLedger(payment);
+      setShowLedgerModal(true);
+    }
+  };
+
   const { data: stats } = useQuery({
     queryKey: ['accountant-dashboard', user?.id],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/accountant/dashboard`, {
-        headers: getAuthHeaders()
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
       });
       if (!response.ok) return null;
       return await response.json();
@@ -25,7 +41,7 @@ export default function AccountantDashboard() {
     queryKey: ['account-payments-pending', user?.id],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/accountant/payments?status=pending`, {
-        headers: getAuthHeaders()
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
       });
       if (!response.ok) return [];
       return await response.json();
@@ -37,7 +53,7 @@ export default function AccountantDashboard() {
     queryKey: ['pending-bill-mappings', user?.id],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/accountant/bill-mapping/pending`, {
-        headers: getAuthHeaders()
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
       });
       if (!response.ok) return [];
       return await response.json();
@@ -245,6 +261,7 @@ export default function AccountantDashboard() {
                     <th className="px-6 py-4 text-left text-xs font-bold text-muted-foreground uppercase tracking-wider">Amount</th>
                     <th className="px-6 py-4 text-left text-xs font-bold text-muted-foreground uppercase tracking-wider">Bill No</th>
                     <th className="px-6 py-4 text-left text-xs font-bold text-muted-foreground uppercase tracking-wider">Draft By</th>
+                    <th className="px-6 py-4 text-center text-xs font-bold text-muted-foreground uppercase tracking-wider">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -259,6 +276,17 @@ export default function AccountantDashboard() {
                       </td>
                       <td className="px-6 py-4 text-sm font-medium text-foreground">{payment.bill_number || '—'}</td>
                       <td className="px-6 py-4 text-sm text-foreground">{payment.user_name || payment.submitted_by || 'Unknown'}</td>
+                      <td className="px-6 py-4 text-center text-sm">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenLedger(payment)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-teal-50 hover:bg-teal-100 text-[#0d7489] border border-teal-300 text-xs font-bold transition shadow-2xs cursor-pointer"
+                          title="View RC Ledger & Folio Details"
+                        >
+                          <FileText size={13} className="text-[#0d7489]" />
+                          <span>RC Ledger</span>
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -267,6 +295,21 @@ export default function AccountantDashboard() {
           </div>
         )}
       </div>
+
+      {/* RC Folio & Ledger Modal */}
+      {showLedgerModal && viewingLedger && (
+        <LedgerDetailModal
+          isOpen={showLedgerModal}
+          onClose={() => {
+            setShowLedgerModal(false);
+            setViewingLedger(null);
+            setLoanDetails(null);
+          }}
+          loanDetails={loanDetails}
+          viewingLedger={viewingLedger}
+          userRole="accountant"
+        />
+      )}
     </div>
   );
 }
