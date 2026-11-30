@@ -729,6 +729,7 @@ export default function BankManagement() {
           banks={banks}
           onClose={() => setBranchTableBank(null)}
           onSuccess={() => { refetch(); }}
+          showExcelActions
         />
       )}
     </div>

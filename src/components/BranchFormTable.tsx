@@ -172,7 +172,18 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
 
   const subCat = (selectedSubcategory || passedSubcategory || '').trim().toLowerCase();
   const isPersonalOrBusiness = subCat.includes('personal') || subCat.includes('business');
-  const isUsedCar = (subCat.includes('used car') || subCat.includes('ucl')) && !subCat.includes('new car');
+  // Car product ticks (New/Used Car Purchase, Refinance, BT/Top Up) show for any car subcategory and for "all" —
+  // Bank Management opens this table unfiltered, so gating on "used car" alone hid them there.
+  const isCarLoan = !isPersonalOrBusiness && (!subCat || subCat === 'all' || subCat.includes('car') || subCat.includes('ucl'));
+
+  // Car products are stored as the plain list ("Used Car Purchase, Used Car Refinance Up") that Find Lender reads;
+  // other subcategories keep their "<Subcategory> - " prefix, which the subcategory filter relies on.
+  const buildProductString = (products: string[]) => {
+    const tags: string[] = [];
+    if (!isCarLoan && selectedSubcategory && selectedSubcategory !== 'all') tags.push(selectedSubcategory);
+    if (products.length > 0) tags.push(products.join(', '));
+    return tags.join(' - ');
+  };
 
   const currentBank = useMemo(() => {
     if (!banks || banks.length === 0) return null;
@@ -394,25 +405,17 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
     if (isPersonalOrBusiness) {
       if (editData.fresh) selectedProducts.push('Fresh');
       if (editData.bt_top_up) selectedProducts.push('BT/Top Up');
-    } else if (isUsedCar) {
+    } else if (isCarLoan) {
       if (editData.new_car_purchase) selectedProducts.push('New Car Purchase');
       if (editData.used_car_purchase) selectedProducts.push('Used Car Purchase');
       if (editData.used_car_refinance_up) selectedProducts.push('Used Car Refinance Up');
       if (editData.used_car_bt_top_up) selectedProducts.push('Used Car BT/Top Up');
     }
 
-    const productTags = [];
-    if (selectedSubcategory && selectedSubcategory !== 'all') {
-      productTags.push(selectedSubcategory);
-    }
-    if (selectedProducts.length > 0) {
-      productTags.push(selectedProducts.join(', '));
-    }
-
     const payload = {
       ...editData,
       branch_name: normalizeBranchName(editData.branch_name),
-      product: productTags.join(' - ')
+      product: buildProductString(selectedProducts)
     };
 
     try {
@@ -442,19 +445,11 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
       if (isPersonalOrBusiness) {
         if (b.fresh) selectedProducts.push('Fresh');
         if (b.bt_top_up) selectedProducts.push('BT/Top Up');
-      } else if (isUsedCar) {
+      } else if (isCarLoan) {
         if (b.new_car_purchase) selectedProducts.push('New Car Purchase');
         if (b.used_car_purchase) selectedProducts.push('Used Car Purchase');
         if (b.used_car_refinance_up) selectedProducts.push('Used Car Refinance Up');
         if (b.used_car_bt_top_up) selectedProducts.push('Used Car BT/Top Up');
-      }
-
-      const productTags = [];
-      if (selectedSubcategory && selectedSubcategory !== 'all') {
-        productTags.push(selectedSubcategory);
-      }
-      if (selectedProducts.length > 0) {
-        productTags.push(selectedProducts.join(', '));
       }
 
       const payload = {
@@ -467,7 +462,7 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
         area_sales_manager_name: b.area_sales_manager_name,
         area_sales_manager_mobile: b.area_sales_manager_mobile,
         status: b.status,
-        product: productTags.join(' - '),
+        product: buildProductString(selectedProducts),
         product_id: productId
       };
 
@@ -548,7 +543,7 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
         'Rajesh Sharma', '9876543210', 'Vikas Gupta', '9876543211',
         'Yes', 'Yes', 'active'
       ];
-    } else if (isUsedCar) {
+    } else if (isCarLoan) {
       headers = [
         'Branch Name', 'State Name', 'Location', 'Geo Limit', 
         'SM Name', 'SM Mobile', 'ASM Name', 'ASM Mobile', 
@@ -602,7 +597,7 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
       if (isPersonalOrBusiness) {
         baseObj['Fresh'] = prodLower.includes('fresh') || b.fresh ? 'Yes' : 'No';
         baseObj['BT/Top Up'] = prodLower.includes('bt/top up') || prodLower.includes('bt / top up') || b.bt_top_up ? 'Yes' : 'No';
-      } else if (isUsedCar) {
+      } else if (isCarLoan) {
         baseObj['New Car Purchase'] = prodLower.includes('new car purchase') || b.new_car_purchase ? 'Yes' : 'No';
         baseObj['Used Car Purchase'] = prodLower.includes('used car purchase') || b.used_car_purchase ? 'Yes' : 'No';
         baseObj['Used Car Refinance Up'] = prodLower.includes('used car refinance') || prodLower.includes('used car refinanced') || b.used_car_refinance_up ? 'Yes' : 'No';
@@ -655,28 +650,25 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
           if (isPersonalOrBusiness) {
             if (isYes(r['Fresh']) || isYes(r['fresh'])) selectedProducts.push('Fresh');
             if (isYes(r['BT/Top Up']) || isYes(r['BT / Top Up']) || isYes(r['bt_top_up'])) selectedProducts.push('BT/Top Up');
-          } else if (isUsedCar) {
+          } else if (isCarLoan) {
             if (isYes(r['New Car Purchase']) || isYes(r['new_car_purchase'])) selectedProducts.push('New Car Purchase');
             if (isYes(r['Used Car Purchase']) || isYes(r['used_car_purchase'])) selectedProducts.push('Used Car Purchase');
             if (isYes(r['Used Car Refinance Up']) || isYes(r['Used Car Refinanced']) || isYes(r['used_car_refinance_up'])) selectedProducts.push('Used Car Refinance Up');
             if (isYes(r['Used Car BT/Top Up']) || isYes(r['Used Car BT / Top Up']) || isYes(r['used_car_bt_top_up'])) selectedProducts.push('Used Car BT/Top Up');
           }
 
-          const productTags = [];
-          if (selectedSubcategory && selectedSubcategory !== 'all') {
-            productTags.push(selectedSubcategory);
-          }
-          if (selectedProducts.length > 0) {
-            productTags.push(selectedProducts.join(', '));
-          } else if (r['Product'] || r['product']) {
-            productTags.push(r['Product'] || r['product']);
-          }
+          const hasTickColumns = isCarLoan
+            ? ['New Car Purchase', 'Used Car Purchase', 'Used Car Refinance Up', 'Used Car Refinanced', 'Used Car BT/Top Up'].some(k => k in r)
+            : ['Fresh', 'BT/Top Up'].some(k => k in r);
+          const newProdStr = selectedProducts.length > 0 || hasTickColumns
+            ? buildProductString(selectedProducts)
+            : String(r['Product'] || r['product'] || '');
 
           const existingBranch = existingMap.get(cleanName.toLowerCase());
-          const newProdStr = productTags.join(' - ');
           let finalProduct = newProdStr;
 
-          if (existingBranch && existingBranch.product) {
+          // Personal/Business imports add their tagged products alongside the branch's other ones; car ticks replace.
+          if (!isCarLoan && newProdStr && existingBranch && existingBranch.product) {
             if (selectedSubcategory && selectedSubcategory !== 'all' && !existingBranch.product.toLowerCase().includes(selectedSubcategory.toLowerCase())) {
               finalProduct = `${existingBranch.product}, ${newProdStr}`;
             }
@@ -691,7 +683,8 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
             sales_manager_mobile: r['SM Mobile'] || r['sales_manager_mobile'] || r['SM Number'] || (existingBranch?.sales_manager_mobile || ''),
             area_sales_manager_name: r['ASM Name'] || r['area_sales_manager_name'] || r['ASM'] || (existingBranch?.area_sales_manager_name || ''),
             area_sales_manager_mobile: r['ASM Mobile'] || r['area_sales_manager_mobile'] || r['ASM Number'] || (existingBranch?.area_sales_manager_mobile || ''),
-            product: finalProduct || (existingBranch?.product || ''),
+            // With tick columns in the sheet it is the source of truth (all "No" clears); without them keep what's there.
+            product: hasTickColumns ? finalProduct : (finalProduct || existingBranch?.product || ''),
             status: r['Status'] || r['status'] || (existingBranch?.status || 'active'),
             product_id: productId
           };
@@ -728,7 +721,12 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
           const msgParts = [];
           if (createdCount > 0) msgParts.push(`${createdCount} new created`);
           if (updatedCount > 0) msgParts.push(`${updatedCount} existing updated`);
-          toast.success(`Import complete: ${msgParts.join(', ')}`);
+          const failedCount = results.length - successResults.length;
+          if (failedCount > 0) {
+            toast.warning(`Import partly done: ${msgParts.join(', ')} — ${failedCount} row(s) failed, please re-import them`);
+          } else {
+            toast.success(`Import complete: ${msgParts.join(', ')}`);
+          }
           fetchExistingBranches();
           onSuccess();
         } else {
@@ -865,7 +863,7 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
                     <TableHead className="w-24 border-r border-b border-gray-300 text-black font-black p-1 text-center bg-blue-50">Fresh</TableHead>
                     <TableHead className="w-28 border-r border-b border-gray-300 text-black font-black p-1 text-center bg-blue-50">BT/Top Up</TableHead>
                   </>
-                ) : isUsedCar ? (
+                ) : isCarLoan ? (
                   <>
                     <TableHead className="w-24 border-r border-b border-gray-300 text-black font-black p-1 text-center bg-blue-50">New Car Purchase</TableHead>
                     <TableHead className="w-24 border-r border-b border-gray-300 text-black font-black p-1 text-center bg-blue-50">Used Car Purchase</TableHead>
@@ -880,7 +878,7 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
             <TableBody>
               {filteredBranches.length === 0 && existingBranches.length > 0 ? (
                 <TableRow>
-                  <TableCell colSpan={isPersonalOrBusiness ? 13 : isUsedCar ? 15 : 11} className="text-center py-8 text-gray-400 font-semibold text-xs">
+                  <TableCell colSpan={isPersonalOrBusiness ? 13 : isCarLoan ? 15 : 11} className="text-center py-8 text-gray-400 font-semibold text-xs">
                     No branches found matching the selected Category / Subcategory.
                   </TableCell>
                 </TableRow>
@@ -961,7 +959,7 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
                           <TableCell className="border-r border-gray-300 p-1 text-center bg-blue-100/20"><input type="checkbox" checked={editData.fresh || false} onChange={(e) => updateEditField('fresh', e.target.checked)} className="w-4 h-4 accent-blue-600 cursor-pointer" /></TableCell>
                           <TableCell className="border-r border-gray-300 p-1 text-center bg-blue-100/20"><input type="checkbox" checked={editData.bt_top_up || false} onChange={(e) => updateEditField('bt_top_up', e.target.checked)} className="w-4 h-4 accent-blue-600 cursor-pointer" /></TableCell>
                         </>
-                      ) : isUsedCar ? (
+                      ) : isCarLoan ? (
                         <>
                           <TableCell className="border-r border-gray-300 p-1 text-center bg-blue-100/20"><input type="checkbox" checked={editData.new_car_purchase} onChange={(e) => updateEditField('new_car_purchase', e.target.checked)} className="w-4 h-4 accent-blue-600 cursor-pointer" /></TableCell>
                           <TableCell className="border-r border-gray-300 p-1 text-center bg-blue-100/20"><input type="checkbox" checked={editData.used_car_purchase} onChange={(e) => updateEditField('used_car_purchase', e.target.checked)} className="w-4 h-4 accent-blue-600 cursor-pointer" /></TableCell>
@@ -1007,7 +1005,7 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
                               className={`w-4 h-4 accent-blue-600 cursor-default ${(b.product?.includes('BT/Top Up') || b.product?.includes('BT / Top Up')) ? 'opacity-100' : 'opacity-40'}`} />
                           </TableCell>
                         </>
-                      ) : isUsedCar ? (
+                      ) : isCarLoan ? (
                         <>
                           <TableCell className="border-r border-gray-200 p-1 text-center">
                             <input type="checkbox" readOnly tabIndex={-1}
@@ -1135,7 +1133,7 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
                       <TableCell className="border-r border-gray-300 p-1 text-center bg-blue-100/20"><input type="checkbox" checked={b.fresh || false} onChange={(e) => updateField(idx, 'fresh', e.target.checked)} className="w-4 h-4 accent-blue-600 cursor-pointer" /></TableCell>
                       <TableCell className="border-r border-gray-300 p-1 text-center bg-blue-100/20"><input type="checkbox" checked={b.bt_top_up || false} onChange={(e) => updateField(idx, 'bt_top_up', e.target.checked)} className="w-4 h-4 accent-blue-600 cursor-pointer" /></TableCell>
                     </>
-                  ) : isUsedCar ? (
+                  ) : isCarLoan ? (
                     <>
                       <TableCell className="border-r border-gray-300 p-1 text-center bg-blue-100/20"><input type="checkbox" checked={b.new_car_purchase} onChange={(e) => updateField(idx, 'new_car_purchase', e.target.checked)} className="w-4 h-4 accent-blue-600 cursor-pointer" /></TableCell>
                       <TableCell className="border-r border-gray-300 p-1 text-center bg-blue-100/20"><input type="checkbox" checked={b.used_car_purchase} onChange={(e) => updateField(idx, 'used_car_purchase', e.target.checked)} className="w-4 h-4 accent-blue-600 cursor-pointer" /></TableCell>
