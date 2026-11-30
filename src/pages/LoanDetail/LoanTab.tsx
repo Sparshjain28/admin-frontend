@@ -176,7 +176,9 @@ export default function LoanTab({
                   <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                     <Field label="Current Stage" value={currentStage} />
                     <Field label="Loan Account Number" value={l.loan_account_number || '—'} />
-                    <Field label="Stage Changed At" value={l.stage_changed_at ? new Date(l.stage_changed_at).toLocaleDateString('en-IN') : '—'} />
+                    {String(currentStage).toUpperCase() === 'DISBURSED'
+                      ? <Field label="Disbursed Date" value={l.disbursement_date ? new Date(l.disbursement_date).toLocaleDateString('en-IN') : '—'} />
+                      : <Field label="Stage Changed At" value={l.stage_changed_at ? new Date(l.stage_changed_at).toLocaleDateString('en-IN') : '—'} />}
                   </div>
                 </div>
                 {(appScore || creditScore) && (

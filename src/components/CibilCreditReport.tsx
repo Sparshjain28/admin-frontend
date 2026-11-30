@@ -512,7 +512,13 @@ export default function CibilCreditReport({ loan, isStandalone = false }: Props)
     }
   }, [loan?.link_loan_data, loan?.credit_report_data, loan?.bureau_score]);
 
-  const fetchReport = async (overrideOtp = false, forceRefresh = false) => {
+  // A hard pull asked for before consent was taken; it resumes once the OTP is verified.
+  const pendingForceRefresh = React.useRef(false);
+
+  // consentJustVerified: the consent modal has just succeeded. Otherwise a
+  // cached report is shown without OTP, and a fresh pull (admin hard pull
+  // included) first asks for the customer's consent.
+  const fetchReport = async (consentJustVerified = false, forceRefresh = false) => {
     const rcNumber = (loan as any)?.vehicle_number || '';
     const name = loan?.applicant_name || loan?.customer_name || '';
     const mobile = loan?.mobile || loan?.phone || '';
@@ -524,34 +530,31 @@ export default function CibilCreditReport({ loan, isStandalone = false }: Props)
         toast.error('Session expired. Please log in again.');
         return;
       }
-
-      if (!forceRefresh && !otpVerified && overrideOtp !== true) {
+      if (!otpVerified && !consentJustVerified) {
         setLoading(true);
-        const cacheCheckRes = await fetch(`${API_URL}/link-loan/credit-report`, {
+        const consentRes = await fetch(`${API_URL}/link-loan/credit-report`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-          body: JSON.stringify({ name, mobile, rc_number: rcNumber, check_cache_only: true }),
+          body: JSON.stringify({ name, mobile, rc_number: rcNumber, check_cache_only: true, force_refresh: forceRefresh, require_consent: true }),
         });
-        if (cacheCheckRes.status === 401 || cacheCheckRes.status === 403) {
-          const denied = await cacheCheckRes.json().catch(() => ({}));
+        if (consentRes.status === 401 || consentRes.status === 403) {
+          const denied = await consentRes.json().catch(() => ({}));
           throw new Error(denied.message || denied.error || 'Credit report access denied');
         }
-        if (cacheCheckRes.ok) {
-          const cacheCheckData = await cacheCheckRes.json();
-          if (cacheCheckData.cache_miss && !cacheCheckData.consent_already_approved) {
-            setLoading(false);
-            setShowConsentModal(true);
-            return;
-          }
-        }
+        const consentData = consentRes.ok ? await consentRes.json() : null;
         setLoading(false);
+        if (!consentData?.from_cache && !consentData?.consent_already_approved) {
+          pendingForceRefresh.current = forceRefresh;
+          setShowConsentModal(true);
+          return;
+        }
       }
 
       setLoading(true);
       const res = await fetch(`${API_URL}/link-loan/credit-report`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify({ name, mobile, pan: loan?.pan_number || loan?.pan || '', rc_number: rcNumber, force_refresh: forceRefresh, standalone_report_id: isStandalone ? loan?.id : undefined }),
+        body: JSON.stringify({ name, mobile, pan: loan?.pan_number || loan?.pan || '', rc_number: rcNumber, force_refresh: forceRefresh, require_consent: true, standalone_report_id: isStandalone ? loan?.id : undefined }),
       });
       const text = await res.text();
       if (!text || !text.trim()) {
@@ -668,7 +671,7 @@ export default function CibilCreditReport({ loan, isStandalone = false }: Props)
           <div className="flex items-center gap-2">
             {user?.role === 'admin' && (
               <button
-                onClick={() => fetchReport(true, true)}
+                onClick={() => fetchReport(false, true)}
                 disabled={loading}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-all shadow-sm disabled:opacity-60"
                 title="Trigger a fresh Hard Pull from the Bureau API"
@@ -821,7 +824,7 @@ export default function CibilCreditReport({ loan, isStandalone = false }: Props)
 
               {user?.role === 'admin' ? (
                 <button
-                  onClick={() => fetchReport(true)}
+                  onClick={() => fetchReport(false)}
                   className="inline-flex items-center gap-2 px-7 py-2.5 rounded-xl text-sm font-bold shadow-md transition-all hover:scale-[1.02] active:scale-[0.98] bg-red-600 hover:bg-red-700 text-white shadow-red-600/25"
                 >
                   <RefreshCw size={15} />
@@ -993,7 +996,7 @@ export default function CibilCreditReport({ loan, isStandalone = false }: Props)
           onSuccess={() => {
             setShowConsentModal(false);
             setOtpVerified(true);
-            fetchReport(true, false);
+            fetchReport(true, pendingForceRefresh.current);
           }}
           onClose={() => setShowConsentModal(false)}
         />

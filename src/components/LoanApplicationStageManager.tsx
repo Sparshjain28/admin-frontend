@@ -85,6 +85,19 @@ export default function LoanApplicationStageManager({ loan, isOpen, onClose }: L
     return currentStage;
   };
 
+  // Disbursed Date shown (read-only) in the form: the saved disbursement date
+  // once the loan is already DISBURSED, otherwise today — matching what the
+  // server stores. stage_data.disbursedDate is not used: it holds the "today"
+  // default from whenever the form was first opened (often the login day).
+  // Kept as local YYYY-MM-DD so an IST-midnight timestamp doesn't slip a day.
+  const getDefaultDisbursedDate = (): string => {
+    const saved = loan?.application_stage === 'DISBURSED' ? loan?.disbursement_date : null;
+    const d = saved ? new Date(saved) : new Date();
+    const base = Number.isNaN(d.getTime()) ? new Date() : d;
+    const ymd = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
+    return `${ymd}T00:00:00.000Z`;
+  };
+
   const [memoUpload, setMemoUpload] = useState<File | null>(null);
 
   const [formData, setFormData] = useState<StageFormData>({
@@ -104,7 +117,7 @@ export default function LoanApplicationStageManager({ loan, isOpen, onClose }: L
     bankerName: loan?.banker_name || '',
     bankerMobile: loan?.banker_mobile || '',
     linkLoanChecked: loan?.link_loan_checked || undefined,
-    disbursedDate: loan?.disbursed_date || loan?.stage_data?.disbursedDate || new Date().toISOString(),
+    disbursedDate: getDefaultDisbursedDate(),
     memoUrl: loan?.memo_url || loan?.stage_data?.memoUrl || '',
   });
 
@@ -132,7 +145,7 @@ export default function LoanApplicationStageManager({ loan, isOpen, onClose }: L
         bankerName: loan.banker_name || '',
         bankerMobile: loan.banker_mobile || '',
         linkLoanChecked: loan.link_loan_checked || undefined,
-        disbursedDate: loan.disbursed_date || loan.stage_data?.disbursedDate || new Date().toISOString(),
+        disbursedDate: getDefaultDisbursedDate(),
         memoUrl: loan.memo_url || loan.stage_data?.memoUrl || '',
       });
       setMemoUpload(null);
@@ -451,13 +464,14 @@ toast.error(error.message || 'Failed to update application stage');
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <label className="flex items-end text-sm font-medium mb-1.5 min-h-[32px] sm:min-h-[20px]">Disbursed Date *</label>
+                {/* Set by the server: the day this stage is first saved as Disbursed. */}
                 <input
                   type="date"
-                  required
-                  value={formData.disbursedDate ? formData.disbursedDate.split('T')[0] : new Date().toISOString().split('T')[0]}
-                  onChange={(e) => setFormData(prev => ({ ...prev, disbursedDate: new Date(e.target.value).toISOString() }))}
-                  className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:border-accent bg-background text-foreground"
+                  readOnly
+                  value={(formData.disbursedDate || getDefaultDisbursedDate()).split('T')[0]}
+                  className="w-full px-3 py-2 border border-border rounded-lg bg-muted text-foreground cursor-not-allowed"
                 />
+                <p className="text-xs text-muted-foreground mt-1">Auto-set to the day you save the Disbursed stage</p>
               </div>
               <div>
                 <label className="flex items-end text-sm font-medium mb-1.5 min-h-[32px] sm:min-h-[20px]">Disbursement Memo Upload</label>

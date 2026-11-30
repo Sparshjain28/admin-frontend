@@ -213,6 +213,12 @@ export default function OfflineDisbursement() {
       if (!formData.sourcingPersonName) {
         setFormData(prev => ({ ...prev, sourcingPersonName: user.name }));
       }
+      // "Self" is the default collector: fill in the user's own name and number.
+      setFormData(prev => prev.rcCollectionMethod === 'Self' ? {
+        ...prev,
+        rcCollectionName: prev.rcCollectionName || user.name || '',
+        rcCollectionNumber: prev.rcCollectionNumber || user.phone || '',
+      } : prev);
 
       const defaultOption = [{ id: user.id || -1, full_name: user.name }];
       if (user.role && ['admin', 'ops_team', 'sales_manager', 'manager', 'branch_manager', 'dsa', 'team_leader'].includes(user.role)) {
@@ -572,35 +578,38 @@ export default function OfflineDisbursement() {
       { key: 'registeredAt', label: 'Registered At' },
       { key: 'financedStatus', label: 'Financed Status' },
       { key: 'ownershipType', label: 'Ownership Type' },
-      { key: 'caseType', label: 'Case Type' }
+      // Loan Details and RC Collection: every field, for every case.
+      { key: 'caseType', label: 'Case Type' },
+      { key: 'financeName', label: 'Finance Name' },
+      { key: 'loanAmount', label: 'Loan Amount' },
+      { key: 'loanAccountNumber', label: 'Loan Account Number' },
+      { key: 'roi', label: 'ROI (%)' },
+      { key: 'tenure', label: 'Tenure' },
+      { key: 'rcType', label: 'RC Type' },
+      { key: 'rcCollectionMethod', label: 'RC Collected By' },
+      { key: 'rcCollectionName', label: 'Receiver Name' },
+      { key: 'rcCollectionNumber', label: 'Receiver Contact' }
     ];
 
     if (formData.financedStatus === 'Financed') {
-      requiredFields = requiredFields.concat([
-        { key: 'financier', label: 'Financier' },
-        { key: 'financeName', label: 'Finance Name' },
-        { key: 'loanAmount', label: 'Loan Amount' },
-        { key: 'loanAccountNumber', label: 'Loan Account Number' },
-        { key: 'roi', label: 'ROI (%)' },
-        { key: 'tenure', label: 'Tenure' }
-      ]);
+      requiredFields = requiredFields.concat([{ key: 'financier', label: 'Financier' }]);
     }
 
     for (const field of requiredFields) {
-      if (!formData[field.key as keyof typeof formData]) {
+      if (!String(formData[field.key as keyof typeof formData] ?? '').trim()) {
         toast.error(`Please fill out the ${field.label} field.`);
         return;
       }
     }
-    if (formData.rcCollectionMethod !== 'Self') {
-      if (!formData.rcCollectionName) {
-        toast.error('Please fill out the Receiver Name field.');
+    for (const [key, label] of [['loanAmount', 'Loan Amount'], ['roi', 'ROI (%)'], ['tenure', 'Tenure']] as const) {
+      if (!(Number(formData[key]) > 0)) {
+        toast.error(`${label} must be more than 0.`);
         return;
       }
-      if (!formData.rcCollectionNumber) {
-        toast.error('Please fill out the Receiver Contact field.');
-        return;
-      }
+    }
+    if (!/^[6-9]\d{9}$/.test(formData.rcCollectionNumber.replace(/\D/g, '').slice(-10))) {
+      toast.error('Receiver Contact must be a valid 10-digit mobile number.');
+      return;
     }
     submitLoan.mutate();
   };
@@ -855,8 +864,8 @@ export default function OfflineDisbursement() {
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Finance Name {formData.financedStatus === 'Financed' && <span className="text-red-500">*</span>}</label>
-                <select name="financeName" value={formData.financeName} onChange={handleChange} className={inputClass} required={formData.financedStatus === 'Financed'}>
+                <label className={labelClass}>Finance Name <span className="text-red-500">*</span></label>
+                <select name="financeName" value={formData.financeName} onChange={handleChange} className={inputClass} required>
                   <option value="">Select Finance Name</option>
                   {banks.map((b: any) => (
                     <option key={b.id} value={b.name}>{b.name}</option>
@@ -864,26 +873,26 @@ export default function OfflineDisbursement() {
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Loan Amount {formData.financedStatus === 'Financed' && <span className="text-red-500">*</span>}</label>
+                <label className={labelClass}>Loan Amount <span className="text-red-500">*</span></label>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium text-sm">₹</span>
-                  <input type="number" name="loanAmount" value={formData.loanAmount} onChange={handleChange} placeholder="0" className={`${inputClass} pl-7`} required={formData.financedStatus === 'Financed'} />
+                  <input type="number" name="loanAmount" value={formData.loanAmount} onChange={handleChange} placeholder="0" className={`${inputClass} pl-7`} required />
                 </div>
               </div>
 
               <div>
-                <label className={labelClass}>Loan Account Number</label>
-                <input type="text" name="loanAccountNumber" value={formData.loanAccountNumber} onChange={handleChange} placeholder="Enter account number" className={inputClass} />
+                <label className={labelClass}>Loan Account Number <span className="text-red-500">*</span></label>
+                <input type="text" name="loanAccountNumber" value={formData.loanAccountNumber} onChange={handleChange} placeholder="Enter account number" className={inputClass} required />
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className={labelClass}>ROI (%) {formData.financedStatus === 'Financed' && <span className="text-red-500">*</span>}</label>
-                  <input type="number" step="0.01" name="roi" value={formData.roi} onChange={handleChange} placeholder="0.0" className={inputClass} required={formData.financedStatus === 'Financed'} />
+                  <label className={labelClass}>ROI (%) <span className="text-red-500">*</span></label>
+                  <input type="number" step="0.01" name="roi" value={formData.roi} onChange={handleChange} placeholder="0.0" className={inputClass} required />
                 </div>
                 <div>
-                  <label className={labelClass}>Tenure {formData.financedStatus === 'Financed' && <span className="text-red-500">*</span>}</label>
-                  <input type="number" name="tenure" value={formData.tenure} onChange={handleChange} placeholder="mths" className={inputClass} required={formData.financedStatus === 'Financed'} />
+                  <label className={labelClass}>Tenure <span className="text-red-500">*</span></label>
+                  <input type="number" name="tenure" value={formData.tenure} onChange={handleChange} placeholder="mths" className={inputClass} required />
                 </div>
               </div>
             </div>
@@ -898,7 +907,7 @@ export default function OfflineDisbursement() {
 
               {/* RC Type */}
               <div>
-                <label className={labelClass}>RC Type</label>
+                <label className={labelClass}>RC Type <span className="text-red-500">*</span></label>
                 <div className="flex gap-4">
                   {['Physical', 'Digital'].map(type => (
                     <label key={type} className={`flex items-center gap-2 p-2 px-4 rounded-lg border cursor-pointer transition-all ${formData.rcType === type ? 'border-primary bg-primary/5' : 'border-gray-200 dark:border-gray-700 hover:border-primary/30'}`}>
@@ -914,7 +923,7 @@ export default function OfflineDisbursement() {
 
               {/* RC Collection Method */}
               <div>
-                <label className={labelClass}>RC Collected By</label>
+                <label className={labelClass}>RC Collected By <span className="text-red-500">*</span></label>
                 <div className="flex flex-col sm:flex-row gap-3">
                   {['Self', 'RTO Agent', 'Banker'].map(method => (
                     <label key={method} className={`flex-1 flex items-center gap-2 p-3 rounded-lg border cursor-pointer transition-all ${formData.rcCollectionMethod === method ? 'border-primary bg-primary/5' : 'border-gray-200 dark:border-gray-700 hover:border-primary/30'}`}>
@@ -929,12 +938,12 @@ export default function OfflineDisbursement() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4 transition-all duration-300">
                   <div>
-                    <label className={labelClass}>Receiver Name</label>
-                    <input type="text" name="rcCollectionName" value={formData.rcCollectionName} onChange={handleChange} placeholder="Enter name" className={inputClass} readOnly={formData.rcCollectionMethod === 'Self'} />
+                    <label className={labelClass}>Receiver Name <span className="text-red-500">*</span></label>
+                    <input type="text" name="rcCollectionName" value={formData.rcCollectionName} onChange={handleChange} placeholder="Enter name" className={inputClass} required readOnly={formData.rcCollectionMethod === 'Self' && !!user?.name} />
                   </div>
                   <div>
-                    <label className={labelClass}>Receiver Contact</label>
-                    <input type="tel" name="rcCollectionNumber" value={formData.rcCollectionNumber} onChange={handleChange} placeholder="Enter contact number" className={inputClass} readOnly={formData.rcCollectionMethod === 'Self'} />
+                    <label className={labelClass}>Receiver Contact <span className="text-red-500">*</span></label>
+                    <input type="tel" name="rcCollectionNumber" value={formData.rcCollectionNumber} onChange={handleChange} placeholder="Enter contact number" className={inputClass} required readOnly={formData.rcCollectionMethod === 'Self' && !!user?.phone} />
                   </div>
                 </div>
               </div>
