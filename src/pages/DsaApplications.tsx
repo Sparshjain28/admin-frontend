@@ -627,6 +627,14 @@ function Detail({ id }: { id: string }) {
                     : 'Pending (applicant has not eSigned yet)'}
                 </span>
               </div>
+              {app.esign?.estamp && (
+                <div>
+                  E-stamp:{' '}
+                  <span className="font-medium text-foreground">
+                    ₹{app.esign.estamp.amount ?? '-'} · {app.esign.estamp.state_code || '-'} · certificate {app.esign.estamp.certificate_no || app.esign.estamp.e_stamp_id || '-'}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="mt-3 flex flex-wrap gap-2 pt-2 border-t border-border">
