@@ -58,6 +58,17 @@ export default function LoanApplicationStageManager({ loan, isOpen, onClose }: L
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const canSendForRework = !!user?.role && REWORK_ALLOWED_ROLES.includes(user.role);
+  const isAdminUser = ['admin', 'super_admin'].includes(String(user?.role || '').toLowerCase());
+  // Once a loan has been saved as Disbursed its date is locked (admins excepted).
+  const loanHistory: any[] = (() => {
+    const h = loan?.stage_history;
+    if (Array.isArray(h)) return h;
+    try { const p = typeof h === 'string' ? JSON.parse(h) : null; return Array.isArray(p) ? p : []; } catch { return []; }
+  })();
+  const wasDisbursed = !!loan?.disbursement_date && (
+    loan?.application_stage === 'DISBURSED' || loanHistory.some(h => h?.stage === 'DISBURSED')
+  );
+  const canEditDisbursedDate = isAdminUser || !wasDisbursed;
 
   const STAGE_ORDER: ApplicationStage[] = ['SUBMITTED', 'LOGIN', 'IN_PROCESS', 'APPROVED', 'DISBURSED'];
   const currentStage: ApplicationStage = loan?.application_stage || 'SUBMITTED';
@@ -85,13 +96,12 @@ export default function LoanApplicationStageManager({ loan, isOpen, onClose }: L
     return currentStage;
   };
 
-  // Disbursed Date shown (read-only) in the form: the saved disbursement date
-  // once the loan is already DISBURSED, otherwise today — matching what the
-  // server stores. stage_data.disbursedDate is not used: it holds the "today"
+  // Default Disbursed Date in the form: the saved disbursement date once the
+  // loan has been saved as Disbursed, otherwise today. stage_data.disbursedDate is not used: it holds the "today"
   // default from whenever the form was first opened (often the login day).
   // Kept as local YYYY-MM-DD so an IST-midnight timestamp doesn't slip a day.
   const getDefaultDisbursedDate = (): string => {
-    const saved = loan?.application_stage === 'DISBURSED' ? loan?.disbursement_date : null;
+    const saved = wasDisbursed ? loan?.disbursement_date : null;
     const d = saved ? new Date(saved) : new Date();
     const base = Number.isNaN(d.getTime()) ? new Date() : d;
     const ymd = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
@@ -464,14 +474,30 @@ toast.error(error.message || 'Failed to update application stage');
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <label className="flex items-end text-sm font-medium mb-1.5 min-h-[32px] sm:min-h-[20px]">Disbursed Date *</label>
-                {/* Set by the server: the day this stage is first saved as Disbursed. */}
-                <input
-                  type="date"
-                  readOnly
-                  value={(formData.disbursedDate || getDefaultDisbursedDate()).split('T')[0]}
-                  className="w-full px-3 py-2 border border-border rounded-lg bg-muted text-foreground cursor-not-allowed"
-                />
-                <p className="text-xs text-muted-foreground mt-1">Auto-set to the day you save the Disbursed stage</p>
+                {/* Picked when the stage is first saved as Disbursed; locked after that except for admins. */}
+                {canEditDisbursedDate ? (
+                  <input
+                    type="date"
+                    max={new Date().toLocaleDateString('en-CA')}
+                    value={(formData.disbursedDate || getDefaultDisbursedDate()).split('T')[0]}
+                    onChange={e => e.target.value && setFormData(f => ({ ...f, disbursedDate: `${e.target.value}T00:00:00.000Z` }))}
+                    className="w-full px-3 py-2 border border-border rounded-lg bg-background text-foreground"
+                  />
+                ) : (
+                  <input
+                    type="date"
+                    readOnly
+                    value={(formData.disbursedDate || getDefaultDisbursedDate()).split('T')[0]}
+                    className="w-full px-3 py-2 border border-border rounded-lg bg-muted text-foreground cursor-not-allowed"
+                  />
+                )}
+                <p className="text-xs text-muted-foreground mt-1">
+                  {!wasDisbursed
+                    ? 'Cannot be changed after the Disbursed stage is saved'
+                    : isAdminUser
+                      ? 'Admin: you can change this date'
+                      : 'Locked — the Disbursed stage is already saved'}
+                </p>
               </div>
               <div>
                 <label className="flex items-end text-sm font-medium mb-1.5 min-h-[32px] sm:min-h-[20px]">Disbursement Memo Upload</label>

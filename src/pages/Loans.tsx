@@ -143,6 +143,17 @@ export function DesktopLoansWorkflow() {
     }
   }, [search, statusFilter, caseTypeFilter, hierarchyFilter, dateFrom, dateTo, pddStatusFilter, disbursementMonthFilter]);
 
+  // Desktop search bar applies on its own (debounced) — no need to open Filters.
+  useEffect(() => {
+    if (search === appliedSearch) return;
+    const t = setTimeout(() => {
+      setAppliedSearch(search);
+      setCurrentPage(1);
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
   const location = useLocation();
 
   // Sync URL search parameters on navigation (e.g. from DSA Performance cards)
@@ -649,6 +660,27 @@ if (error?.name === 'AbortError') {
         </div>
         {/* Desktop buttons only — mobile has sticky toolbar */}
         <div className="hidden sm:flex items-center gap-2 shrink-0">
+          <div className="relative w-[320px]">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder="Search by name, loan ID, mobile, vehicle..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { setAppliedSearch(search); setCurrentPage(1); } }}
+              className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => { setSearch(''); setAppliedSearch(''); setCurrentPage(1); }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
           <button 
             onClick={() => setShowFilters(!showFilters)} 
             className={`flex items-center gap-2 font-medium py-2.5 px-4 rounded-xl transition-all text-sm whitespace-nowrap ${
@@ -709,17 +741,6 @@ if (error?.name === 'AbortError') {
       {showFilters && (
         <div className="hidden sm:block border-2 border-slate-300 dark:border-zinc-700 bg-card p-5 rounded-lg mb-4 shadow-md animate-in fade-in slide-in-from-top-1 duration-200">
           <div className="flex flex-wrap gap-3 items-center">
-            {/* Search */}
-            <div className="relative w-[280px]">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Search by name, loan ID, mobile, vehicle..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2.5 rounded-md border border-slate-300 dark:border-zinc-700 bg-card text-xs focus:outline-none focus:ring-2 focus:ring-accent/30 focus:border-accent transition-all shadow-sm"
-              />
-            </div>
             {/* Stage Dropdown */}
             <div className="w-[180px]">
               <MultiSelectDropdown
