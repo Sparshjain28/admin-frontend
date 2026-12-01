@@ -832,6 +832,10 @@ export default function AddLeadWizard() {
   // manually (e.g. to retry with a clearer photo) even after a first
   // extraction already partially succeeded and set rcData.
   const [showRcOcrForm, setShowRcOcrForm] = useState(false);
+  // PAN OCR fallback — set when /kyc/verify-pan could not verify the PAN, so
+  // the PAN card photo can be read via OCR instead.
+  const [panLookupFailed, setPanLookupFailed] = useState(false);
+  const [panOcrFile, setPanOcrFile] = useState<File | null>(null);
   const [autoLoans, setAutoLoans] = useState<any[]>([]);
   const [loanStatusFilter, setLoanStatusFilter] = useState<'active' | 'closed'>('active');
   const [selectedLoanId, setSelectedLoanId] = useState('');
@@ -1423,6 +1427,52 @@ export default function AddLeadWizard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rcOcrFront, rcOcrBack]);
 
+  // PAN OCR fallback — only shown once /kyc/verify-pan has failed. The backend
+  // reads the PAN card photo and saves it in pan_cache exactly like a verified
+  // PAN, so a later verify-pan for the same number finds it.
+  const extractPanOcrMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('document', file);
+      formData.append('pan_number', form.pan_number);
+      const res = await fetch(`${API_URL}/kyc/pan-extract-ocr`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to read the PAN card');
+      return { data, file };
+    },
+    onSuccess: ({ data, file }) => {
+      const payload = data.data;
+      setPanData(payload);
+      setPanLookupFailed(false);
+      // The PAN printed on the card wins over a mistyped one. The same photo
+      // also fills the PAN Card document slot so it isn't uploaded twice.
+      setForm(f => ({
+        ...f,
+        pan_number: payload.pan_number || f.pan_number,
+        customer_name: f.customer_name || payload.full_name,
+        panCard: file,
+      }));
+      if (data.pan_mismatch) {
+        toast.success(`PAN corrected to ${payload.pan_number} (as printed on the uploaded card).`, { duration: 6000 });
+      } else {
+        toast.success(payload.needs_review ? 'PAN details read from the card — please double-check.' : 'PAN details read from the card!');
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err.message || 'Failed to read the PAN card.');
+    },
+  });
+
+  React.useEffect(() => {
+    if (!panOcrFile || extractPanOcrMutation.isPending) return;
+    extractPanOcrMutation.mutate(panOcrFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panOcrFile]);
+
   React.useEffect(() => {
     if (step === 2 && !idvData && !idvLoading && (form.vehicle_number || rcData?.rc_number)) {
       setIdvLoading(true);
@@ -1816,6 +1866,7 @@ export default function AddLeadWizard() {
                       required
                       error={step1Mutation.isError}
                       value={form.pan_number}
+                      className={panLookupFailed ? '!rounded-b-none !border-b-0' : ''}
                       onChange={e => setForm({ ...form, pan_number: e.target.value.toUpperCase() })}
                       onBlur={() => {
                         if (form.pan_number && form.pan_number.length === 10 && (!panData || panData.pan_number !== form.pan_number)) {
@@ -1832,27 +1883,65 @@ export default function AddLeadWizard() {
                             const payload = data.data || data;
                             if (payload && payload.full_name) {
                               setPanData(payload);
+                              setPanLookupFailed(false);
                               if (!form.customer_name) {
                                 setForm(f => ({...f, customer_name: payload.full_name}));
                               }
                               toast.success('PAN details verified!');
                             } else {
-                              toast.error('PAN verification failed.');
+                              toast.error('PAN verification failed. Please upload the PAN card.');
                               setPanData(null);
+                              setPanLookupFailed(true);
                             }
                           })
                           .catch(() => {
                             console.error('PAN verification failed');
-                            toast.error('Failed to verify PAN.');
+                            toast.error('Failed to verify PAN. Please upload the PAN card.');
+                            setPanLookupFailed(true);
                           });
                         }
                       }}
                     />
                     
+                    {panLookupFailed && (
+                      <div className="rounded-b-[16px] border border-t-0 border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 space-y-1 -mt-1 mb-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1 text-amber-700 text-[10px] font-bold">
+                            <AlertTriangle size={11} className="shrink-0" />
+                            API Fail
+                          </div>
+                          {extractPanOcrMutation.isPending && (
+                            <span className="flex items-center gap-1 text-[9px] font-semibold text-amber-700">
+                              <Loader2 size={10} className="animate-spin" /> Extracting...
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <label className="block text-[8px] font-bold text-[#8E9BAE] uppercase tracking-wide">PAN Card</label>
+                          <input
+                            type="file"
+                            accept="image/*,application/pdf"
+                            className="text-[9px] file:mr-1 file:py-0.5 file:px-1 file:rounded file:border-0 file:text-[9px] file:font-semibold file:bg-[#E2E8F0] file:text-[#0F172A] hover:file:bg-[#CBD5E1]"
+                            onChange={e => setPanOcrFile(e.target.files?.[0] || null)}
+                          />
+                        </div>
+                        {!extractPanOcrMutation.isPending && panOcrFile && (
+                          <button
+                            type="button"
+                            onClick={() => extractPanOcrMutation.mutate(panOcrFile)}
+                            className="text-[9px] font-semibold text-amber-700 underline hover:text-amber-900"
+                          >
+                            Re-run extraction
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     {panData && panData.pan_number === form.pan_number && (
-                      <div className="flex items-center gap-2 text-[11px] font-bold text-green-700 uppercase mt-1 mb-2 tracking-wide px-1">
+                      <div className={`flex items-center gap-2 text-[11px] font-bold uppercase mt-1 mb-2 tracking-wide px-1 ${panData.source === 'ocr_fallback' && panData.needs_review ? 'text-amber-700' : 'text-green-700'}`}>
                         <CheckCircle size={14} className="shrink-0" />
-                        {panData.full_name} • DOB: {panData.dob}
+                        {panData.full_name} • DOB: {panData.dob || 'N/A'}
+                        {panData.source === 'ocr_fallback' && <span className="normal-case font-semibold">(from PAN card{panData.needs_review ? ' — please verify' : ''})</span>}
                       </div>
                     )}
                     {step1Mutation.isError && (
