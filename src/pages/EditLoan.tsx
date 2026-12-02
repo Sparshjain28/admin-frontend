@@ -8,6 +8,7 @@ import { ArrowLeft, Calculator, ChevronDown, ChevronUp, Search } from 'lucide-re
 import { toast } from 'sonner';
 import { FloatingLabelInput, FloatingLabelTextarea, FloatingLabelSelect } from '@/components/FloatingLabelInput';
 import { resolveImageUrl, API_URL, getAuthHeaders } from '@/lib/api';
+import { pickValidatedFile, IMAGE_ONLY_VALIDATION_OPTIONS } from '@/lib/fileValidation';
 import '@/styles/floating-labels.css';
 
 export default function EditLoan() {
@@ -1406,7 +1407,7 @@ export default function EditLoan() {
                     ) : getExistingDoc('aadharFront') ? (
                       <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('aadharFront').file_name} (uploaded)</p>
                     ) : (
-                      <input type="file" className={inputClass} onChange={e => update('aadharFront', e.target.files?.[0] || null)} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />
+                      <input type="file" className={inputClass} onChange={e => update('aadharFront', pickValidatedFile(e))} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />
                     )}
                   </div>
                   <div>
@@ -1416,7 +1417,7 @@ export default function EditLoan() {
                     ) : getExistingDoc('aadharBack') ? (
                       <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('aadharBack').file_name} (uploaded)</p>
                     ) : (
-                      <input type="file" className={inputClass} onChange={e => update('aadharBack', e.target.files?.[0] || null)} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />
+                      <input type="file" className={inputClass} onChange={e => update('aadharBack', pickValidatedFile(e))} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />
                     )}
                   </div>
                   <div>
@@ -1426,7 +1427,7 @@ export default function EditLoan() {
                     ) : getExistingDoc('panCard') ? (
                       <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('panCard').file_name} (uploaded)</p>
                     ) : (
-                      <input type="file" className={inputClass} onChange={e => update('panCard', e.target.files?.[0] || null)} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />
+                      <input type="file" className={inputClass} onChange={e => update('panCard', pickValidatedFile(e))} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />
                     )}
                   </div>
                   <div>
@@ -1436,7 +1437,7 @@ export default function EditLoan() {
                     ) : getExistingDoc('rcFront') ? (
                       <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('rcFront').file_name} (uploaded)</p>
                     ) : (
-                      <input type="file" className={inputClass} onChange={e => update('rcFront', e.target.files?.[0] || null)} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />
+                      <input type="file" className={inputClass} onChange={e => update('rcFront', pickValidatedFile(e))} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />
                     )}
                   </div>
                   <div>
@@ -1446,7 +1447,7 @@ export default function EditLoan() {
                     ) : getExistingDoc('rcBack') ? (
                       <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('rcBack').file_name} (uploaded)</p>
                     ) : (
-                      <input type="file" className={inputClass} onChange={e => update('rcBack', e.target.files?.[0] || null)} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />
+                      <input type="file" className={inputClass} onChange={e => update('rcBack', pickValidatedFile(e))} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />
                     )}
                   </div>
                 </div>
@@ -1463,7 +1464,7 @@ export default function EditLoan() {
                         ) : getExistingDoc('drivingLicence') ? (
                           <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('drivingLicence').file_name} (uploaded)</p>
                         ) : (
-                          <input type="file" className={inputClass} onChange={e => update('drivingLicence', e.target.files?.[0] || null)} accept="image/*,.pdf" />
+                          <input type="file" className={inputClass} onChange={e => update('drivingLicence', pickValidatedFile(e))} accept="image/*,.pdf" />
                         )}
                       </div>
                       <div>
@@ -1473,7 +1474,7 @@ export default function EditLoan() {
                         ) : getExistingDoc('lightBill') ? (
                           <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('lightBill').file_name} (uploaded)</p>
                         ) : (
-                          <input type="file" className={inputClass} onChange={e => update('lightBill', e.target.files?.[0] || null)} accept="image/*,.pdf" />
+                          <input type="file" className={inputClass} onChange={e => update('lightBill', pickValidatedFile(e))} accept="image/*,.pdf" />
                         )}
                       </div>
                       <div>
@@ -1483,7 +1484,7 @@ export default function EditLoan() {
                         ) : getExistingDoc('bankStatement') ? (
                           <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('bankStatement').file_name} (uploaded)</p>
                         ) : (
-                          <input type="file" className={inputClass} onChange={e => update('bankStatement', e.target.files?.[0] || null)} accept="image/*,.pdf" />
+                          <input type="file" className={inputClass} onChange={e => update('bankStatement', pickValidatedFile(e))} accept="image/*,.pdf" />
                         )}
                       </div>
                       <div>
@@ -1493,7 +1494,7 @@ export default function EditLoan() {
                         ) : getExistingDoc('cheque') ? (
                           <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('cheque').file_name} (uploaded)</p>
                         ) : (
-                          <input type="file" className={inputClass} onChange={e => update('cheque', e.target.files?.[0] || null)} accept="image/*,.pdf" />
+                          <input type="file" className={inputClass} onChange={e => update('cheque', pickValidatedFile(e))} accept="image/*,.pdf" />
                         )}
                       </div>
                       <div>
@@ -1503,7 +1504,7 @@ export default function EditLoan() {
                         ) : getExistingDoc('incomeProof') ? (
                           <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('incomeProof').file_name} (uploaded)</p>
                         ) : (
-                          <input type="file" className={inputClass} onChange={e => update('incomeProof', e.target.files?.[0] || null)} accept="image/*,.pdf" />
+                          <input type="file" className={inputClass} onChange={e => update('incomeProof', pickValidatedFile(e))} accept="image/*,.pdf" />
                         )}
                       </div>
                       <div>
@@ -1513,7 +1514,7 @@ export default function EditLoan() {
                         ) : getExistingDoc('rentAgreement') ? (
                           <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('rentAgreement').file_name} (uploaded)</p>
                         ) : (
-                          <input type="file" className={inputClass} onChange={e => update('rentAgreement', e.target.files?.[0] || null)} accept="image/*,.pdf" />
+                          <input type="file" className={inputClass} onChange={e => update('rentAgreement', pickValidatedFile(e))} accept="image/*,.pdf" />
                         )}
                       </div>
                       <div>
@@ -1523,7 +1524,7 @@ export default function EditLoan() {
                         ) : getExistingDoc('customerPhoto') ? (
                           <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('customerPhoto').file_name} (uploaded)</p>
                         ) : (
-                          <input type="file" className={inputClass} onChange={e => update('customerPhoto', e.target.files?.[0] || null)} accept="image/*" />
+                          <input type="file" className={inputClass} onChange={e => update('customerPhoto', pickValidatedFile(e, IMAGE_ONLY_VALIDATION_OPTIONS))} accept="image/*" />
                         )}
                       </div>
                       <div>
@@ -1533,7 +1534,7 @@ export default function EditLoan() {
                         ) : getExistingDoc('disbursementMemo') ? (
                           <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('disbursementMemo').file_name} (uploaded)</p>
                         ) : (
-                          <input type="file" className={inputClass} onChange={e => update('disbursementMemo', e.target.files?.[0] || null)} accept="image/*,.pdf" />
+                          <input type="file" className={inputClass} onChange={e => update('disbursementMemo', pickValidatedFile(e))} accept="image/*,.pdf" />
                         )}
                       </div>
                       <div>
@@ -1543,7 +1544,7 @@ export default function EditLoan() {
                         ) : getExistingDoc('insurance') ? (
                           <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('insurance').file_name} (uploaded)</p>
                         ) : (
-                          <input type="file" className={inputClass} onChange={e => update('insurance', e.target.files?.[0] || null)} accept="image/*,.pdf" />
+                          <input type="file" className={inputClass} onChange={e => update('insurance', pickValidatedFile(e))} accept="image/*,.pdf" />
                         )}
                       </div>
                       <div>
@@ -1553,7 +1554,7 @@ export default function EditLoan() {
                         ) : getExistingDoc('customerLedger') ? (
                           <p className="text-xs text-blue-600 mt-1">✓ {getExistingDoc('customerLedger').file_name} (uploaded)</p>
                         ) : (
-                          <input type="file" className={inputClass} onChange={e => update('customerLedger', e.target.files?.[0] || null)} accept="image/*,.pdf" />
+                          <input type="file" className={inputClass} onChange={e => update('customerLedger', pickValidatedFile(e))} accept="image/*,.pdf" />
                         )}
                       </div>
                     </div>

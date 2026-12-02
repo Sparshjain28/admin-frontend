@@ -14,10 +14,10 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { openProtectedUpload } from '@/lib/protectedUpload';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   adminVerifyBankFolio,
-  buildDocumentUrl,
   fetchBankInflowFolios,
   fetchTallyStatus,
   formatDayMonth,
@@ -512,15 +512,18 @@ export default function BankInflowFoliosView({
                       <td className="px-3 py-3 whitespace-nowrap font-semibold text-slate-900">
                         {f.billNumber}
                         {f.statementDocPath && (
-                          <a
-                            href={buildDocumentUrl(f.statementDocPath)}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void openProtectedUpload(f.statementDocPath!).catch(() =>
+                                toast.error('Failed to open bank statement proof')
+                              );
+                            }}
                             title={f.statementDocName || 'View bank statement proof'}
                             className="ml-1.5 inline-flex align-middle text-[#0d7489] hover:text-[#0b6173]"
                           >
                             <ExternalLink className="h-3 w-3" />
-                          </a>
+                          </button>
                         )}
                       </td>
 

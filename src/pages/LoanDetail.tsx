@@ -15,6 +15,7 @@ import LoanApplicationStageManager from '@/components/LoanApplicationStageManage
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import RtoStatusCard from '@/components/rto/RtoStatusCard';
 import { getPredictedTerms } from './LoanDetail/priceLevels';
+import { pickValidatedFiles } from '@/lib/fileValidation';
 
 const LoanTab = lazy(() => import('./LoanDetail/LoanTab').then(m => ({ default: m.default })));
 const VehicleTab = lazy(() => import('./LoanDetail/VehicleTab').then(m => ({ default: m.default })));
@@ -1177,7 +1178,12 @@ export default function LoanDetail() {
                                 type="file"
                                 id={`rework-file-${tag}`}
                                 multiple
-                                onChange={(e) => setTagFiles(prev => ({ ...prev, [tag]: Array.from(e.target.files || []) }))}
+                                onChange={(e) => {
+                                  const validFiles = pickValidatedFiles(e);
+                                  if (validFiles.length > 0) {
+                                    setTagFiles(prev => ({ ...prev, [tag]: validFiles }));
+                                  }
+                                }}
                                 accept="image/*,.pdf"
                                 className="hidden"
                               />

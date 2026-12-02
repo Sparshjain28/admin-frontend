@@ -19,10 +19,21 @@ export function resolveUploadUrl(rawPath: string | null | undefined): string | n
 export function isProtectedUploadPath(urlOrPath: string | null | undefined): boolean {
   if (!urlOrPath) return false;
   const trimmed = urlOrPath.trim();
-  if (!trimmed || /^(blob:|data:)/i.test(trimmed)) return false;
+  if (!trimmed || trimmed.startsWith('//') || /^(blob:|data:)/i.test(trimmed)) return false;
+
+  const isAbsoluteHttp = /^https?:\/\//i.test(trimmed);
+  const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
 
   try {
-    const pathname = new URL(trimmed, 'http://localhost').pathname.toLowerCase();
+    const parsed = new URL(trimmed, currentOrigin);
+    if (isAbsoluteHttp) {
+      const apiOrigin = API_BASE_URL ? new URL(API_BASE_URL, currentOrigin).origin : currentOrigin;
+      if (parsed.origin !== apiOrigin && parsed.origin !== currentOrigin) {
+        return false;
+      }
+    }
+
+    const pathname = parsed.pathname.toLowerCase();
     const uploadPath = pathname.startsWith('/api/uploads/')
       ? pathname.slice(4)
       : pathname;
@@ -30,7 +41,7 @@ export function isProtectedUploadPath(urlOrPath: string | null | undefined): boo
     if (!uploadPath.startsWith('/uploads/')) return false;
     return !PUBLIC_UPLOAD_PREFIXES.some((prefix) => uploadPath.startsWith(prefix));
   } catch {
-    return trimmed.toLowerCase().includes('/uploads/');
+    return false;
   }
 }
 
@@ -39,8 +50,12 @@ export async function fetchProtectedUploadBlob(urlOrPath: string): Promise<Blob>
   if (!fetchUrl) {
     throw new Error('Invalid upload path');
   }
+  if (!isProtectedUploadPath(fetchUrl)) {
+    throw new Error('Blocked untrusted upload fetch');
+  }
   const response = await fetch(fetchUrl, {
     headers: getAuthHeaders(),
+    redirect: 'error',
   });
   if (!response.ok) {
     throw new Error(`Failed to fetch file (${response.status})`);
@@ -59,9 +74,11 @@ export function isSafeOpenUrl(urlOrPath: string | null | undefined): boolean {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
     const host = parsed.hostname.toLowerCase();
+    const isLocalHost = host === 'localhost' || host === '127.0.0.1';
+    if (parsed.protocol === 'http:' && !isLocalHost) return false;
     const apiHost = (() => {
       try {
-        return new URL(API_BASE_URL).hostname.toLowerCase();
+        return API_BASE_URL ? new URL(API_BASE_URL).hostname.toLowerCase() : '';
       } catch {
         return '';
       }
@@ -72,8 +89,7 @@ export function isSafeOpenUrl(urlOrPath: string | null | undefined): boolean {
     return (
       host === apiHost ||
       host === currentHost ||
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
+      isLocalHost ||
       host === 'finonest.com' ||
       host.endsWith('.finonest.com') ||
       host === 'finonest.org' ||
@@ -129,6 +145,9 @@ export async function downloadProtectedUpload(
 ): Promise<void> {
   const resolved = resolveUploadUrl(urlOrPath);
   if (!resolved) return;
+  if (!isSafeOpenUrl(resolved)) {
+    throw new Error('Blocked unsafe document URL');
+  }
 
   if (!isProtectedUploadPath(resolved)) {
     const a = document.createElement('a');
@@ -153,7 +172,10 @@ export async function downloadProtectedUpload(
 
 export function useProtectedUploadUrl(rawPath: string | null | undefined) {
   const resolved = resolveUploadUrl(rawPath);
-  const needsAuthFetch = isProtectedUploadPath(resolved);
+  const isRenderableUrl =
+    !!resolved && (resolved.startsWith('data:image/') || isSafeOpenUrl(resolved));
+  const safeResolved = isRenderableUrl ? resolved : null;
+  const needsAuthFetch = !!safeResolved && isProtectedUploadPath(safeResolved);
 
   const [state, setState] = useState<{
     url: string | null;
@@ -161,20 +183,20 @@ export function useProtectedUploadUrl(rawPath: string | null | undefined) {
     error: boolean;
     mimeType: string | null;
   }>(() => ({
-    url: needsAuthFetch ? null : resolved,
+    url: needsAuthFetch ? null : safeResolved,
     isLoading: needsAuthFetch,
-    error: false,
+    error: !!resolved && !safeResolved,
     mimeType: null,
   }));
 
   useEffect(() => {
-    if (!resolved) {
-      setState({ url: null, isLoading: false, error: false, mimeType: null });
+    if (!safeResolved) {
+      setState({ url: null, isLoading: false, error: !!resolved, mimeType: null });
       return;
     }
 
     if (!needsAuthFetch) {
-      setState({ url: resolved, isLoading: false, error: false, mimeType: null });
+      setState({ url: safeResolved, isLoading: false, error: false, mimeType: null });
       return;
     }
 
@@ -184,7 +206,7 @@ export function useProtectedUploadUrl(rawPath: string | null | undefined) {
 
     setState({ url: null, isLoading: true, error: false, mimeType: null });
 
-    fetch(resolved, { headers: getAuthHeaders(), signal: controller.signal })
+    fetch(safeResolved, { headers: getAuthHeaders(), signal: controller.signal, redirect: 'error' })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.blob();
@@ -209,7 +231,7 @@ export function useProtectedUploadUrl(rawPath: string | null | undefined) {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [resolved, needsAuthFetch]);
+  }, [resolved, safeResolved, needsAuthFetch]);
 
   return state;
 }

@@ -11,6 +11,7 @@ import { ArrowLeft, Calculator, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { FloatingLabelInput, FloatingLabelTextarea, FloatingLabelSelect } from '@/components/FloatingLabelInput';
 import { buildLoanApplicationPdfBlob } from '@/lib/pdf-export';
+import { pickValidatedFile, IMAGE_ONLY_VALIDATION_OPTIONS } from '@/lib/fileValidation';
 import '@/styles/floating-labels.css';
 
 // Helper function to mask phone number - show only last 3 digits
@@ -1790,27 +1791,27 @@ toast.error(error.message || 'Failed to save draft');
                 <div className="grid grid-cols-2 gap-3 mb-4">
                   <div>
                     <label className={labelClass}>Aadhar Card Front {(isExecutive || isTeamLeader) && <span className="text-red-500">*</span>}</label>
-                    {!form.aadharFront && <input type="file" className={inputClass} onChange={e => update('aadharFront', e.target.files?.[0] || null)} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />}
+                    {!form.aadharFront && <input type="file" className={inputClass} onChange={e => update('aadharFront', pickValidatedFile(e))} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />}
                     <DocumentPreview file={form.aadharFront as File | null} />
                   </div>
                   <div>
                     <label className={labelClass}>Aadhar Card Back {(isExecutive || isTeamLeader) && <span className="text-red-500">*</span>}</label>
-                    {!form.aadharBack && <input type="file" className={inputClass} onChange={e => update('aadharBack', e.target.files?.[0] || null)} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />}
+                    {!form.aadharBack && <input type="file" className={inputClass} onChange={e => update('aadharBack', pickValidatedFile(e))} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />}
                     <DocumentPreview file={form.aadharBack as File | null} />
                   </div>
                   <div>
                     <label className={labelClass}>Pan Card {(isExecutive || isTeamLeader) && <span className="text-red-500">*</span>}</label>
-                    {!form.panCard && <input type="file" className={inputClass} onChange={e => update('panCard', e.target.files?.[0] || null)} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />}
+                    {!form.panCard && <input type="file" className={inputClass} onChange={e => update('panCard', pickValidatedFile(e))} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />}
                     <DocumentPreview file={form.panCard as File | null} />
                   </div>
                   <div>
                     <label className={labelClass}>RC (Front) {(isExecutive || isTeamLeader) && <span className="text-red-500">*</span>}</label>
-                    {!form.rcFront && <input type="file" className={inputClass} onChange={e => update('rcFront', e.target.files?.[0] || null)} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />}
+                    {!form.rcFront && <input type="file" className={inputClass} onChange={e => update('rcFront', pickValidatedFile(e))} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />}
                     <DocumentPreview file={form.rcFront as File | null} />
                   </div>
                   <div>
                     <label className={labelClass}>RC (Back) {(isExecutive || isTeamLeader) && <span className="text-red-500">*</span>}</label>
-                    {!form.rcBack && <input type="file" className={inputClass} onChange={e => update('rcBack', e.target.files?.[0] || null)} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />}
+                    {!form.rcBack && <input type="file" className={inputClass} onChange={e => update('rcBack', pickValidatedFile(e))} accept="image/*,.pdf" required={isExecutive || isTeamLeader} />}
                     <DocumentPreview file={form.rcBack as File | null} />
                   </div>
                 </div>
@@ -1822,52 +1823,52 @@ toast.error(error.message || 'Failed to save draft');
                     <div className="grid grid-cols-2 gap-3">
                       <div>
                         <label className={labelClass}>Driving Licence</label>
-                        {!form.drivingLicence && <input type="file" className={inputClass} onChange={e => update('drivingLicence', e.target.files?.[0] || null)} accept="image/*,.pdf" />}
+                        {!form.drivingLicence && <input type="file" className={inputClass} onChange={e => update('drivingLicence', pickValidatedFile(e))} accept="image/*,.pdf" />}
                         <DocumentPreview file={form.drivingLicence as File | null} />
                       </div>
                       <div>
                         <label className={labelClass}>Light Bill</label>
-                        {!form.lightBill && <input type="file" className={inputClass} onChange={e => update('lightBill', e.target.files?.[0] || null)} accept="image/*,.pdf" />}
+                        {!form.lightBill && <input type="file" className={inputClass} onChange={e => update('lightBill', pickValidatedFile(e))} accept="image/*,.pdf" />}
                         <DocumentPreview file={form.lightBill as File | null} />
                       </div>
                       <div>
                         <label className={labelClass}>Last 6 Month Bank Statement</label>
-                        {!form.bankStatement && <input type="file" className={inputClass} onChange={e => update('bankStatement', e.target.files?.[0] || null)} accept="image/*,.pdf" />}
+                        {!form.bankStatement && <input type="file" className={inputClass} onChange={e => update('bankStatement', pickValidatedFile(e))} accept="image/*,.pdf" />}
                         <DocumentPreview file={form.bankStatement as File | null} />
                       </div>
                       <div>
                         <label className={labelClass}>Cheque</label>
-                        {!form.cheque && <input type="file" className={inputClass} onChange={e => update('cheque', e.target.files?.[0] || null)} accept="image/*,.pdf" />}
+                        {!form.cheque && <input type="file" className={inputClass} onChange={e => update('cheque', pickValidatedFile(e))} accept="image/*,.pdf" />}
                         <DocumentPreview file={form.cheque as File | null} />
                       </div>
                       <div>
                         <label className={labelClass}>Income Proof</label>
-                        {!form.incomeProof && <input type="file" className={inputClass} onChange={e => update('incomeProof', e.target.files?.[0] || null)} accept="image/*,.pdf" />}
+                        {!form.incomeProof && <input type="file" className={inputClass} onChange={e => update('incomeProof', pickValidatedFile(e))} accept="image/*,.pdf" />}
                         <DocumentPreview file={form.incomeProof as File | null} />
                       </div>
                       <div>
                         <label className={labelClass}>Rent Agreement</label>
-                        {!form.rentAgreement && <input type="file" className={inputClass} onChange={e => update('rentAgreement', e.target.files?.[0] || null)} accept="image/*,.pdf" />}
+                        {!form.rentAgreement && <input type="file" className={inputClass} onChange={e => update('rentAgreement', pickValidatedFile(e))} accept="image/*,.pdf" />}
                         <DocumentPreview file={form.rentAgreement as File | null} />
                       </div>
                       <div>
                         <label className={labelClass}>Customer Photo</label>
-                        {!form.customerPhoto && <input type="file" className={inputClass} onChange={e => update('customerPhoto', e.target.files?.[0] || null)} accept="image/*" />}
+                        {!form.customerPhoto && <input type="file" className={inputClass} onChange={e => update('customerPhoto', pickValidatedFile(e, IMAGE_ONLY_VALIDATION_OPTIONS))} accept="image/*" />}
                         <DocumentPreview file={form.customerPhoto as File | null} />
                       </div>
                       <div>
                         <label className={labelClass}>Disbursement Memo</label>
-                        {!form.disbursementMemo && <input type="file" className={inputClass} onChange={e => update('disbursementMemo', e.target.files?.[0] || null)} accept="image/*,.pdf" />}
+                        {!form.disbursementMemo && <input type="file" className={inputClass} onChange={e => update('disbursementMemo', pickValidatedFile(e))} accept="image/*,.pdf" />}
                         <DocumentPreview file={form.disbursementMemo as File | null} />
                       </div>
                       <div>
                         <label className={labelClass}>Insurance</label>
-                        {!form.insurance && <input type="file" className={inputClass} onChange={e => update('insurance', e.target.files?.[0] || null)} accept="image/*,.pdf" />}
+                        {!form.insurance && <input type="file" className={inputClass} onChange={e => update('insurance', pickValidatedFile(e))} accept="image/*,.pdf" />}
                         <DocumentPreview file={form.insurance as File | null} />
                       </div>
                       <div>
                         <label className={labelClass}>Customer Ledger</label>
-                        {!form.customerLedger && <input type="file" className={inputClass} onChange={e => update('customerLedger', e.target.files?.[0] || null)} accept="image/*,.pdf" />}
+                        {!form.customerLedger && <input type="file" className={inputClass} onChange={e => update('customerLedger', pickValidatedFile(e))} accept="image/*,.pdf" />}
                         <DocumentPreview file={form.customerLedger as File | null} />
                       </div>
                     </div>

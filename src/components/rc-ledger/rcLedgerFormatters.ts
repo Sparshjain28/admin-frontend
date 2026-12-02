@@ -120,6 +120,14 @@ export function computeNameMatchScore(expectedName?: string | null, holderName?:
   return Math.round(Math.max(charSim, tokenSim));
 }
 
+/** Replaces an uploaded image's extension with `.jpg` after JPEG canvas re-encoding. */
+export function buildCompressedJpegFileName(originalName: string): string {
+  const trimmed = String(originalName || '').trim() || 'upload';
+  const dotIdx = trimmed.lastIndexOf('.');
+  const baseName = dotIdx > 0 ? trimmed.slice(0, dotIdx) : trimmed;
+  return `${baseName}.jpg`;
+}
+
 /** Compresses oversized raster images before upload while leaving PDFs/docs untouched. */
 export async function compressImageIfNeeded(file: File): Promise<File> {
   if (!file.type.startsWith('image/') || file.size <= 350 * 1024) {
@@ -152,7 +160,12 @@ export async function compressImageIfNeeded(file: File): Promise<File> {
             resolve(file);
             return;
           }
-          resolve(new File([blob], file.name, { type: 'image/jpeg', lastModified: Date.now() }));
+          resolve(
+            new File([blob], buildCompressedJpegFileName(file.name), {
+              type: 'image/jpeg',
+              lastModified: Date.now(),
+            })
+          );
         },
         'image/jpeg',
         0.8

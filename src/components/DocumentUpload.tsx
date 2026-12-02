@@ -3,6 +3,7 @@ import { Upload, X, FileText, CheckCircle, XCircle, File, Image, CreditCard, Car
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { API_URL, getAuthHeaders } from '@/lib/api';
+import { pickValidatedFile } from '@/lib/fileValidation';
 
 interface DocumentUploadProps {
   leadId: number;
@@ -47,16 +48,11 @@ export default function DocumentUpload({ leadId, onUploadComplete }: DocumentUpl
   };
 
   const handleFileChange = (docType: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0];
+    const selectedFile = pickValidatedFile(e, {
+      allowedMimeTypes: ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'],
+      allowedExtensions: ['.jpg', '.jpeg', '.png', '.pdf'],
+    });
     if (selectedFile) {
-      if (selectedFile.size > 10 * 1024 * 1024) {
-        toast.error('File size must be less than 10MB');
-        return;
-      }
-      if (!['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'].includes(selectedFile.type)) {
-        toast.error('Only JPG, PNG, and PDF files are allowed');
-        return;
-      }
       setFiles(prev => ({ ...prev, [docType]: selectedFile }));
     }
   };
@@ -380,13 +376,11 @@ toast.error('Failed to delete document');
   };
 
   const handleReplaceDoc = async (docId: number, docType: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const file = pickValidatedFile(e, {
+      allowedMimeTypes: ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'],
+      allowedExtensions: ['.jpg', '.jpeg', '.png', '.pdf'],
+    });
     if (!file) return;
-
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('File size must be less than 10MB');
-      return;
-    }
 
     try {
       // First delete the old document

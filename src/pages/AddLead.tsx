@@ -1829,8 +1829,8 @@ export default function AddLeadWizard() {
                               setPanData(null);
                             }
                           })
-                          .catch(err => {
-                            console.error("PAN Fetch Error:", err?.message || 'Verification failed');
+                          .catch(() => {
+                            console.error('PAN verification failed');
                             toast.error('Failed to verify PAN.');
                           });
                         }

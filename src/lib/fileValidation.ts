@@ -21,6 +21,27 @@ export const DEFAULT_ALLOWED_EXTENSIONS = [
   '.gif',
 ];
 
+export const IMAGE_ONLY_MIME_TYPES = [
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+];
+
+export const IMAGE_ONLY_EXTENSIONS = [
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.gif',
+];
+
+export const IMAGE_ONLY_VALIDATION_OPTIONS: FileValidationOptions = {
+  allowedMimeTypes: IMAGE_ONLY_MIME_TYPES,
+  allowedExtensions: IMAGE_ONLY_EXTENSIONS,
+};
+
 const BLOCKED_EXTENSIONS = new Set([
   '.svg',
   '.html',
@@ -127,4 +148,73 @@ export function pickValidatedFiles(
   }
 
   return accepted;
+}
+
+export async function validateUploadFileMagicBytes(
+  file: Blob | File | null | undefined,
+  options: FileValidationOptions = {}
+): Promise<{ valid: boolean; error?: string }> {
+  if (!file) return { valid: false, error: 'No file selected' };
+
+  if (file instanceof File) {
+    const basic = validateUploadFile(file, options);
+    if (!basic.valid) return basic;
+  }
+
+  let bytes: Uint8Array;
+  try {
+    const headerBuf = await file.slice(0, 12).arrayBuffer();
+    bytes = new Uint8Array(headerBuf);
+  } catch {
+    return { valid: false, error: 'Unable to read file contents' };
+  }
+
+  if (bytes.length === 0) {
+    return { valid: false, error: 'File is empty' };
+  }
+
+  const name = file instanceof File ? (file.name || '').toLowerCase() : '';
+  const dotIdx = name.lastIndexOf('.');
+  const ext = dotIdx >= 0 ? name.slice(dotIdx) : '';
+  const mime = (file.type || '').toLowerCase().trim();
+
+  const isPdf = bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+  const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const isPng =
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a;
+  const isWebp =
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+  const isGif =
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61;
+
+  const expected =
+    ext === '.pdf' || mime === 'application/pdf'
+      ? isPdf
+      : ext === '.jpg' || ext === '.jpeg' || mime === 'image/jpeg' || mime === 'image/jpg'
+        ? isJpeg
+        : ext === '.png' || mime === 'image/png'
+          ? isPng
+          : ext === '.webp' || mime === 'image/webp'
+            ? isWebp
+            : ext === '.gif' || mime === 'image/gif'
+              ? isGif
+              : false;
+
+  if (!expected) {
+    return { valid: false, error: 'File contents do not match the declared file type' };
+  }
+  return { valid: true };
 }

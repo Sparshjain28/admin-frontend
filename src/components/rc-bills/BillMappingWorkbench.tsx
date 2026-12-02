@@ -14,10 +14,10 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { openProtectedUpload, useProtectedUploadUrl } from '@/lib/protectedUpload';
 import CreateBillFromDmModal from './CreateBillFromDmModal';
 import {
   allocateAndMapBill,
-  buildDocumentUrl,
   fetchBillMappingWorkbench,
   fetchSuggestedBills,
   fetchTallyStatus,
@@ -372,6 +372,7 @@ export default function BillMappingWorkbench({
   ];
 
   const activeDoc = selectedRequest?.documents?.[activeDocIndex] || null;
+  const { url: activeDocUrl } = useProtectedUploadUrl(activeDoc?.file_path);
 
   return (
     <div className="space-y-3">
@@ -621,9 +622,9 @@ export default function BillMappingWorkbench({
                 {activeDoc ? (
                   <>
                     <div className="mx-auto flex max-w-xs flex-col items-center">
-                      {activeDoc.file_type?.startsWith('image/') ? (
+                      {activeDoc.file_type?.startsWith('image/') && activeDocUrl ? (
                         <img
-                          src={buildDocumentUrl(activeDoc.file_path)}
+                          src={activeDocUrl}
                           alt={activeDoc.file_name}
                           className="mb-1.5 max-h-20 rounded border border-slate-200 object-contain"
                         />
@@ -1072,14 +1073,17 @@ export default function BillMappingWorkbench({
                 {activeDoc.file_name}
               </span>
               <div className="flex items-center gap-2">
-                <a
-                  href={buildDocumentUrl(activeDoc.file_path)}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() => {
+                    void openProtectedUpload(activeDoc.file_path).catch(() =>
+                      toast.error('Failed to open document')
+                    );
+                  }}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Open tab <ExternalLink className="h-3 w-3" />
-                </a>
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowDmViewer(false)}
@@ -1091,17 +1095,27 @@ export default function BillMappingWorkbench({
             </div>
             <div className="flex-1 overflow-auto bg-slate-100 p-4">
               {activeDoc.file_type?.startsWith('image/') ? (
-                <img
-                  src={buildDocumentUrl(activeDoc.file_path)}
-                  alt={activeDoc.file_name}
-                  className="mx-auto max-h-full rounded shadow"
-                />
-              ) : (
+                activeDocUrl ? (
+                  <img
+                    src={activeDocUrl}
+                    alt={activeDoc.file_name}
+                    className="mx-auto max-h-full rounded shadow"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-xs text-slate-500">
+                    Loading preview...
+                  </div>
+                )
+              ) : activeDocUrl ? (
                 <iframe
                   title={activeDoc.file_name}
-                  src={buildDocumentUrl(activeDoc.file_path)}
+                  src={activeDocUrl}
                   className="h-full w-full rounded border bg-white"
                 />
+              ) : (
+                <div className="flex h-full items-center justify-center text-xs text-slate-500">
+                  Loading document...
+                </div>
               )}
             </div>
           </div>

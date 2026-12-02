@@ -16,13 +16,13 @@ const isRelativeApiPath = Boolean(configuredApiUrl && configuredApiUrl.startsWit
 
 export const API_BASE_URL = enforceHttpsApiUrl(
   explicitBase ||
-    (isRelativeApiPath
-      ? ''
-      : configuredApiUrl?.replace(/\/api\/?$/, '') ||
-        (typeof window !== 'undefined' &&
-        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-          ? 'http://localhost:5000'
-          : 'https://staging-api.finonest.org'))
+  (isRelativeApiPath
+    ? ''
+    : configuredApiUrl?.replace(/\/api\/?$/, '') ||
+    (typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+      ? 'http://localhost:5000'
+      : 'https://staging-api.finonest.org'))
 );
 export const API_URL = enforceHttpsApiUrl(
   configuredApiUrl || `${API_BASE_URL}/api`
@@ -74,7 +74,27 @@ export function sanitizeCachedUser<T extends Record<string, any> | null | undefi
   };
 }
 
-export function clearAuthStorage() {
+export const AUTH_EXEMPT_PATHS = [
+  '/login',
+  '/signup',
+  '/sso',
+  '/forgot-mpin',
+  '/join/',
+  '/download-documents/',
+  '/account-deletion',
+];
+
+let isRedirectingToLogin = false;
+
+export function clearAuthStorage(options?: { redirectOnUnauthorized?: boolean }) {
+  if (options?.redirectOnUnauthorized && typeof window !== 'undefined') {
+    if (
+      isRedirectingToLogin ||
+      AUTH_EXEMPT_PATHS.some((p) => window.location.pathname.startsWith(p))
+    ) {
+      return;
+    }
+  }
   authToken = null;
   try {
     if (typeof window !== 'undefined') {
@@ -85,6 +105,10 @@ export function clearAuthStorage() {
       document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
       for (const key of SESSION_DRAFT_KEYS) {
         sessionStorage.removeItem(key);
+      }
+      if (options?.redirectOnUnauthorized) {
+        isRedirectingToLogin = true;
+        window.location.href = '/login';
       }
     }
   } catch {
@@ -131,12 +155,13 @@ export const api = {
         // one-time ticket, not a dead session. SSOCallback renders its own
         // error, so swallowing the rejection here would leave it stuck on
         // the spinner and would clear a token that is still valid.
-        const exempt = ['/login', '/signup', '/sso'];
-        if (typeof window !== 'undefined' && !exempt.some((p) => window.location.pathname.includes(p))) {
-          clearAuthStorage();
-          window.location.href = '/login';
+        if (
+          typeof window !== 'undefined' &&
+          !AUTH_EXEMPT_PATHS.some((p) => window.location.pathname.startsWith(p))
+        ) {
+          clearAuthStorage({ redirectOnUnauthorized: true });
           // Prevent the calling component from showing an error toast while the page redirects
-          return new Promise(() => {}) as any;
+          return new Promise(() => { }) as any;
         }
       }
       const error = await response.json().catch(() => ({ error: response.statusText }));
@@ -181,7 +206,7 @@ export const api = {
 // Auth API
 export const authAPI = {
   login: (phone: string, password: string) => api.post('/auth/login', { phone, password }),
-  signup: (name: string, phone: string, password: string, additionalData?: any) => 
+  signup: (name: string, phone: string, password: string, additionalData?: any) =>
     api.post('/auth/signup', { name, phone, password, ...additionalData }),
   getProfile: () => api.get('/auth/profile'),
   exchangeSsoTicket: (ticket: string) => api.post('/auth/exchange-sso-ticket', { ticket }),
@@ -222,7 +247,7 @@ export const supabase = {
       return { data: { session: authToken ? { user: {} } : null } };
     },
     onAuthStateChange: (callback: any) => {
-      return { data: { subscription: { unsubscribe: () => {} } } };
+      return { data: { subscription: { unsubscribe: () => { } } } };
     },
   },
 };
