@@ -1526,8 +1526,12 @@ export default function AddLeadWizard() {
         });
         if (cacheCheckRes.ok) {
           const cacheCheckData = await cacheCheckRes.json();
-          if (!cacheCheckData.cache_miss) {
-            toast.success('Found cached credit report! Bypassing OTP.');
+          if (!cacheCheckData.cache_miss || cacheCheckData.consent_already_approved) {
+            toast.success(
+              !cacheCheckData.cache_miss
+                ? 'Found cached credit report! Bypassing OTP.'
+                : 'Verified customer consent found! Fetching report.'
+            );
             step1Mutation.mutate(form);
             return;
           }
@@ -1585,6 +1589,7 @@ export default function AddLeadWizard() {
         isOpen={showConsentModal}
         onClose={() => setShowConsentModal(false)}
         mobile={form.mobile}
+        pan={form.pan_number}
         customerName={form.customer_name}
         associateName={user?.name || user?.phone || 'Our Associate'}
         onSuccess={(skipped) => {

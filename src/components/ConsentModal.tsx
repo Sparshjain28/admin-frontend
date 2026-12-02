@@ -8,12 +8,13 @@ interface ConsentModalProps {
   onClose: () => void;
   onSuccess: (skipped?: boolean) => void;
   mobile: string;
+  pan?: string;
   associateName?: string;
   customerName?: string;
   hideSkipButton?: boolean;
 }
 
-export default function ConsentModal({ isOpen, onClose, onSuccess, mobile, associateName, customerName, hideSkipButton }: ConsentModalProps) {
+export default function ConsentModal({ isOpen, onClose, onSuccess, mobile, pan, associateName, customerName, hideSkipButton }: ConsentModalProps) {
   const [consentMode, setConsentMode] = useState<'SELECTION' | 'LINK' | 'OTP'>('SELECTION');
   const [loading, setLoading] = useState(false);
   const [otp, setOtp] = useState('');
@@ -131,6 +132,8 @@ export default function ConsentModal({ isOpen, onClose, onSuccess, mobile, assoc
         body: JSON.stringify({
           otpVerificationId,
           otp,
+          mobileNumber: mobile,
+          ...(pan ? { pan } : {}),
           decisions: [
             { purposeId: 'BUREAU_PULL', status: 'APPROVED' }
           ]
