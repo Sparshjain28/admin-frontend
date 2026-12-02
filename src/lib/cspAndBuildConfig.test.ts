@@ -8,6 +8,9 @@ describe('FE-006 build-time API URL & strict CSP configuration', () => {
     expect(() => validateBuildApiUrl('https://staging-api.finonest.org/api', 'VITE_API_URL')).not.toThrow();
     expect(() => validateBuildApiUrl('/api', 'VITE_API_URL')).not.toThrow();
     expect(() => validateBuildApiUrl('', 'VITE_API_URL')).not.toThrow();
+    expect(() =>
+      validateBuildApiUrl('', 'VITE_API_URL', { allowLocalhostHttp: false, requireNonEmpty: true })
+    ).toThrow(/Missing VITE_API_URL/);
 
     expect(() => validateBuildApiUrl('http://staging-api.finonest.org/api', 'VITE_API_URL')).toThrow(
       /Insecure VITE_API_URL/

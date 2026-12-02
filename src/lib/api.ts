@@ -76,6 +76,7 @@ export function sanitizeCachedUser<T extends Record<string, any> | null | undefi
 
 export const AUTH_EXEMPT_PATHS = [
   '/login',
+  '/ops-login',
   '/signup',
   '/sso',
   '/forgot-mpin',
@@ -84,13 +85,17 @@ export const AUTH_EXEMPT_PATHS = [
   '/account-deletion',
 ];
 
+export function isAuthExemptPath(pathname: string): boolean {
+  return AUTH_EXEMPT_PATHS.some((p) => pathname.startsWith(p));
+}
+
 let isRedirectingToLogin = false;
 
 export function clearAuthStorage(options?: { redirectOnUnauthorized?: boolean }) {
   if (options?.redirectOnUnauthorized && typeof window !== 'undefined') {
     if (
       isRedirectingToLogin ||
-      AUTH_EXEMPT_PATHS.some((p) => window.location.pathname.startsWith(p))
+      isAuthExemptPath(window.location.pathname)
     ) {
       return;
     }
@@ -157,7 +162,7 @@ export const api = {
         // the spinner and would clear a token that is still valid.
         if (
           typeof window !== 'undefined' &&
-          !AUTH_EXEMPT_PATHS.some((p) => window.location.pathname.startsWith(p))
+          !isAuthExemptPath(window.location.pathname)
         ) {
           clearAuthStorage({ redirectOnUnauthorized: true });
           // Prevent the calling component from showing an error toast while the page redirects

@@ -6,10 +6,20 @@ import { componentTagger } from "lovable-tagger";
 export function validateBuildApiUrl(
   rawUrl: string | undefined,
   envName: string,
-  { allowLocalhostHttp = true }: { allowLocalhostHttp?: boolean } = {}
+  {
+    allowLocalhostHttp = true,
+    requireNonEmpty = false,
+  }: { allowLocalhostHttp?: boolean; requireNonEmpty?: boolean } = {}
 ): void {
   const value = (rawUrl || "").trim();
-  if (!value) return;
+  if (!value) {
+    if (requireNonEmpty) {
+      throw new Error(
+        `[build] Missing ${envName}: an explicit https://... or relative /api URL is required in strict production builds.`
+      );
+    }
+    return;
+  }
   if (value.startsWith("/")) return;
 
   let parsed: URL;
@@ -34,8 +44,12 @@ export function validateBuildApiUrl(
 export default defineConfig(({ command, mode }) => {
   if (command === "build" && mode === "production") {
     const env = { ...loadEnv(mode, process.cwd(), "VITE_"), ...process.env };
-    const allowLocal = process.env.STRICT_PROD_API_URL !== "true";
-    validateBuildApiUrl(env.VITE_API_URL, "VITE_API_URL", { allowLocalhostHttp: allowLocal });
+    const strictProd = process.env.STRICT_PROD_API_URL === "true";
+    const allowLocal = !strictProd;
+    validateBuildApiUrl(env.VITE_API_URL, "VITE_API_URL", {
+      allowLocalhostHttp: allowLocal,
+      requireNonEmpty: strictProd,
+    });
     validateBuildApiUrl(env.VITE_API_BASE_URL, "VITE_API_BASE_URL", { allowLocalhostHttp: allowLocal });
   }
 
