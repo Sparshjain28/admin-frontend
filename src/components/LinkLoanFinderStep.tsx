@@ -170,6 +170,8 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
         fuel_type: rcData?.fuel_type || rcData?.full_rc_data?.fuel_type || '',
         ...(apiIdv != null ? { idv_value: apiIdv } : {}),
         manufacturing_date: rcData?.manufacturing_date_formatted || rcData?.full_rc_data?.manufacturing_date_formatted || rcData?.manufacturing_date || rcData?.full_rc_data?.manufacturing_date || '',
+        owner_number: rcData?.owner_number || rcData?.full_rc_data?.owner_number || '',
+        ownership_type: rcData?.ownership_type || rcData?.full_rc_data?.ownership_type || '',
       };
       const creditReportData = creditScore ? { credit_score: creditScore, auto_loans: autoLoans || [], ...(Array.isArray(existingAccounts) ? { full_report: { accounts: existingAccounts } } : {}) } : undefined;
       const existingMonthlyObligations = sumExistingMonthlyObligations(existingAccounts);
@@ -441,6 +443,8 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
         scheme_results: bank.bre?.schemeResults || [],
         deprioritize: !!bank.deprioritize,
         deprioritize_reasons: bank.deprioritize_reasons || [],
+        decision_route: bank.bre?.decisionRoute || null,
+        non_stp_triggers: bank.bre?.nonStpTriggers || [],
         branch_name: activeBranch?.branch_name || null,
         distance_km: activeBranch?.distance != null ? activeBranch.distance : null,
         logo_url: bank.logo_url || null
@@ -520,6 +524,8 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
         is_serviceable: bank.is_serviceable,
         selectedScheme: bank.bre?.selectedScheme || null,
         schemeResults: bank.bre?.schemeResults || [],
+        decisionRoute: bank.bre?.decisionRoute || null,
+        nonStpTriggers: bank.bre?.nonStpTriggers || [],
         presented_lenders: buildLenderSnapshot(sortedBanks),
       }, autoNavigate);
     };
@@ -653,6 +659,21 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
             <p className="font-bold text-[13px] text-slate-800">{tenureDisplay}</p>
           </div>
         </div>
+        {bank.bre?.eligible && bank.bre?.nonStpTriggers?.length > 0 && (
+          <div className="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
+            <p className="text-[11px] font-bold text-amber-800">Non-STP case</p>
+            <ul className="text-[10px] text-amber-700 list-disc pl-4 mt-0.5">
+              {bank.bre.nonStpTriggers.map((code: string) => (
+                <li key={code}>{NON_STP_TRIGGER_LABELS[code] || code}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {isBreEvaluated && !(bank.bre?.offer?.ltv > 0) && extractIdvAmount() && (
+          <p className="text-[10px] text-slate-400 mt-2">
+            LTV not fixed by the policy yet (it needs more details), so the amount and EMI use {getLoanParameters(undefined, true).maxPct}% of the vehicle value.
+          </p>
+        )}
 
         <div className="mt-4 pt-4 border-t border-slate-100 flex justify-center">
           <button

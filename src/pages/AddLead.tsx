@@ -350,6 +350,9 @@ export default function AddLeadWizard() {
   const [showConsentModal, setShowConsentModal] = useState(false);
   const hasLoadedLead = React.useRef(false);
   const [isReapplyLoading, setIsReapplyLoading] = useState(isReapplyMode);
+  // True once a saved draft / reapply data has been restored (or there is none),
+  // so the lender guard below doesn't bounce a step before its lender loads.
+  const [draftLoaded, setDraftLoaded] = useState(!loadId && !isReapplyMode);
   const [existingDocs, setExistingDocs] = useState<any[]>([]);
 
   useEffect(() => {
@@ -504,6 +507,7 @@ export default function AddLeadWizard() {
         }
       } catch (e) {
       }
+      setDraftLoaded(true);
       return;
     }
 
@@ -713,7 +717,7 @@ export default function AddLeadWizard() {
               }
             }
           }
-        }).finally(() => setIsReapplyLoading(false));
+        }).finally(() => { setIsReapplyLoading(false); setDraftLoaded(true); });
     }
   }, [loadId, searchParams]);
 
@@ -760,9 +764,9 @@ export default function AddLeadWizard() {
 
   // Helper to update step + URL + auto-save
   const goToStep = (newStep: number, overrideSelectedLoanId?: string, overrideIsServiceable?: boolean) => {
-    const activeLoanId = overrideSelectedLoanId !== undefined ? overrideSelectedLoanId : selectedLoanId;
+    const activeLender = overrideSelectedLoanId !== undefined ? overrideSelectedLoanId : selectedLender;
     if (newStep >= 5) {
-      if (!activeLoanId) {
+      if (!activeLender) {
         toast.error("Please select a bank to proceed.");
         return;
       }
@@ -847,6 +851,12 @@ export default function AddLeadWizard() {
   // Bank Details State
   const [selectedBankDetails, setSelectedBankDetails] = useState<any>(null);
   const [presentedLenders, setPresentedLenders] = useState<any[]>([]);
+  // selectedLoanId also holds the step-2 "Link Loan Account" number, so it
+  // alone doesn't prove a lender was picked; an account number is not a lender.
+  const isLinkedLoanAccount = (value: string) => !!value && autoLoans.some(l => String(l.account_number) === String(value));
+  const selectedLender: string = selectedBankDetails?.bank_name
+    || selectedBankDetails?.financier_name
+    || (selectedLoanId && !isLinkedLoanAccount(selectedLoanId) ? selectedLoanId : '');
 
   // New Car Dropdowns State from DB Price Cache
   const [carMakes, setCarMakes] = useState<string[]>([]);
@@ -1023,42 +1033,43 @@ export default function AddLeadWizard() {
 
 
 
+  const buildDraftPayload = () => ({
+    ...form,
+    leadId: isReapplyMode ? undefined : (leadId || createdLeadIdRef.current || undefined),
+    reapply_from_lead_id: (isReapplyMode && loadId) ? loadId : undefined, // Support cloning from reapply
+    reapply_from_loan_id: searchParams.get('reapply_loan') === 'true' ? (JSON.parse(sessionStorage.getItem('reapply_loan_data') || '{}').id) : undefined,
+    selectedEmail: selectedEmail === 'other' ? manualEmail : selectedEmail,
+    selectedAddress: selectedAddress === 'other' ? manualAddress : selectedAddress,
+    residenceType,
+    selectedLoanId,
+    loanStatus: loanStatusFilter,
+    rc_data: rcData,
+    vehicle_age: vehicleAge,
+    finance_status: financeStatus,
+    idvData,
+    autoLoans,
+    dropdowns,
+    fullReport,
+    creditScore,
+    selectedBankDetails,
+    presented_lenders: (presentedLenders && presentedLenders.length > 0) ? presentedLenders : (selectedBankDetails?.presented_lenders || null),
+    currentStep: step,
+    saved_by: user?.name || user?.phone || 'Unknown',
+    assigned_to: form.assignedTo || null,
+    manufacture_date: rcData?.full_rc_data?.manufacturing_date_formatted || rcData?.full_rc_data?.manufacturing_date || rcData?.manufacture_date || rcData?.maker_year || null,
+    maker_name: rcData?.maker_name || rcData?.maker_description || rcData?.full_rc_data?.maker_description || '',
+    model_variant_name: rcData?.model_name || rcData?.maker_model || rcData?.full_rc_data?.maker_model || '',
+  });
+
   const saveLeadMutation = useMutation({
     mutationFn: async () => {
       if (!form.customer_name || !form.mobile || !form.case_type || (form.case_type !== 'new_car_purchase' && !form.vehicle_number)) {
         throw new Error('Please fill Customer Name, Mobile, Case Type, and Vehicle Number before saving the draft');
       }
-      const payload = {
-        ...form,
-        leadId: isReapplyMode ? undefined : (leadId || createdLeadIdRef.current || undefined),
-        reapply_from_lead_id: (isReapplyMode && loadId) ? loadId : undefined, // Support cloning from reapply
-        reapply_from_loan_id: searchParams.get('reapply_loan') === 'true' ? (JSON.parse(sessionStorage.getItem('reapply_loan_data') || '{}').id) : undefined,
-        selectedEmail: selectedEmail === 'other' ? manualEmail : selectedEmail,
-        selectedAddress: selectedAddress === 'other' ? manualAddress : selectedAddress,
-        residenceType,
-        selectedLoanId,
-        loanStatus: loanStatusFilter,
-        rc_data: rcData,
-        vehicle_age: vehicleAge,
-        finance_status: financeStatus,
-        idvData,
-        autoLoans,
-        dropdowns,
-        fullReport,
-        creditScore,
-        selectedBankDetails,
-        presented_lenders: (presentedLenders && presentedLenders.length > 0) ? presentedLenders : (selectedBankDetails?.presented_lenders || null),
-        currentStep: step,
-        saved_by: user?.name || user?.phone || 'Unknown',
-        assigned_to: form.assignedTo || null,
-        manufacture_date: rcData?.full_rc_data?.manufacturing_date_formatted || rcData?.full_rc_data?.manufacturing_date || rcData?.manufacture_date || rcData?.maker_year || null,
-        maker_name: rcData?.maker_name || rcData?.maker_description || rcData?.full_rc_data?.maker_description || '',
-        model_variant_name: rcData?.model_name || rcData?.maker_model || rcData?.full_rc_data?.maker_model || '',
-      };
       const res = await fetch(`${API_URL}/add-lead/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(buildDraftPayload())
       });
       if (!res.ok) throw new Error(await res.text());
       return res.json();
@@ -1080,8 +1091,41 @@ export default function AddLeadWizard() {
     }
   });
 
+  // Save the draft as soon as a lender is picked. The choice otherwise lives
+  // only in memory, and a mobile page reload (camera, app switch) dropped it
+  // while the URL kept the user on a later step.
+  const pendingLenderSaveRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!pendingLenderSaveRef.current || !selectedLender || isReapplyMode) return;
+    const draftLeadId = leadId || createdLeadIdRef.current;
+    if (!draftLeadId) return;
+    pendingLenderSaveRef.current = false;
+    fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/add-lead/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+      body: JSON.stringify(buildDraftPayload())
+    })
+      .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); })
+      .catch(err => console.error('[add-lead] Could not save the selected lender to the draft:', err.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedLender, selectedBankDetails, step]);
+
+  // Never sit on step 5+ without a lender (e.g. a reload restored ?step=7 but
+  // not the in-memory lender) — send the user back to pick one.
+  React.useEffect(() => {
+    if (!draftLoaded || step < 5 || selectedLender) return;
+    toast.error('Please select a bank to proceed.');
+    setStep(4);
+    const url = new URL(window.location.href);
+    url.searchParams.set('step', '4');
+    window.history.replaceState({}, '', url.toString());
+  }, [draftLoaded, step, selectedLender]);
+
   const submitLeadMutation = useMutation({
     mutationFn: async () => {
+      if (!selectedLender) {
+        throw new Error('Please select a bank (step 4) before submitting.');
+      }
       // 1. Map AddLead form to Loan Payload
       let rawMfgDate = rcData?.full_rc_data?.manufacturing_date_formatted || rcData?.full_rc_data?.manufacturing_date || rcData?.manufacture_date || rcData?.maker_year || null;
       if (rawMfgDate && typeof rawMfgDate === 'string') {
@@ -1146,7 +1190,7 @@ export default function AddLeadWizard() {
         pucc_valid_upto: cleanDate(rcData?.pucc_upto || rcData?.pucc_valid_upto || rcData?.full_rc_data?.pucc_upto || rcData?.full_rc_data?.pucc_valid_upto),
 
         // Map Bank
-        financier_name: selectedLoanId || selectedBankDetails?.bank_name || null,
+        financier_name: selectedLender || null,
         financier_branch_name: selectedBankDetails?.branchName || null,
         financier_executive_name: selectedBankDetails?.salesManagerName || null,
         financier_executive_mobile: selectedBankDetails?.salesManagerMobile || null,
@@ -2699,9 +2743,10 @@ export default function AddLeadWizard() {
                 isMutatingRef.current = true;
                 saveLeadMutation.mutate();
               }}
-              onApply={(bankId, details, autoNavigate = true) => { 
-                setSelectedLoanId(bankId); 
-                setSelectedBankDetails(details); 
+              onApply={(bankId, details, autoNavigate = true) => {
+                setSelectedLoanId(bankId);
+                setSelectedBankDetails({ ...details, bank_name: bankId });
+                pendingLenderSaveRef.current = true;
                 if (autoNavigate) {
                   goToStep(isReapplyMode ? 7 : 5, bankId, details?.is_serviceable); 
                 }
