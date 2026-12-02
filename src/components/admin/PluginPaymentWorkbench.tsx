@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -15,7 +15,13 @@ import {
   Layers,
   Send,
   AlertCircle,
-  Power
+  Power,
+  Plug,
+  Zap,
+  Timer,
+  Mail,
+  LogOut,
+  Radio
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -109,10 +115,213 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
 
   // Modals State
   const [submitModalItem, setSubmitModalItem] = useState<any | null>(null);
+  const [pluginSyncModalItem, setPluginSyncModalItem] = useState<any | null>(null);
   const [cancelModalItem, setCancelModalItem] = useState<any | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isBatchSubmitModalOpen, setIsBatchSubmitModalOpen] = useState(false);
+
+  // Interactive YES Tally Plugin Session State (Login + MPIN + Pre-F10 + Close Window Timer)
+  const [sessionWindowPreset, setSessionWindowPreset] = useState<'15' | '30' | '60' | 'custom'>('30');
+  const [customWindowMins, setCustomWindowMins] = useState('45');
+  const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
+  const [isSessionActionBusy, setIsSessionActionBusy] = useState(false);
+  const [sessionLoginEmail, setSessionLoginEmail] = useState('');
+  const [sessionLoginPassword, setSessionLoginPassword] = useState('');
+  const [sessionMpinDigits, setSessionMpinDigits] = useState<string[]>(['', '', '', '']);
+  const sessionMpinRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const [countdownSeconds, setCountdownSeconds] = useState(0);
+
+  const { data: sessionApiRes, refetch: refetchSession } = useQuery({
+    queryKey: ['tally-plugin-session'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/accountant/tally-plugin/session');
+        return res?.data || res || null;
+      } catch {
+        return null;
+      }
+    },
+    refetchInterval: (query) => {
+      const st = String((query?.state?.data as any)?.session?.state || 'DISCONNECTED');
+      const activeHandshake = [
+        'CONNECTING',
+        'NEEDS_LOGIN',
+        'SUBMITTING_LOGIN',
+        'NEEDS_MPIN',
+        'SUBMITTING_MPIN',
+        'EXECUTING_PRE_F10',
+        'CLOSING',
+      ].includes(st);
+      return activeHandshake || isSessionModalOpen ? 1500 : 5000;
+    },
+  });
+
+  const pluginSession = sessionApiRes?.session || {
+    state: 'DISCONNECTED',
+    windowMinutes: 30,
+    remainingSeconds: 0,
+    vmOnline: false,
+  };
+  const sessionState = String(pluginSession.state || 'DISCONNECTED').toUpperCase();
+  const isSessionConnected = sessionState === 'CONNECTED';
+  const isSessionVmOnline = Boolean(pluginSession.vmOnline);
+  const isSessionBusy = [
+    'CONNECTING',
+    'NEEDS_LOGIN',
+    'SUBMITTING_LOGIN',
+    'NEEDS_MPIN',
+    'SUBMITTING_MPIN',
+    'EXECUTING_PRE_F10',
+    'CLOSING',
+  ].includes(sessionState);
+
+  useEffect(() => {
+    if (!isSessionConnected || !pluginSession.expiresAt) {
+      setCountdownSeconds(0);
+      return;
+    }
+    const updateRemaining = () => {
+      const diff = Math.max(0, Math.floor((new Date(pluginSession.expiresAt).getTime() - Date.now()) / 1000));
+      setCountdownSeconds(diff);
+      if (diff === 0) {
+        void refetchSession();
+      }
+    };
+    updateRemaining();
+    const timer = window.setInterval(updateRemaining, 1000);
+    return () => window.clearInterval(timer);
+  }, [isSessionConnected, pluginSession.expiresAt, refetchSession]);
+
+  useEffect(() => {
+    if (sessionState === 'NEEDS_LOGIN' || sessionState === 'NEEDS_MPIN') {
+      setIsSessionModalOpen(true);
+    }
+    if (sessionState === 'NEEDS_MPIN') {
+      setTimeout(() => sessionMpinRefs.current[0]?.focus(), 120);
+    }
+  }, [sessionState]);
+
+  const formatCountdown = (totalSec: number) => {
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
+
+  const resolvedWindowMinutes = useMemo(() => {
+    if (sessionWindowPreset === 'custom') {
+      const parsed = parseInt(customWindowMins, 10);
+      return Number.isFinite(parsed) && parsed >= 1 ? Math.min(parsed, 480) : 30;
+    }
+    return parseInt(sessionWindowPreset, 10) || 30;
+  }, [sessionWindowPreset, customWindowMins]);
+
+  const handleStartPluginSession = async () => {
+    if (isAgentStopped) {
+      toast.error('VM Agent workflow is paused by Admin. Click Resume Agent first.');
+      return;
+    }
+    setIsSessionActionBusy(true);
+    try {
+      setSessionLoginEmail('');
+      setSessionLoginPassword('');
+      setSessionMpinDigits(['', '', '', '']);
+      const res = await api.post('/accountant/tally-plugin/session/start', {
+        windowMinutes: resolvedWindowMinutes,
+      });
+      if (res.success || res?.data?.success) {
+        setIsSessionModalOpen(true);
+        await refetchSession();
+        toast.info(`Opening YES Tally Plugin on Remote VM (${resolvedWindowMinutes}m timer)...`);
+      } else {
+        toast.error(res.error || res?.data?.error || 'Failed to start Plugin session');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err.message || 'Failed to start Plugin session');
+    } finally {
+      setIsSessionActionBusy(false);
+    }
+  };
+
+  const handleSubmitSessionLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sessionLoginEmail.trim() || !sessionLoginEmail.includes('@')) {
+      toast.error('Enter the valid YES Tally Plugin Gmail / Email');
+      return;
+    }
+    if (!sessionLoginPassword) {
+      toast.error('Enter the YES Tally Plugin Password');
+      return;
+    }
+    setIsSessionActionBusy(true);
+    try {
+      const res = await api.post('/accountant/tally-plugin/session/credentials', {
+        sessionId: pluginSession.sessionId,
+        type: 'LOGIN',
+        email: sessionLoginEmail.trim(),
+        password: sessionLoginPassword,
+      });
+      setSessionLoginEmail('');
+      setSessionLoginPassword('');
+      if (res.success || res?.data?.success) {
+        await refetchSession();
+        toast.success('Login credentials sent transiently to Remote VM...');
+      } else {
+        toast.error(res.error || res?.data?.error || 'Failed to submit Login credentials');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err.message || 'Failed to submit Login credentials');
+    } finally {
+      setIsSessionActionBusy(false);
+    }
+  };
+
+  const handleSubmitSessionMpin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const entered = sessionMpinDigits.join('');
+    if (!/^\d{4}$/.test(entered)) {
+      toast.error('Enter the 4-digit YES Tally Plugin MPIN');
+      return;
+    }
+    setIsSessionActionBusy(true);
+    try {
+      const res = await api.post('/accountant/tally-plugin/session/credentials', {
+        sessionId: pluginSession.sessionId,
+        type: 'MPIN',
+        mpin: entered,
+      });
+      setSessionMpinDigits(['', '', '', '']);
+      if (res.success || res?.data?.success) {
+        await refetchSession();
+        toast.success('MPIN sent transiently. Executing Pre-F10 setup...');
+      } else {
+        toast.error(res.error || res?.data?.error || 'Failed to submit MPIN');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err.message || 'Failed to submit MPIN');
+    } finally {
+      setIsSessionActionBusy(false);
+    }
+  };
+
+  const handleClosePluginSession = async (reason = 'Closed manually by Admin') => {
+    setIsSessionActionBusy(true);
+    try {
+      const res = await api.post('/accountant/tally-plugin/session/close', { reason });
+      setSessionLoginEmail('');
+      setSessionLoginPassword('');
+      setSessionMpinDigits(['', '', '', '']);
+      setIsSessionModalOpen(false);
+      await refetchSession();
+      if (res.success || res?.data?.success) {
+        toast.info('Plugin session close queued for Remote VM.');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err.message || 'Failed to close Plugin session');
+    } finally {
+      setIsSessionActionBusy(false);
+    }
+  };
 
   const handleDigitInputChange = (
     values: string[],
@@ -154,6 +363,16 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   const openSubmitModal = (item: any) => {
     setSubmitModalItem(item);
     resetModalInputs();
+  };
+
+  const openPluginSyncModal = (item: any) => {
+    setPluginSyncModalItem(item);
+    setAdminPin(['', '', '', '', '', '']);
+    setTransferMode((String(item?.transfer_mode || 'IMPS').toUpperCase() as 'IMPS' | 'NEFT' | 'RTGS') || 'IMPS');
+    setApprovalRemarks('');
+    setTimeout(() => {
+      adminPinInputsRef.current[0]?.focus();
+    }, 150);
   };
 
   const openBatchSubmitModal = () => {
@@ -274,6 +493,48 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     }
   };
 
+  // Queue single payment in F10_ONLY mode using connected YES Plugin session (no MPIN/Login needed)
+  const handleConfirmPluginSync = async () => {
+    if (!pluginSyncModalItem) return;
+    if (!isSessionConnected) {
+      toast.error('YES Plugin session is not connected. Connect session first.');
+      return;
+    }
+    const enteredAdminPin = adminPin.join('');
+    if (enteredAdminPin.length < 6) {
+      toast.error('Please enter the complete 6-digit Admin Security PIN');
+      return;
+    }
+    if (enteredAdminPin !== '282828') {
+      toast.error('Invalid Admin Security PIN. Enter 282828 to authorize');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await api.post(`/accountant/payments/${pluginSyncModalItem.id}/plugin-sync`, {
+        transfer_mode: transferMode,
+        debit_account: debitAccount.trim() || 'Yes Bank',
+        debit_account_no: debitAccountNo.trim() || '048363700002651',
+        admin_pin: enteredAdminPin,
+        remarks: approvalRemarks.trim() || undefined,
+      });
+      if (res.success || res?.data?.success) {
+        toast.success(
+          `F10 Plugin Sync queued for ${pluginSyncModalItem.request_id || `RCP-${pluginSyncModalItem.id}`} (${transferMode})!`
+        );
+        setPluginSyncModalItem(null);
+        await refetchPayments();
+      } else {
+        toast.error(res.error || res?.data?.error || 'Failed to trigger F10 Plugin Sync');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err.message || 'Error triggering F10 Plugin Sync');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   // Queue batch payments for YES Tally Plugin VM Agent (Option A)
   const handleConfirmBatchSubmit = async () => {
     if (selectedItems.length === 0) return;
@@ -336,6 +597,40 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     }
   };
 
+  const renderAdminPinPanel = (title = 'Admin Security PIN (6-Digit) *', helperText = 'Enter the 6-digit Admin Security PIN to authorize.') => (
+    <div className="bg-amber-50/60 p-3.5 rounded-xl border border-amber-200 space-y-2">
+      <div className="flex items-center justify-between text-xs">
+        <div className="flex items-center gap-1.5 font-bold text-amber-900">
+          <Lock className="w-3.5 h-3.5 text-amber-700" />
+          <span>{title}</span>
+        </div>
+        <span className="text-[10px] text-amber-800 font-semibold bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
+          PIN: 282828
+        </span>
+      </div>
+      <p className="text-[11px] text-slate-600">{helperText}</p>
+      <div className="flex gap-2 justify-center pt-1">
+        {adminPin.map((digit, idx) => (
+          <input
+            key={idx}
+            ref={(el) => (adminPinInputsRef.current[idx] = el)}
+            type="password"
+            name={`admin_sec_pin_${idx}`}
+            autoComplete="one-time-code"
+            data-lpignore="true"
+            data-form-type="other"
+            inputMode="numeric"
+            maxLength={1}
+            value={digit}
+            onChange={(e) => handleDigitInputChange(adminPin, setAdminPin, adminPinInputsRef, idx, e.target.value)}
+            onKeyDown={(e) => handleDigitInputKeyDown(adminPin, adminPinInputsRef, idx, e)}
+            className="h-10 w-10 text-center text-base font-bold rounded-lg border-2 border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900 shadow-2xs"
+          />
+        ))}
+      </div>
+    </div>
+  );
+
   const renderMpinPanel = (subtitle?: string) => (
     <div className="space-y-3">
       {/* Step 1: 4-Digit YES Tally Plugin MPIN (not hardcoded) */}
@@ -369,39 +664,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       </div>
 
       {/* Step 2: 6-Digit Admin Security PIN (282828) */}
-      <div className="bg-amber-50/60 p-3.5 rounded-xl border border-amber-200 space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <div className="flex items-center gap-1.5 font-bold text-amber-900">
-            <Lock className="w-3.5 h-3.5 text-amber-700" />
-            <span>2. Admin Security PIN (6-Digit) *</span>
-          </div>
-          <span className="text-[10px] text-amber-800 font-semibold bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
-            PIN: 282828
-          </span>
-        </div>
-        <p className="text-[11px] text-slate-600">
-          Enter the 6-digit Admin Security PIN after MPIN to authorize and push to Tally Plugin.
-        </p>
-        <div className="flex gap-2 justify-center pt-1">
-          {adminPin.map((digit, idx) => (
-            <input
-              key={idx}
-              ref={(el) => (adminPinInputsRef.current[idx] = el)}
-              type="password"
-              name={`admin_sec_pin_${idx}`}
-              autoComplete="one-time-code"
-              data-lpignore="true"
-              data-form-type="other"
-              inputMode="numeric"
-              maxLength={1}
-              value={digit}
-              onChange={(e) => handleDigitInputChange(adminPin, setAdminPin, adminPinInputsRef, idx, e.target.value)}
-              onKeyDown={(e) => handleDigitInputKeyDown(adminPin, adminPinInputsRef, idx, e)}
-              className="h-10 w-10 text-center text-base font-bold rounded-lg border-2 border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900 shadow-2xs"
-            />
-          ))}
-        </div>
-      </div>
+      {renderAdminPinPanel(
+        '2. Admin Security PIN (6-Digit) *',
+        'Enter the 6-digit Admin Security PIN after MPIN to authorize and push to Tally Plugin.'
+      )}
     </div>
   );
 
@@ -539,6 +805,165 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         </div>
       </div>
 
+      {/* 1B. Interactive YES Tally Plugin Session Strip (Pre-F10 Login + Close Window Timer) */}
+      <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <div className="inline-flex items-center gap-1.5 font-bold text-slate-800">
+            <Plug className="w-4 h-4 text-[#0d7489]" />
+            <span>YES Tally Plugin Session:</span>
+          </div>
+
+          {/* VM Heartbeat Pill */}
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+              isSessionVmOnline
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-slate-100 text-slate-600 border-slate-200'
+            }`}
+          >
+            <Radio className={`w-3 h-3 ${isSessionVmOnline ? 'text-emerald-600' : 'text-slate-400'}`} />
+            <span>{isSessionVmOnline ? 'VM Agent Online' : 'VM Agent Offline'}</span>
+          </span>
+
+          {/* Session State Badge */}
+          {isSessionConnected ? (
+            <>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Connected &amp; Parked on Pre-F10</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-[#0d7489] border border-teal-200 font-mono">
+                <Timer className="w-3.5 h-3.5" />
+                <span>Closes in {formatCountdown(countdownSeconds)}</span>
+              </span>
+            </>
+          ) : isSessionBusy ? (
+            <button
+              type="button"
+              onClick={() => setIsSessionModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300 cursor-pointer hover:bg-amber-100"
+            >
+              <RotateCw className="w-3 h-3 animate-spin" />
+              <span>
+                {sessionState === 'NEEDS_LOGIN'
+                  ? 'Waiting for Gmail & Password (Click to Enter)'
+                  : sessionState === 'NEEDS_MPIN'
+                    ? 'Waiting for 4-Digit MPIN (Click to Enter)'
+                    : sessionState === 'CLOSING'
+                      ? 'Closing Session on Remote Tally...'
+                      : pluginSession.lastPrompt || sessionState}
+              </span>
+            </button>
+          ) : sessionState === 'ERROR' ? (
+            <span
+              title={pluginSession.errorMessage || 'Session error'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 max-w-md truncate"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{pluginSession.errorMessage || 'Session error — retry connecting'}</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+              <Clock className="w-3 h-3" />
+              <span>Disconnected — Login once to unlock instant F10 Plugin Sync</span>
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!isSessionConnected && !isSessionBusy && (
+            <>
+              <div className="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg p-0.5 text-[11px]">
+                <span className="px-1.5 font-semibold text-slate-500">Close Timer:</span>
+                {(['15', '30', '60'] as const).map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => setSessionWindowPreset(mins)}
+                    className={`px-2 py-1 rounded-md font-bold transition cursor-pointer ${
+                      sessionWindowPreset === mins
+                        ? 'bg-[#0d7489] text-white'
+                        : 'text-slate-600 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    {mins}m
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setSessionWindowPreset('custom')}
+                  className={`px-2 py-1 rounded-md font-bold transition cursor-pointer ${
+                    sessionWindowPreset === 'custom'
+                      ? 'bg-[#0d7489] text-white'
+                      : 'text-slate-600 hover:bg-slate-200/70'
+                  }`}
+                >
+                  Custom
+                </button>
+                {sessionWindowPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={480}
+                    value={customWindowMins}
+                    onChange={(e) => setCustomWindowMins(e.target.value)}
+                    className="w-14 px-1.5 py-0.5 rounded border border-slate-300 bg-white text-slate-900 text-xs font-bold text-center"
+                    title="Session auto-close minutes (1-480)"
+                  />
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleStartPluginSession}
+                disabled={isSessionActionBusy || isAgentStopped}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                title="Open YES Tally Plugin on Remote Tally and authenticate via Gmail/Password + MPIN"
+              >
+                <Plug className="w-3.5 h-3.5" />
+                <span>{isSessionActionBusy ? 'Connecting...' : 'Connect Plugin Session'}</span>
+              </button>
+            </>
+          )}
+
+          {isSessionBusy && (
+            <>
+              {(sessionState === 'NEEDS_LOGIN' || sessionState === 'NEEDS_MPIN') && (
+                <button
+                  type="button"
+                  onClick={() => setIsSessionModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs transition cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>{sessionState === 'NEEDS_LOGIN' ? 'Enter Gmail & Password' : 'Enter MPIN'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleClosePluginSession('Cancelled by Admin')}
+                disabled={isSessionActionBusy || sessionState === 'CLOSING'}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{sessionState === 'CLOSING' ? 'Closing...' : 'Close Session'}</span>
+              </button>
+            </>
+          )}
+
+          {isSessionConnected && (
+            <button
+              type="button"
+              onClick={() => handleClosePluginSession('Closed manually by Admin')}
+              disabled={isSessionActionBusy}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Close Session</span>
+            </button>
+          )}
+        </div>
+      </div>
+
       {isAgentStopped && (
         <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-rose-900">
           <div className="flex items-center gap-2 font-medium">
@@ -649,13 +1074,14 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 <th className="p-3">Amount</th>
                 <th className="p-3">Accountant Verification</th>
                 <th className="p-3">Tally Plugin Queue</th>
+                <th className="p-3 text-center">Plugin Sync</th>
                 <th className="p-3 text-center">Decision (Mark)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {readyRequests.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-slate-400">
+                  <td colSpan={9} className="p-8 text-center text-slate-400">
                     <AlertCircle className="w-8 h-8 mx-auto text-slate-300 mb-2" />
                     <p className="font-semibold text-slate-700">
                       {viewFilter === 'submitted'
@@ -682,157 +1108,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                   const isDone = jobStatus === 'SUBMITTED';
                   const isSelected = selectedItems.includes(String(p.id));
 
-                  const renderMpinPanel = (subtitle?: string) => (
-    <div className="space-y-3">
-      {/* Step 1: 4-Digit YES Tally Plugin MPIN (not hardcoded) */}
-      <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <div className="flex items-center gap-1.5 font-bold text-slate-800">
-            <KeyRound className="w-3.5 h-3.5 text-[#0d7489]" />
-            <span>1. YES Tally Plugin 4-Digit MPIN *</span>
-          </div>
-        </div>
-        {subtitle && <p className="text-[11px] text-slate-600">{subtitle}</p>}
-        <div className="flex gap-2.5 justify-center pt-1">
-          {otp.map((digit, idx) => (
-            <input
-              key={idx}
-              ref={(el) => (otpInputsRef.current[idx] = el)}
-              type="password"
-              name={`plugin_mpin_${idx}`}
-              autoComplete="one-time-code"
-              data-lpignore="true"
-              data-form-type="other"
-              inputMode="numeric"
-              maxLength={1}
-              value={digit}
-              onChange={(e) => handleDigitInputChange(otp, setOtp, otpInputsRef, idx, e.target.value)}
-              onKeyDown={(e) => handleDigitInputKeyDown(otp, otpInputsRef, idx, e)}
-              className="h-10 w-11 text-center text-base font-bold rounded-lg border-2 border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900 shadow-2xs"
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Step 2: 6-Digit Admin Security PIN (282828) */}
-      <div className="bg-amber-50/60 p-3.5 rounded-xl border border-amber-200 space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <div className="flex items-center gap-1.5 font-bold text-amber-900">
-            <Lock className="w-3.5 h-3.5 text-amber-700" />
-            <span>2. Admin Security PIN (6-Digit) *</span>
-          </div>
-          <span className="text-[10px] text-amber-800 font-semibold bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
-            PIN: 282828
-          </span>
-        </div>
-        <p className="text-[11px] text-slate-600">
-          Enter the 6-digit Admin Security PIN after MPIN to authorize and push to Tally Plugin.
-        </p>
-        <div className="flex gap-2 justify-center pt-1">
-          {adminPin.map((digit, idx) => (
-            <input
-              key={idx}
-              ref={(el) => (adminPinInputsRef.current[idx] = el)}
-              type="password"
-              name={`admin_sec_pin_${idx}`}
-              autoComplete="one-time-code"
-              data-lpignore="true"
-              data-form-type="other"
-              inputMode="numeric"
-              maxLength={1}
-              value={digit}
-              onChange={(e) => handleDigitInputChange(adminPin, setAdminPin, adminPinInputsRef, idx, e.target.value)}
-              onKeyDown={(e) => handleDigitInputKeyDown(adminPin, adminPinInputsRef, idx, e)}
-              className="h-10 w-10 text-center text-base font-bold rounded-lg border-2 border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900 shadow-2xs"
-            />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderTransferConfigPanel = (footerNote: string) => (
-    <div className="bg-slate-50/80 p-4 rounded-xl border border-slate-200 space-y-3 flex flex-col justify-between">
-      <div className="space-y-3">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-200/70">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-            <KeyRound className="w-3.5 h-3.5 text-[#0d7489]" />
-            <span>Tally Ad-hoc Payment Parameters</span>
-          </div>
-          <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-            YES TALLY PLUGIN
-          </span>
-        </div>
-
-        <div>
-          <label className="block text-[10.5px] font-bold text-slate-700 mb-1.5">
-            Transfer Mode (Required) *
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            {(['IMPS', 'NEFT', 'RTGS'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setTransferMode(mode)}
-                className={`py-2 px-3 rounded-lg border text-xs font-bold transition cursor-pointer ${
-                  transferMode === mode
-                    ? 'bg-[#0d7489] text-white border-[#0d7489] shadow-xs'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                }`}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5 text-xs">
-          <div>
-            <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
-              Tally Bank Ledger *
-            </label>
-            <input
-              type="text"
-              value={debitAccount}
-              onChange={(e) => setDebitAccount(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
-              Debit Account No. *
-            </label>
-            <input
-              type="text"
-              value={debitAccountNo}
-              onChange={(e) => setDebitAccountNo(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-mono focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
-            Approval Remarks (Optional)
-          </label>
-          <input
-            type="text"
-            value={approvalRemarks}
-            onChange={(e) => setApprovalRemarks(e.target.value)}
-            placeholder="Optional note for Ad-hoc Voucher"
-            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
-          />
-        </div>
-      </div>
-
-      <div className="bg-teal-50/60 p-2.5 rounded-lg border border-teal-200 text-[11px] text-[#0d7489] flex items-center gap-2">
-        <ShieldCheck className="w-4 h-4 shrink-0" />
-        <span>{footerNote}</span>
-      </div>
-    </div>
-  );
-
-  return (
+                  return (
                     <tr
                       key={p.id}
                       className={`hover:bg-slate-50/80 transition ${isSelected ? 'bg-teal-50/40' : ''}`}
@@ -933,6 +1209,34 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                             <Layers className="w-3 h-3" />
                             <span>Ready for Plugin</span>
                           </span>
+                        )}
+                      </td>
+
+                      {/* Plugin Sync (F10 Ad-hoc Voucher using active session) */}
+                      <td className="p-3 text-center">
+                        {isDone ? (
+                          <span className="text-[11px] font-semibold text-emerald-700">Synced</span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!isSessionConnected || isAgentStopped || isBusy}
+                            onClick={() => openPluginSyncModal(p)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md font-bold text-xs shadow-2xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                              isSessionConnected && !isAgentStopped && !isBusy
+                                ? 'bg-[#0d7489] hover:bg-[#0b6375] text-white'
+                                : 'bg-slate-100 text-slate-500 border border-slate-200'
+                            }`}
+                            title={
+                              !isSessionConnected
+                                ? 'Connect YES Plugin Session first to run F10 Plugin Sync'
+                                : isAgentStopped
+                                  ? 'VM Agent paused by Admin'
+                                  : 'Click to press F10 and autofill Ad-hoc Voucher using connected session'
+                            }
+                          >
+                            <Zap className="w-3.5 h-3.5" />
+                            <span>{jobStatus === 'FAILED' ? 'Retry F10' : 'Plugin Sync'}</span>
+                          </button>
                         )}
                       </td>
 
@@ -1229,6 +1533,321 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               >
                 <X className="w-4 h-4" />
                 <span>{isSubmitting ? 'Voiding in Tally...' : 'Confirm Cancel & Void in Tally'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. MODAL: Interactive YES Tally Plugin Session Auth (Gmail/Password -> MPIN -> Pre-F10) */}
+      {isSessionModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 text-[#0d7489]">
+                <Plug className="w-5 h-5" />
+                <div>
+                  <h3 className="font-bold text-base text-slate-900">YES Tally Plugin Session Login</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Window Timer: {pluginSession.windowMinutes || resolvedWindowMinutes} minutes
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSessionModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {sessionState === 'NEEDS_LOGIN' ? (
+              <form onSubmit={handleSubmitSessionLogin} className="space-y-3" autoComplete="off">
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
+                  Remote Tally is displaying the <strong>YES TALLY PLUGIN Login Screen</strong>. Enter your Gmail / Email and Password to sign in.
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    YES Plugin Gmail / Email *
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="email"
+                      name="yes_plugin_login_email"
+                      autoComplete="off"
+                      data-lpignore="true"
+                      data-form-type="other"
+                      value={sessionLoginEmail}
+                      onChange={(e) => setSessionLoginEmail(e.target.value)}
+                      placeholder="Enter registered Gmail / Email"
+                      required
+                      className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-[#0d7489]/20 focus:border-[#0d7489] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    YES Plugin Password *
+                  </label>
+                  <input
+                    type="password"
+                    name="yes_plugin_login_password"
+                    autoComplete="new-password"
+                    data-lpignore="true"
+                    data-form-type="other"
+                    value={sessionLoginPassword}
+                    onChange={(e) => setSessionLoginPassword(e.target.value)}
+                    placeholder="Enter YES Plugin Password"
+                    required
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-[#0d7489]/20 focus:border-[#0d7489] focus:outline-none"
+                  />
+                </div>
+
+                <p className="text-[10.5px] text-slate-500">
+                  Credentials are held transiently in RAM only until entered into Tally, never saved to DB.
+                </p>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => handleClosePluginSession('Cancelled by Admin during login')}
+                    disabled={isSessionActionBusy}
+                    className="px-3 py-2 rounded-lg border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 text-xs font-semibold cursor-pointer"
+                  >
+                    Abort Session
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSessionActionBusy}
+                    className="px-4 py-2 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {isSessionActionBusy ? 'Sending...' : 'Sign In to Tally Plugin'}
+                  </button>
+                </div>
+              </form>
+            ) : sessionState === 'NEEDS_MPIN' ? (
+              <form onSubmit={handleSubmitSessionMpin} className="space-y-4" autoComplete="off">
+                <div className="bg-teal-50 border border-teal-200 rounded-xl p-3 text-xs text-[#0d7489]">
+                  Remote Tally is prompting for your <strong>4-digit YES TALLY PLUGIN MPIN</strong>. Once verified, VM Agent will open <strong>F6 → Yes Bank → Today Date Range</strong> and park ready for <strong>F10 Plugin Sync</strong>.
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-2 text-center">
+                    Enter 4-Digit YES Plugin MPIN *
+                  </label>
+                  <div className="flex gap-2.5 justify-center">
+                    {sessionMpinDigits.map((digit, idx) => (
+                      <input
+                        key={idx}
+                        ref={(el) => (sessionMpinRefs.current[idx] = el)}
+                        type="password"
+                        name={`session_mpin_${idx}`}
+                        autoComplete="one-time-code"
+                        data-lpignore="true"
+                        data-form-type="other"
+                        inputMode="numeric"
+                        maxLength={1}
+                        value={digit}
+                        onChange={(e) =>
+                          handleDigitInputChange(sessionMpinDigits, setSessionMpinDigits, sessionMpinRefs, idx, e.target.value)
+                        }
+                        onKeyDown={(e) => handleDigitInputKeyDown(sessionMpinDigits, sessionMpinRefs, idx, e)}
+                        className="h-11 w-12 text-center text-lg font-bold rounded-lg border-2 border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900"
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => handleClosePluginSession('Cancelled by Admin during MPIN')}
+                    disabled={isSessionActionBusy}
+                    className="px-3 py-2 rounded-lg border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 text-xs font-semibold cursor-pointer"
+                  >
+                    Abort Session
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSessionActionBusy || sessionMpinDigits.join('').length < 4}
+                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {isSessionActionBusy ? 'Submitting...' : 'Submit MPIN & Connect'}
+                  </button>
+                </div>
+              </form>
+            ) : isSessionConnected ? (
+              <div className="space-y-4">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-xs text-emerald-900 space-y-2">
+                  <div className="flex items-center gap-2 font-bold text-sm">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                    <span>YES Plugin Connected &amp; Ready!</span>
+                  </div>
+                  <p>
+                    Remote TallyPrime is authenticated and parked inside <strong>YESBANKPL Initiate Payment</strong> (Pre-F10 ready). Use the <strong>Plugin Sync</strong> column on any row to execute <strong>F10</strong> directly.
+                  </p>
+                  <p className="font-mono font-bold text-[#0d7489]">
+                    Session Auto-Closes In: {formatCountdown(countdownSeconds)}
+                  </p>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setIsSessionModalOpen(false)}
+                    className="px-4 py-2 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Start Using Plugin Sync
+                  </button>
+                </div>
+              </div>
+            ) : sessionState === 'ERROR' ? (
+              <div className="space-y-4">
+                <div className="bg-rose-50 border border-rose-200 rounded-xl p-3.5 text-xs text-rose-800 space-y-1">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <AlertTriangle className="w-4 h-4 text-rose-600" />
+                    <span>Session Connection Error</span>
+                  </div>
+                  <p>{pluginSession.errorMessage || 'Failed to connect YES Plugin session on Remote VM.'}</p>
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsSessionModalOpen(false)}
+                    className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleStartPluginSession}
+                    disabled={isSessionActionBusy}
+                    className="px-4 py-2 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Retry Connect
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="py-6 text-center space-y-3">
+                <RotateCw className="w-8 h-8 mx-auto text-[#0d7489] animate-spin" />
+                <div className="text-sm font-bold text-slate-800">
+                  {pluginSession.lastPrompt || 'Communicating with Remote VM Agent...'}
+                </div>
+                <p className="text-xs text-slate-500">
+                  {!isSessionVmOnline
+                    ? 'Waiting for Remote VM Agent heartbeat — make sure Start-TallyPluginAgent.ps1 is running on the Tally VM.'
+                    : 'Remote VM is updating TallyPrime screen state...'}
+                </p>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => handleClosePluginSession('Cancelled while connecting')}
+                    className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 bg-rose-50 text-xs font-semibold cursor-pointer"
+                  >
+                    Cancel Connection
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 7. MODAL: Lightweight F10 Plugin Sync (Uses Already-Connected Session — No MPIN/Gmail Needed) */}
+      {pluginSyncModalItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 text-[#0d7489]">
+                <Zap className="w-5 h-5" />
+                <div>
+                  <h3 className="font-bold text-base text-slate-900 leading-tight">
+                    F10 Plugin Sync (Instant Ad-hoc Voucher)
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Uses your open YES Plugin session (parked before F10). No Gmail, Password, or MPIN required.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPluginSyncModalItem(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2 text-xs text-emerald-900 flex items-center justify-between">
+              <span className="font-semibold">
+                Active YES Plugin Session — Ready for direct F10 Voucher Autofill
+              </span>
+              <span className="font-mono font-bold text-[#0d7489]">
+                Closes in {formatCountdown(countdownSeconds)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-3.5 flex flex-col justify-between">
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-xs">
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-500 font-medium">Request Code (Remarks):</span>
+                    <span className="font-bold text-slate-800 bg-white px-2 py-0.5 rounded border border-slate-200">
+                      {pluginSyncModalItem.request_id || `RCP-${pluginSyncModalItem.id}`}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 font-medium">Beneficiary / Payee:</span>
+                    <span className="font-bold text-slate-900">
+                      {pluginSyncModalItem.payee_name || pluginSyncModalItem.account_holder_name}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 font-medium">Bank Details:</span>
+                    <span className="font-semibold text-slate-800">
+                      {pluginSyncModalItem.account_number || '••••'} ({pluginSyncModalItem.ifsc_code})
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold">
+                    <span className="text-slate-700">Disbursement Amount:</span>
+                    <span className="text-emerald-700 font-bold">
+                      ₹{parseFloat(pluginSyncModalItem.payout_amount || pluginSyncModalItem.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+
+                {renderAdminPinPanel(
+                  'Admin Security PIN (6-Digit) *',
+                  'Confirm with 6-digit Admin PIN to execute F10 Ad-hoc Voucher immediately.'
+                )}
+              </div>
+
+              {renderTransferConfigPanel(
+                `VM Agent will press F10 on the already-open YESBANKPL screen, fill Ad-hoc Voucher (${transferMode}) with ${pluginSyncModalItem.request_id || `RCP-${pluginSyncModalItem.id}`} in Remarks, and submit.`
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setPluginSyncModalItem(null)}
+                disabled={isSubmitting}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmPluginSync}
+                disabled={isSubmitting || !isSessionConnected}
+                className="px-5 py-2 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-bold shadow-sm transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Zap className="w-4 h-4" />
+                <span>{isSubmitting ? 'Syncing via F10...' : `Execute F10 Plugin Sync (${transferMode})`}</span>
               </button>
             </div>
           </div>
