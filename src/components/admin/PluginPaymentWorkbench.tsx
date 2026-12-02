@@ -14,17 +14,62 @@ import {
   KeyRound,
   Layers,
   Send,
-  AlertCircle
+  AlertCircle,
+  Power
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { toggleTallyConnection } from '@/components/rc-bills/api';
 
 interface PluginPaymentWorkbenchProps {
   onSwitchToBatches?: () => void;
 }
 
 export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaymentWorkbenchProps) {
+  const queryClient = useQueryClient();
+  const [isTogglingAgent, setIsTogglingAgent] = useState(false);
+
+  const { data: tallyStatus } = useQuery({
+    queryKey: ['accountant-tally-status'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/accountant/tally/config');
+        return res?.data || res || { connected: false };
+      } catch {
+        return { connected: false };
+      }
+    },
+    refetchInterval: 15000,
+  });
+
+  const isAgentStopped = Boolean(tallyStatus?.isStopped);
+
+  const handleToggleAgentWorkflow = async () => {
+    if (isTogglingAgent) return;
+    setIsTogglingAgent(true);
+    try {
+      const res = await toggleTallyConnection(!isAgentStopped);
+      if (res.success) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['accountant-tally-status'] }),
+          queryClient.invalidateQueries({ queryKey: ['admin-plugin-payments'] }),
+        ]);
+        if (res.isStopped) {
+          toast.warning('VM Agent workflow stopped by Admin');
+        } else {
+          toast.success('VM Agent workflow resumed');
+        }
+      } else {
+        toast.error(res.message || 'Failed to update VM Agent state');
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to toggle VM Agent');
+    } finally {
+      setIsTogglingAgent(false);
+    }
+  };
+
   // 1. Fetch payments
   const {
     data: rawPayments = [],
@@ -308,6 +353,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               key={idx}
               ref={(el) => (otpInputsRef.current[idx] = el)}
               type="password"
+              name={`plugin_mpin_${idx}`}
+              autoComplete="one-time-code"
+              data-lpignore="true"
+              data-form-type="other"
               inputMode="numeric"
               maxLength={1}
               value={digit}
@@ -339,6 +388,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               key={idx}
               ref={(el) => (adminPinInputsRef.current[idx] = el)}
               type="password"
+              name={`admin_sec_pin_${idx}`}
+              autoComplete="one-time-code"
+              data-lpignore="true"
+              data-form-type="other"
               inputMode="numeric"
               maxLength={1}
               value={digit}
@@ -451,6 +504,23 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleToggleAgentWorkflow}
+            disabled={isTogglingAgent}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer shadow-2xs ${
+              isAgentStopped
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+            }`}
+            title={isAgentStopped ? 'Resume VM Agent workflow' : 'Stop VM Agent workflow immediately'}
+          >
+            <Power className="w-3.5 h-3.5" />
+            <span>
+              {isTogglingAgent ? 'Updating...' : isAgentStopped ? 'Resume Agent' : 'Stop Agent'}
+            </span>
+          </button>
+          <div className="h-7 w-px bg-slate-200 mx-0.5" />
           <div className="text-right">
             <span className="text-[10px] text-slate-400 block font-bold uppercase tracking-wider">Ready Volume</span>
             <span className="text-sm font-bold text-slate-900">
@@ -468,6 +538,25 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
           </button>
         </div>
       </div>
+
+      {isAgentStopped && (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-rose-900">
+          <div className="flex items-center gap-2 font-medium">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>
+              <strong>VM Agent Workflow Stopped:</strong> The Remote Tally VM Agent is paused and will not pick up or type into Tally until you click <strong>Resume Agent</strong>.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleAgentWorkflow}
+            disabled={isTogglingAgent}
+            className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0 cursor-pointer"
+          >
+            Resume Agent
+          </button>
+        </div>
+      )}
 
       {/* 2. Unified Requests Card (Toolbar + Table in 1 Container) */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
@@ -497,12 +586,26 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
             <div className="relative w-64">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
               <input
-                type="text"
+                type="search"
+                name="plugin_requests_filter"
+                autoComplete="off"
+                data-lpignore="true"
+                data-form-type="other"
                 placeholder="Search request ID, payee, bill..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-1 focus:ring-[#0d7489]"
+                className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-1 focus:ring-[#0d7489]"
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  title="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
             <span className="text-xs text-slate-500 font-medium hidden sm:inline">
               {readyRequests.length} request(s)
@@ -596,6 +699,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               key={idx}
               ref={(el) => (otpInputsRef.current[idx] = el)}
               type="password"
+              name={`plugin_mpin_${idx}`}
+              autoComplete="one-time-code"
+              data-lpignore="true"
+              data-form-type="other"
               inputMode="numeric"
               maxLength={1}
               value={digit}
@@ -627,6 +734,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               key={idx}
               ref={(el) => (adminPinInputsRef.current[idx] = el)}
               type="password"
+              name={`admin_sec_pin_${idx}`}
+              autoComplete="one-time-code"
+              data-lpignore="true"
+              data-form-type="other"
               inputMode="numeric"
               maxLength={1}
               value={digit}
