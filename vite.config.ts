@@ -20,7 +20,7 @@ export function validateBuildApiUrl(
     }
     return;
   }
-  if (value.startsWith("/")) return;
+  if (value === "/api" || value.startsWith("/api/")) return;
 
   let parsed: URL;
   try {
@@ -40,18 +40,30 @@ export function validateBuildApiUrl(
   );
 }
 
-// https://vitejs.dev/config/
-export default defineConfig(({ command, mode }) => {
+export function enforceStrictProductionBuildConfig(
+  command: string,
+  mode: string,
+  envSource: Record<string, string | undefined> = process.env,
+  cwd: string = process.cwd()
+): void {
   if (command === "build" && mode === "production") {
-    const env = { ...loadEnv(mode, process.cwd(), "VITE_"), ...process.env };
-    const strictProd = process.env.STRICT_PROD_API_URL === "true";
-    const allowLocal = !strictProd;
+    const env = { ...loadEnv(mode, cwd, "VITE_"), ...envSource };
+    const allowLocal =
+      envSource.STRICT_PROD_API_URL === "false" || envSource.ALLOW_LOCAL_PROD_BUILD === "true";
+    const strictProd = !allowLocal;
     validateBuildApiUrl(env.VITE_API_URL, "VITE_API_URL", {
-      allowLocalhostHttp: allowLocal,
+      allowLocalhostHttp: !strictProd,
       requireNonEmpty: strictProd,
     });
-    validateBuildApiUrl(env.VITE_API_BASE_URL, "VITE_API_BASE_URL", { allowLocalhostHttp: allowLocal });
+    validateBuildApiUrl(env.VITE_API_BASE_URL, "VITE_API_BASE_URL", {
+      allowLocalhostHttp: !strictProd,
+    });
   }
+}
+
+// https://vitejs.dev/config/
+export default defineConfig(({ command, mode }) => {
+  enforceStrictProductionBuildConfig(command, mode);
 
   return {
     server: {
