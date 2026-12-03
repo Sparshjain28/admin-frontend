@@ -1362,16 +1362,16 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                           <span className="text-[11px] font-semibold text-emerald-700">Done</span>
                         ) : (
                           <div className="inline-flex items-center gap-1.5">
-                            {/* YES Button (requires connected plugin session first) */}
+                            {/* YES Button (executes via active connected session without re-asking MPIN) */}
                             <button
                               type="button"
                               disabled={!isSessionConnected || isAgentStopped || isBusy}
-                              onClick={() => openSubmitModal(p)}
+                              onClick={() => openPluginSyncModal(p)}
                               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                               title={
                                 !isSessionConnected
-                                  ? 'Connect YES Plugin Session first (Gmail, Password & MPIN)'
-                                  : 'Mark YES: Queue Ad-hoc Voucher submission'
+                                  ? 'Connect YES Plugin Session first (Password & MPIN)'
+                                  : 'Approve & Execute F10 Ad-hoc Voucher using active session (no MPIN needed)'
                               }
                             >
                               <Check className="w-3.5 h-3.5" />
