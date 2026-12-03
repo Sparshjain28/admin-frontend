@@ -236,9 +236,9 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     }
     const cleanEmail = sessionLoginEmail.trim();
     const cleanPass = sessionLoginPassword;
-    const cleanMpin = sessionMpinDigits.join('');
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      toast.error('Enter your YES Plugin Gmail / Email');
+    const cleanMpin = sessionMpinDigits.join('').replace(/\D/g, '');
+    if (cleanEmail && !cleanEmail.includes('@')) {
+      toast.error('Enter a valid Gmail / Email (or leave blank to auto-pick listed user)');
       return;
     }
     if (!cleanPass) {
@@ -246,7 +246,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       return;
     }
     if (!/^\d{4}$/.test(cleanMpin)) {
-      toast.error('Enter your 4-digit YES Plugin MPIN');
+      toast.error('MPIN must be strictly 4 digits');
       return;
     }
 
@@ -277,8 +277,9 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
 
   const handleSubmitSessionLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sessionLoginEmail.trim() || !sessionLoginEmail.includes('@')) {
-      toast.error('Enter the valid YES Tally Plugin Gmail / Email');
+    const cleanEmail = sessionLoginEmail.trim();
+    if (cleanEmail && !cleanEmail.includes('@')) {
+      toast.error('Enter a valid Gmail / Email (or leave blank if already shown in Tally)');
       return;
     }
     if (!sessionLoginPassword) {
@@ -290,7 +291,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       const res = await api.post('/accountant/tally-plugin/session/credentials', {
         sessionId: pluginSession.sessionId,
         type: 'LOGIN',
-        email: sessionLoginEmail.trim(),
+        email: cleanEmail,
         password: sessionLoginPassword,
       });
       setSessionLoginEmail('');
@@ -1699,7 +1700,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    YES Plugin Gmail / Email *
+                    YES Plugin Gmail / Email (Optional if shown in Tally)
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1711,8 +1712,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       data-form-type="other"
                       value={sessionLoginEmail}
                       onChange={(e) => setSessionLoginEmail(e.target.value)}
-                      placeholder="Enter registered Gmail / Email"
-                      required
+                      placeholder="Leave blank to auto-pick listed Gmail, or type Gmail"
                       className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-[#0d7489]/20 focus:border-[#0d7489] focus:outline-none"
                     />
                   </div>
@@ -1793,7 +1793,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    YES Plugin Gmail / Email *
+                    YES Plugin Gmail / Email (Optional if shown in Tally)
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1805,8 +1805,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       data-form-type="other"
                       value={sessionLoginEmail}
                       onChange={(e) => setSessionLoginEmail(e.target.value)}
-                      placeholder="Enter registered Gmail / Email"
-                      required
+                      placeholder="Leave blank to auto-pick listed Gmail, or type Gmail"
                       className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-[#0d7489]/20 focus:border-[#0d7489] focus:outline-none"
                     />
                   </div>
