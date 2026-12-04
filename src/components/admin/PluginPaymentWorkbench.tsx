@@ -132,6 +132,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   const [sessionMpinDigits, setSessionMpinDigits] = useState<string[]>(['', '', '', '']);
   const sessionMpinRefs = useRef<(HTMLInputElement | null)[]>([]);
   const [countdownSeconds, setCountdownSeconds] = useState(0);
+  const [forceFreshCredentials, setForceFreshCredentials] = useState(false);
 
   const { data: sessionApiRes, refetch: refetchSession } = useQuery({
     queryKey: ['tally-plugin-session'],
@@ -222,10 +223,36 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       toast.error('VM Agent workflow is paused by Admin. Click Resume Agent first.');
       return;
     }
+    setForceFreshCredentials(false);
     setSessionLoginEmail('');
     setSessionLoginPassword('');
     setSessionMpinDigits(['', '', '', '']);
     setIsSessionModalOpen(true);
+  };
+
+  const handleRetryPreF10Only = async () => {
+    if (isAgentStopped) {
+      toast.error('VM Agent workflow is paused by Admin. Click Resume Agent first.');
+      return;
+    }
+    setIsSessionActionBusy(true);
+    try {
+      const res = await api.post('/accountant/tally-plugin/session/start', {
+        windowMinutes: resolvedWindowMinutes,
+        retryPreF10: true,
+      });
+      if (res.success || res?.data?.success) {
+        setIsSessionModalOpen(true);
+        await refetchSession();
+        toast.info(`Completing F6 -> Yes Bank -> Date Range (${resolvedWindowMinutes}m timer) without re-login...`);
+      } else {
+        toast.error(res.error || res?.data?.error || 'Failed to complete F6 setup');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err.message || 'Failed to complete F6 setup');
+    } finally {
+      setIsSessionActionBusy(false);
+    }
   };
 
   const handleStartPluginSession = async (e?: React.FormEvent) => {
@@ -1682,7 +1709,51 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               </button>
             </div>
 
-            {sessionState === 'DISCONNECTED' || sessionState === 'ERROR' ? (
+            {sessionState === 'ERROR' && pluginSession?.authCompleted && !forceFreshCredentials ? (
+              <div className="space-y-3">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 space-y-1">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <CheckCircle className="w-4 h-4 text-emerald-600" />
+                    <span>MPIN Verified — YES Plugin Already Logged In</span>
+                  </div>
+                  <p className="text-emerald-800">
+                    Your Username, Password &amp; MPIN are already verified in Tally. Click below to finish <strong>F6 → Yes Bank → Today Date Range</strong> without re-entering credentials.
+                  </p>
+                  {pluginSession?.errorMessage ? (
+                    <p className="text-rose-700 font-medium pt-1">Note: {pluginSession.errorMessage}</p>
+                  ) : null}
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setForceFreshCredentials(true)}
+                    disabled={isSessionActionBusy}
+                    className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 underline cursor-pointer"
+                  >
+                    Re-enter Fresh Credentials
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsSessionModalOpen(false)}
+                      disabled={isSessionActionBusy}
+                      className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRetryPreF10Only}
+                      disabled={isSessionActionBusy}
+                      className="px-4 py-2 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                    >
+                      {isSessionActionBusy ? 'Opening F6...' : `Complete F6 & Connect (${resolvedWindowMinutes}m)`}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : sessionState === 'DISCONNECTED' || sessionState === 'ERROR' ? (
               <form onSubmit={handleStartPluginSession} className="space-y-3" autoComplete="off">
                 {sessionState === 'ERROR' ? (
                   <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800 space-y-1">
