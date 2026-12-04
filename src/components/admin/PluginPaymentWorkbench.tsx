@@ -1713,7 +1713,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               <div className="space-y-3">
                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 space-y-1">
                   <div className="flex items-center gap-1.5 font-bold">
-                    <CheckCircle className="w-4 h-4 text-emerald-600" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                     <span>MPIN Verified — YES Plugin Already Logged In</span>
                   </div>
                   <p className="text-emerald-800">
