@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { ROLE_LABELS } from '@/lib/auth';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
-import { API_URL, getAuthHeaders } from '@/lib/api';
+import { api, API_URL, getAuthHeaders } from '@/lib/api';
 
 interface RoleAssignModalProps {
   open: boolean;
@@ -13,6 +13,8 @@ interface RoleAssignModalProps {
   user: any;
   defaultBranchId?: number | string;
 }
+
+type DirectDsaCheck = { eligible: boolean; reason: string | null; application_no: string | null; approved_at: string | null };
 
 export function RoleAssignModal({ open, onClose, onSuccess, user: targetUser, defaultBranchId }: RoleAssignModalProps) {
   const { user } = useAuth();
@@ -154,6 +156,18 @@ export function RoleAssignModal({ open, onClose, onSuccess, user: targetUser, de
     setError('');
   }, [targetUser, user]);
 
+  // An executive who already finished the DSA onboarding can be made a DSA directly (admin only). The server decides and
+  // checks again on save; here it only offers the choice.
+  const askDirect = !!targetUser && role === 'dsa' && targetUser.role !== 'dsa' && user?.role === 'admin';
+  const { data: directDsa, isFetching: checkingDirect } = useQuery<DirectDsaCheck>({
+    queryKey: ['dsa-direct-check', targetUser?.id],
+    queryFn: () => api.get(`/dsa-applications/direct-check/${targetUser?.id}`),
+    enabled: open && askDirect,
+    staleTime: 0,
+  });
+  const [dsaMode, setDsaMode] = useState<'direct' | 'new'>('direct');
+  useEffect(() => { setDsaMode('direct'); }, [targetUser?.id]);
+  const useDirect = askDirect && !!directDsa?.eligible && dsaMode === 'direct';
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -205,7 +219,8 @@ export function RoleAssignModal({ open, onClose, onSuccess, user: targetUser, de
             role,
             branch_id: branchId || null,
             reporting_to: reportingTo || null,
-            dsa_id: dsaId || null
+            dsa_id: dsaId || null,
+            ...(useDirect ? { dsa_mode: 'direct' } : {}),
           }),
         });
         if (!res.ok) {
@@ -213,7 +228,9 @@ export function RoleAssignModal({ open, onClose, onSuccess, user: targetUser, de
           throw new Error(errorData.error || 'Failed to update user');
         }
         const updated = await res.json().catch(() => ({}));
-        if (updated?.dsa_invite) {
+        if (updated?.dsa_direct) {
+          toast.success('The user is now a DSA. Their earlier DSA onboarding was used.');
+        } else if (updated?.dsa_invite) {
           toast.success('DSA invite sent. The role changes to DSA only after the application is completed and approved.');
         } else {
           toast.success('User updated successfully!');
@@ -402,6 +419,33 @@ export function RoleAssignModal({ open, onClose, onSuccess, user: targetUser, de
             </div>
           )}
 
+          {askDirect && (
+            <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm">
+              {checkingDirect ? (
+                <p className="text-muted-foreground">Checking for an earlier DSA onboarding…</p>
+              ) : !directDsa ? (
+                <p className="text-muted-foreground">Could not check for an earlier onboarding. A new DSA invite will be sent.</p>
+              ) : directDsa.eligible ? (
+                <div className="space-y-2">
+                  <p>
+                    This user finished the DSA onboarding{directDsa.application_no ? ` (${directDsa.application_no})` : ''}
+                    {directDsa.approved_at ? `, approved as executive on ${new Date(directDsa.approved_at).toLocaleDateString('en-IN')}` : ''}.
+                  </p>
+                  <label className="flex items-start gap-2">
+                    <input type="radio" name="dsa-mode" className="mt-1" checked={dsaMode === 'direct'} onChange={() => setDsaMode('direct')} />
+                    <span><span className="font-medium">Make DSA now</span><span className="block text-xs text-muted-foreground">Uses that onboarding and signed agreement. Nothing to fill or sign again.</span></span>
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input type="radio" name="dsa-mode" className="mt-1" checked={dsaMode === 'new'} onChange={() => setDsaMode('new')} />
+                    <span><span className="font-medium">Send a new DSA invite</span><span className="block text-xs text-muted-foreground">They go through the whole onboarding and sign again.</span></span>
+                  </label>
+                </div>
+              ) : (
+                <p className="text-muted-foreground">A new DSA invite will be sent. Direct DSA is not possible: {directDsa.reason}.</p>
+              )}
+            </div>
+          )}
+
           {(role === 'branch_manager' || role === 'dsa') && (
             <div>
               <label className="block text-sm font-medium mb-1.5">Reporting To (Sales Manager)</label>
@@ -458,7 +502,7 @@ export function RoleAssignModal({ open, onClose, onSuccess, user: targetUser, de
 
           <div className="flex gap-3 justify-end pt-2">
             <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg border border-border text-sm font-medium">Cancel</button>
-            <button type="submit" disabled={loading} className="px-4 py-2 rounded-lg bg-accent text-accent-foreground text-sm font-semibold disabled:opacity-60">{loading ? 'Saving...' : (targetUser ? 'Save Changes' : 'Create User')}</button>
+            <button type="submit" disabled={loading || (askDirect && checkingDirect)} className="px-4 py-2 rounded-lg bg-accent text-accent-foreground text-sm font-semibold disabled:opacity-60">{loading ? 'Saving...' : (targetUser ? 'Save Changes' : 'Create User')}</button>
           </div>
         </form>
       </DialogContent>
