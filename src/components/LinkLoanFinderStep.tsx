@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, ChevronDown, Info, Loader2, Megaphone, Star,
 import { toast } from 'sonner';
 import { resolveImageUrl, API_URL, getAuthHeaders } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import LenderChargesDialog from './LenderChargesDialog';
 
 interface Props {
   onBack: () => void;
@@ -30,6 +31,10 @@ interface Props {
   incomeProof?: boolean;
   businessVintageYears?: string;
   salaryPaymentMode?: string;
+  // New Car: on-road price stands in for the IDV, plus fuel (EV) and employer type for the policy.
+  onRoadPrice?: number;
+  newCarFuel?: string;
+  employerType?: string;
 }
 
 // Same credit-card-5%/EMI-full-amount logic the backend's
@@ -88,6 +93,10 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
   const { user } = useAuth();
   const sessionReady = Boolean(user);
   const [serviceableBanks, setServiceableBanks] = useState<any[]>([]);
+  // Lender whose "Charges View" popup is open. Held here, not in BankCard,
+  // because BankCard is re-created on every render of this component.
+  const [detailsBankName, setDetailsBankName] = useState<string | null>(null);
+  const isNewCarCase = /new/i.test(caseType || '') && /car/i.test(caseType || '');
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -167,7 +176,8 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
       const vehicleData = {
         maker_name: rcData?.maker_name || rcData?.full_rc_data?.maker_name || '',
         maker_model: rcData?.model_name || rcData?.full_rc_data?.model_name || '',
-        fuel_type: rcData?.fuel_type || rcData?.full_rc_data?.fuel_type || '',
+        fuel_type: newCarFuel || rcData?.fuel_type || rcData?.full_rc_data?.fuel_type || '',
+        ...(onRoadPrice ? { on_road_price: onRoadPrice } : {}),
         ...(apiIdv != null ? { idv_value: apiIdv } : {}),
         manufacturing_date: rcData?.manufacturing_date_formatted || rcData?.full_rc_data?.manufacturing_date_formatted || rcData?.manufacturing_date || rcData?.full_rc_data?.manufacturing_date || '',
         owner_number: rcData?.owner_number || rcData?.full_rc_data?.owner_number || '',
@@ -175,7 +185,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
       };
       const creditReportData = creditScore ? { credit_score: creditScore, auto_loans: autoLoans || [], ...(Array.isArray(existingAccounts) ? { full_report: { accounts: existingAccounts } } : {}) } : undefined;
       const existingMonthlyObligations = sumExistingMonthlyObligations(existingAccounts);
-      const loanData = (incomeSource || dob || existingMonthlyObligations != null)
+      const loanData = (incomeSource || dob || existingMonthlyObligations != null || employerType)
         ? {
             ...((rcData?.financer || rcData?.full_rc_data?.financer) ? {
               existing_financier: rcData?.financer || rcData?.full_rc_data?.financer,
@@ -192,6 +202,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
             ...(incomeProof != null ? { income_proof: incomeProof } : {}),
             ...(businessVintageYears ? { business_vintage_months: Number(businessVintageYears) * 12 } : {}),
             ...(salaryPaymentMode ? { salary_payment_mode: salaryPaymentMode } : {}),
+            ...(employerType ? { employer_type: employerType } : {}),
             ...(dob ? { dob, age: ageFromDob(dob) } : {}),
             ...(existingMonthlyObligations != null ? { existing_monthly_obligations: existingMonthlyObligations } : {}),
           }
@@ -238,7 +249,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
     } else {
       setLoading(false);
     }
-  }, [sessionReady, address, caseType, apiIdv, creditScore, autoLoans, existingAccounts, incomeSource, monthlyIncome, profile, dob, panData, annualIncomeItr, incomeProof, businessVintageYears, salaryPaymentMode, rcData, selectedLoanId]);
+  }, [sessionReady, address, caseType, apiIdv, creditScore, autoLoans, existingAccounts, incomeSource, monthlyIncome, profile, dob, panData, annualIncomeItr, incomeProof, businessVintageYears, salaryPaymentMode, rcData, selectedLoanId, onRoadPrice, newCarFuel, employerType]);
 
   const getMatchingRate = (rates: any[]) => {
     if (!rates || rates.length === 0) return null;
@@ -252,7 +263,9 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
   };
 
   const extractIdvAmount = () => {
-    // Prefer the API IDV value if available, then fallback to prefetched data
+    // New Car: the on-road price is the vehicle value. Otherwise prefer the
+    // API IDV value if available, then fallback to prefetched data.
+    if (onRoadPrice && onRoadPrice > 0) return onRoadPrice;
     if (apiIdv && apiIdv > 0) return apiIdv;
     if (!idvData) return null;
     const searchObj = (obj: any): number | null => {
@@ -368,7 +381,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
       return bTenure - aTenure; // highest tenure first
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serviceableBanks, apiIdv, idvData]);
+  }, [serviceableBanks, apiIdv, idvData, onRoadPrice]);
 
   // Ineligible lenders get their own "Unmatched Offers" slider below the main
   // list instead of being interleaved into it — sortedBanks already pushes
@@ -457,7 +470,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
       onSnapshotUpdate(buildLenderSnapshot(sortedBanks));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sortedBanks, apiIdv, idvData]);
+  }, [sortedBanks, apiIdv, idvData, onRoadPrice]);
 
   const BankCard = ({ bank, index }: { bank: any, index: number }) => {
     const [logoFailed, setLogoFailed] = useState(false);
@@ -601,9 +614,9 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
               onClick={(e) => {
                 e.stopPropagation();
                 const tentativeVal = formattedIdv();
-                const loanRange = getLoanRangeText(bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount);
-                const emiRange = getEmiRangeText(interestRate, tenure, bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount);
-                const text = `🏦 *${bank.bank_name}*${isBreEvaluated ? '*' : ''}\n\n🚗 Vehicle Tentative Value: ${tentativeVal}\n💰 Max Loan Amount: ${loanRange}\n📊 ROI: ${roiDisplay}\n📅 Max Tenure: ${tenureDisplay}\n💵 Loan EMI: ${emiRange}${emiSuffix}\n\n${isBreEvaluated ? '*The calculation is done according to our lender policy.\n\n' : ''}— Powered by Finonest`;
+                const loanRange = getLoanRangeText(bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount, !!bank.bre);
+                const emiRange = getEmiRangeText(interestRate, tenure, bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount, !!bank.bre);
+                const text = `🏦 *${bank.bank_name}*${isBreEvaluated ? '*' : ''}\n\n🚗 ${onRoadPrice ? 'On-road Price' : 'Vehicle Tentative Value'}: ${tentativeVal}\n💰 Max Loan Amount: ${loanRange}\n📊 ROI: ${roiDisplay}\n📅 Max Tenure: ${tenureDisplay}\n💵 Loan EMI: ${emiRange}${emiSuffix}\n\n${isBreEvaluated ? '*The calculation is done according to our lender policy.\n\n' : ''}— Powered by Finonest`;
                 if (navigator.share) {
                   navigator.share({
                     title: `Loan Details - ${bank.bank_name}`,
@@ -622,9 +635,9 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
               onClick={(e) => {
                 e.stopPropagation();
                 const tentativeVal = formattedIdv();
-                const loanRange = getLoanRangeText(bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount);
-                const emiRange = getEmiRangeText(interestRate, tenure, bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount);
-                const text = `🏦 *${bank.bank_name}*${isBreEvaluated ? '*' : ''}\n\n🚗 Vehicle Tentative Value: ${tentativeVal}\n💰 Max Loan Amount: ${loanRange}\n📊 ROI: ${roiDisplay}\n📅 Max Tenure: ${tenureDisplay}\n💵 Loan EMI: ${emiRange}${emiSuffix}\n\n${isBreEvaluated ? '*The calculation is done according to our lender policy.\n\n' : ''}— Powered by Finonest`;
+                const loanRange = getLoanRangeText(bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount, !!bank.bre);
+                const emiRange = getEmiRangeText(interestRate, tenure, bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount, !!bank.bre);
+                const text = `🏦 *${bank.bank_name}*${isBreEvaluated ? '*' : ''}\n\n🚗 ${onRoadPrice ? 'On-road Price' : 'Vehicle Tentative Value'}: ${tentativeVal}\n💰 Max Loan Amount: ${loanRange}\n📊 ROI: ${roiDisplay}\n📅 Max Tenure: ${tenureDisplay}\n💵 Loan EMI: ${emiRange}${emiSuffix}\n\n${isBreEvaluated ? '*The calculation is done according to our lender policy.\n\n' : ''}— Powered by Finonest`;
                 navigator.clipboard.writeText(text);
                 toast.success('Copied to clipboard');
               }}
@@ -669,13 +682,25 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
             </ul>
           </div>
         )}
+        {bank.policy_pending && (
+          <p className="text-[10px] text-slate-400 mt-2">New Car policy for this lender is not added yet, so the figures are a general estimate.</p>
+        )}
         {isBreEvaluated && !(bank.bre?.offer?.ltv > 0) && extractIdvAmount() && (
           <p className="text-[10px] text-slate-400 mt-2">
             LTV not fixed by the policy yet (it needs more details), so the amount and EMI use {getLoanParameters(undefined, true).maxPct}% of the vehicle value.
           </p>
         )}
 
-        <div className="mt-4 pt-4 border-t border-slate-100 flex justify-center">
+        <div className="mt-4 pt-4 border-t border-slate-100 flex justify-center gap-2">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setDetailsBankName(bank.bank_name);
+            }}
+            className="shrink-0 px-4 py-2.5 rounded-xl font-bold text-[13px] border border-[#1E56A0] text-[#1E56A0] hover:bg-blue-50 transition-all"
+          >
+            Charges View
+          </button>
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -691,6 +716,17 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
             *The calculation is done according to our lender policy.
           </p>
         )}
+        <LenderChargesDialog
+          open={detailsBankName === bank.bank_name}
+          onOpenChange={(open) => setDetailsBankName(open ? bank.bank_name : null)}
+          bank={bank}
+          isNewCar={isNewCarCase}
+          loanAmountText={getLoanRangeText(bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount, !!bank.bre)}
+          emiText={getEmiRangeText(interestRate, tenure, bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount, !!bank.bre)}
+          roiText={isBreEvaluated ? interestRate.replace(/\s*p\.a\.?$/i, '') : `${interestRate.replace(/\s*p\.a\.?$/i, '')} onwards`}
+          tenureText={tenureDisplay.match(/^\d+$/) ? `${tenureDisplay} months` : tenureDisplay}
+          onApply={() => handleApply(true)}
+        />
       </div>
     );
   };

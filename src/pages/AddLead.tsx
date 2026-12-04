@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { pickValidatedFile, pickValidatedFiles } from '@/lib/fileValidation';
 import CreditReportSummary from '@/components/CreditReportSummary';
 import LinkLoanFinderStep from '@/components/LinkLoanFinderStep';
+import { NEW_CAR_DOCS, NEW_CAR_DOC_ALIASES, newCarDocumentChecklist } from '@/lib/newCarDocuments';
 import ConsentModal from '@/components/ConsentModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { API_URL, getAuthHeaders } from '@/lib/api';
@@ -156,6 +157,9 @@ const reverseCaseType = (ct: string): string => {
   return ct;
 };
 
+// Case Type <select> option values; a ?case_type= URL param is only honoured if it is one of these.
+const CASE_TYPE_VALUES = ['new_car_purchase', 'used_car_purchase', 'used_car_refinance', 'used_car_bt_topup'];
+
 // Self Employed "Profile" — a single flat list of real job/profession
 // types, same pattern as Find My Eligibility's Profile field. Picking one
 // auto-selects the broader category (profile) and, where applicable, the
@@ -224,6 +228,8 @@ type LeadFormData = {
   city?: string;
   price?: string;
   ex_showroom_price?: string;
+  car_fuel?: string;
+  employerType?: string;
 
   // Income fields
   incomeSource: string;
@@ -274,6 +280,15 @@ type LeadFormData = {
   customerLedger?: File[];
   loanTrack?: File[];
   additionalDocs?: File[];
+  // New car loan documents
+  vehicleQuotation?: File[];
+  salarySlip?: File[];
+  form16?: File[];
+  form26as?: File[];
+  itrFy2526?: File[];
+  computationFy2526?: File[];
+  itrFy2425?: File[];
+  computationFy2425?: File[];
 };
 
 /**
@@ -388,6 +403,8 @@ export default function AddLeadWizard() {
             light_bill: 'lightBill', cheque: 'cheque', income_proof: 'incomeProof',
             rent_agreement: 'rentAgreement', customer_photo: 'customerPhoto',
             disbursement_memo: 'disbursementMemo', insurance: 'insurance', customer_ledger: 'customerLedger',
+          vehicle_quotation: 'vehicleQuotation', quotation: 'vehicleQuotation', salary_slip: 'salarySlip', form_16: 'form16', form_26as: 'form26as',
+          itr_fy2526: 'itrFy2526', computation_fy2526: 'computationFy2526', itr_fy2425: 'itrFy2425', computation_fy2425: 'computationFy2425',
           };
           fetch(`${API_URL}/loans/${loanData.id}/documents`, { headers: getAuthHeaders() })
             .then(res => res.json())
@@ -528,6 +545,8 @@ export default function AddLeadWizard() {
                 light_bill: 'lightBill', cheque: 'cheque', income_proof: 'incomeProof',
                 rent_agreement: 'rentAgreement', customer_photo: 'customerPhoto',
                 disbursement_memo: 'disbursementMemo', insurance: 'insurance', customer_ledger: 'customerLedger',
+              vehicle_quotation: 'vehicleQuotation', quotation: 'vehicleQuotation', salary_slip: 'salarySlip', form_16: 'form16', form_26as: 'form26as',
+              itr_fy2526: 'itrFy2526', computation_fy2526: 'computationFy2526', itr_fy2425: 'itrFy2425', computation_fy2425: 'computationFy2425',
               };
               data.forEach((doc: any) => {
                 const formField = docTypeMap[String(doc.document_type).toLowerCase().trim()];
@@ -732,7 +751,8 @@ export default function AddLeadWizard() {
     customer_name: '',
     mobile: '',
     vehicle_number: '',
-    case_type: '',
+    // Pre-selected when opened from a product tile (e.g. ?case_type=new_car_purchase).
+    case_type: CASE_TYPE_VALUES.includes(searchParams.get('case_type') || '') ? searchParams.get('case_type')! : '',
     pan_number: '',
     assignedTo: '',
     car_make: '',
@@ -741,6 +761,8 @@ export default function AddLeadWizard() {
     city: '',
     price: '',
     ex_showroom_price: '',
+    car_fuel: '',
+    employerType: '',
     // Income fields
     incomeSource: '',
     companyName: '', designation: '', currentJobYears: '', totalWorkExp: '',
@@ -758,9 +780,16 @@ export default function AddLeadWizard() {
     disbursementMemo: [] as File[], insurance: [] as File[], customerLedger: [] as File[],
     loanTrack: [] as File[],
     additionalDocs: [] as File[],
+    vehicleQuotation: [] as File[], salarySlip: [] as File[], form16: [] as File[], form26as: [] as File[],
+    itrFy2526: [] as File[], computationFy2526: [] as File[], itrFy2425: [] as File[], computationFy2425: [] as File[],
   });
 
   const update = (key: string, val: any) => setForm(f => ({ ...f, [key]: val }));
+  // Files held in a document field whose key is only known at runtime (NEW_CAR_DOCS).
+  const docFiles = (key: string): File[] => {
+    const value = form[key as keyof LeadFormData] as File | File[] | null | undefined;
+    return Array.isArray(value) ? value : (value ? [value] : []);
+  };
 
   // Helper to update step + URL + auto-save
   const goToStep = (newStep: number, overrideSelectedLoanId?: string, overrideIsServiceable?: boolean) => {
@@ -770,6 +799,19 @@ export default function AddLeadWizard() {
         toast.error("Please select a bank to proceed.");
         return;
       }
+    }
+    // Save the draft in the background on every forward step, so what was
+    // filled since the last save (e.g. the new car picked on step 2) is not
+    // lost when the user stops before choosing a lender.
+    const draftLeadId = leadId || createdLeadIdRef.current;
+    if (newStep > step && draftLeadId && !isReapplyMode) {
+      fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/add-lead/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+        body: JSON.stringify({ ...buildDraftPayload(), currentStep: newStep })
+      })
+        .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); })
+        .catch(err => console.error('[add-lead] Could not save the draft on step change:', err.message));
     }
     setStep(newStep);
     const url = new URL(window.location.href);
@@ -1162,7 +1204,7 @@ export default function AddLeadWizard() {
         case_type: form.case_type === 'used_car_purchase' ? 'Used Car-purchase' :
           form.case_type === 'used_car_refinance' ? 'Used Car-Refinance' :
             form.case_type === 'used_car_bt_topup' ? 'Used Car BT/Top-up' : form.case_type,
-        vehicle_number: form.vehicle_number,
+        vehicle_number: form.case_type === 'new_car_purchase' ? null : form.vehicle_number,
         finance_status: financeStatus,
         vehicle_age: vehicleAge,
         manufacturing_date: rawMfgDate,
@@ -1223,7 +1265,9 @@ export default function AddLeadWizard() {
           agricultureLandOwnership: form.agricultureLandOwnership || undefined,
           dairyIncome: form.dairyIncome || undefined,
           numberOfCattles: form.numberOfCattles || undefined,
-          jamabandhiAvailable: form.jamabandhiAvailable || undefined
+          jamabandhiAvailable: form.jamabandhiAvailable || undefined,
+          employerType: form.employerType || undefined,
+          car_fuel: form.car_fuel || undefined
         },
 
         // Income Details
@@ -1286,7 +1330,9 @@ export default function AddLeadWizard() {
         drivingLicence: 'driving_licence', lightBill: 'light_bill', bankStatement: 'bank_statement',
         cheque: 'cheque', incomeProof: 'income_proof', rentAgreement: 'rent_agreement',
         disbursementMemo: 'disbursement_memo', insurance: 'insurance', customerLedger: 'customer_ledger',
-        loanTrack: 'loan_track'
+        loanTrack: 'loan_track',
+        vehicleQuotation: 'vehicle_quotation', salarySlip: 'salary_slip', form16: 'form_16', form26as: 'form_26as',
+        itrFy2526: 'itr_fy2526', computationFy2526: 'computation_fy2526', itrFy2425: 'itr_fy2425', computationFy2425: 'computation_fy2425'
       };
 
       const uploadResults = await Promise.all(
@@ -1801,11 +1847,13 @@ export default function AddLeadWizard() {
                     value={form.mobile}
                     onChange={e => setForm({ ...form, mobile: e.target.value })}
                   />
+                  {/* A new car has no registration yet — no vehicle number / RC is asked. */}
+                  {form.case_type !== 'new_car_purchase' && (
                   <div className="flex flex-col gap-1">
                     <FloatingInput
-                      label={form.case_type === 'new_car_purchase' ? "Vehicle Number (Optional)" : "Vehicle Number *"}
+                      label="Vehicle Number *"
                       placeholder="Enter Vehicle Number (e.g. MH12AB1234)"
-                      required={form.case_type !== 'new_car_purchase'}
+                      required
                       value={form.vehicle_number}
                       className={(rcLookupFailed || showRcOcrForm) && form.case_type !== 'new_car_purchase' ? '!rounded-b-none !border-b-0' : ''}
                       onChange={e => setForm({ ...form, vehicle_number: e.target.value.toUpperCase() })}
@@ -1903,6 +1951,7 @@ export default function AddLeadWizard() {
                       </div>
                     )}
                   </div>
+                  )}
                   <div className="flex flex-col gap-1">
                     <FloatingInput
                       label="PAN Number *"
@@ -2384,7 +2433,8 @@ export default function AddLeadWizard() {
                               ...form,
                               car_variant: variantName,
                               ex_showroom_price: exShowroom,
-                              price: finalPrice
+                              price: finalPrice,
+                              car_fuel: variantObj ? String(variantObj.fuel || variantObj.fuel_type || '') : ''
                             });
                           }}
                         >
@@ -2779,6 +2829,9 @@ export default function AddLeadWizard() {
               businessVintageYears={form.businessVintage}
               salaryPaymentMode={form.salaryCreditMode}
               existingAccounts={fullReport?.accounts}
+              onRoadPrice={form.case_type === 'new_car_purchase' && Number(form.price) > 0 ? Number(form.price) : undefined}
+              newCarFuel={form.case_type === 'new_car_purchase' ? form.car_fuel : undefined}
+              employerType={form.incomeSource === 'Salaried' ? form.employerType : undefined}
             />
           )}
 
@@ -2924,9 +2977,62 @@ export default function AddLeadWizard() {
 
           {step === 6 && (() => {
             const hasDoc = (stateName: string, dbName: string) => !!((form as any)[stateName] || existingDocs.find((d: any) => d.document_type === dbName));
-            const isKycComplete = hasDoc('aadharFront', 'aadhar_front') && hasDoc('aadharBack', 'aadhar_back') && hasDoc('panCard', 'pan_card') && hasDoc('rcFront', 'rc_front') && hasDoc('rcBack', 'rc_back');
+            // New car: no RC; the checklist depends on the income type (business note).
+            const isNewCar = form.case_type === 'new_car_purchase';
+            const newCarDocs = newCarDocumentChecklist({ incomeSource: form.incomeSource, itrAvailable: form.itrAvailable });
+            const hasNewCarDoc = (type: string) => {
+              const aliases = NEW_CAR_DOC_ALIASES[type] || [type];
+              return docFiles(NEW_CAR_DOCS[type].formKey).length > 0 || existingDocs.some(d => aliases.includes(d.document_type));
+            };
+            const missingNewCarDocs = newCarDocs.required.filter(type => !hasNewCarDoc(type));
+            const isKycComplete = isNewCar
+              ? missingNewCarDocs.length === 0
+              : hasDoc('aadharFront', 'aadhar_front') && hasDoc('aadharBack', 'aadhar_back') && hasDoc('panCard', 'pan_card') && hasDoc('rcFront', 'rc_front') && hasDoc('rcBack', 'rc_back');
+            const renderNewCarDoc = (type: string, required: boolean) => {
+              const doc = NEW_CAR_DOCS[type];
+              const multiple = Array.isArray(form[doc.formKey as keyof LeadFormData]);
+              const files = docFiles(doc.formKey);
+              const aliases = NEW_CAR_DOC_ALIASES[type] || [type];
+              const existingCount = existingDocs.filter(d => aliases.includes(d.document_type)).length;
+              return (
+                <div key={type} className="col-span-1 md:col-span-2">
+                  <label className={labelClass}>{doc.label}{required ? ' *' : ' (Optional)'}</label>
+                  {(multiple || files.length === 0) && (
+                    <input
+                      type="file"
+                      multiple={multiple}
+                      className={inputClass}
+                      accept="image/*,.pdf"
+                      onChange={e => {
+                        const picked = Array.from(e.target.files || []);
+                        if (picked.length > 0) update(doc.formKey, multiple ? [...files, ...picked] : picked[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                  )}
+                  {files.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {files.map((file, i) => (
+                        <div key={i} className="flex-1 min-w-[150px] max-w-[200px]">
+                          <DocumentPreview file={file} onRemove={() => update(doc.formKey, multiple ? files.filter((_, idx) => idx !== i) : null)} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {files.length === 0 && existingCount > 0 && (
+                    <div className="text-xs text-green-600 font-medium mt-1 flex items-center gap-1"><CheckCircle size={12} /> Existing document attached</div>
+                  )}
+                </div>
+              );
+            };
             return (
               <div className="space-y-6">
+                {isNewCar ? (
+                  <FormSection title="New Car Documents" icon={User}>
+                    {newCarDocs.required.map(type => renderNewCarDoc(type, true))}
+                    {newCarDocs.optional.map(type => renderNewCarDoc(type, false))}
+                  </FormSection>
+                ) : (
                 <FormSection title="KYC Uploads (Mandatory)" icon={User}>
                   <div>
                     <label className={labelClass}>Aadhar Card Front *</label>
@@ -2959,6 +3065,7 @@ export default function AddLeadWizard() {
                     {!form.rcBack && existingDocs.find(d => d.document_type === 'rc_back') && <div className="text-xs text-green-600 font-medium mt-1 flex items-center gap-1"><CheckCircle size={12} /> Existing document attached</div>}
                   </div>
                 </FormSection>
+                )}
 
 
                 <FormSection title="Additional Documents" icon={LinkIcon}>
@@ -2974,7 +3081,7 @@ export default function AddLeadWizard() {
                     { key: 'insurance', label: 'Insurance', type: 'insurance' },
                     { key: 'customerLedger', label: 'Customer Ledger', type: 'customer_ledger' },
                     { key: 'loanTrack', label: 'Loan Track', type: 'loan_track' },
-                  ].map(doc => {
+                  ].filter(doc => !(isNewCar && (doc.key === 'customerPhoto' || doc.key === 'bankStatement'))).map(doc => {
                     const files = (form as any)[doc.key] as File[] || [];
                     const existingCount = existingDocs.filter(d => d.document_type === doc.type).length;
                     return (
@@ -3014,6 +3121,11 @@ export default function AddLeadWizard() {
                 </FormSection>
 
 
+                {isNewCar && missingNewCarDocs.length > 0 && (
+                  <p className="text-xs text-amber-700 font-medium">
+                    Pending: {missingNewCarDocs.map(type => NEW_CAR_DOCS[type].label).join(', ')}
+                  </p>
+                )}
                 <div className="flex justify-between pt-2">
                   <button type="button" onClick={() => setStep(5)} className="px-5 py-2.5 rounded-md border border-gray-300 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors">Back</button>
                   <button type="button" onClick={() => goToStep(7)} disabled={!isKycComplete} className="px-6 py-2.5 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors flex items-center gap-2 disabled:opacity-60">Next: Review & Submit</button>
@@ -3048,10 +3160,20 @@ export default function AddLeadWizard() {
 
                     <div className="col-span-2 md:col-span-4 border-t border-gray-100 my-2"></div>
 
-                    <div><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Reg Number</span><span className="font-medium text-sm text-gray-900 uppercase">{form.vehicle_number}</span></div>
-                    <div><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Maker/Model</span><span className="font-medium text-sm text-gray-900">{rcData?.maker_name || rcData?.full_rc_data?.maker_name || rcData?.maker_description || rcData?.full_rc_data?.maker_description || rcData?.maker_model || 'N/A'}</span></div>
-                    <div><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Financed Status</span><span className="font-medium text-sm text-gray-900">{financeStatus || 'N/A'}</span></div>
-                    <div><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Vehicle Age</span><span className="font-medium text-sm text-gray-900">{vehicleAge || 'N/A'}</span></div>
+                    {form.case_type === 'new_car_purchase' ? (
+                      <>
+                        <div className="col-span-2"><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">New Car</span><span className="font-medium text-sm text-gray-900">{[form.car_make, form.car_model, form.car_variant].filter(Boolean).join(' ') || 'N/A'}</span></div>
+                        <div><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">City</span><span className="font-medium text-sm text-gray-900">{form.city || 'N/A'}</span></div>
+                        <div><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Ex-Showroom</span><span className="font-medium text-sm text-gray-900">{form.ex_showroom_price ? `₹${Number(form.ex_showroom_price).toLocaleString('en-IN')}` : 'N/A'}</span></div>
+                      </>
+                    ) : (
+                      <>
+                      <div><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Reg Number</span><span className="font-medium text-sm text-gray-900 uppercase">{form.vehicle_number}</span></div>
+                      <div><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Maker/Model</span><span className="font-medium text-sm text-gray-900">{rcData?.maker_name || rcData?.full_rc_data?.maker_name || rcData?.maker_description || rcData?.full_rc_data?.maker_description || rcData?.maker_model || 'N/A'}</span></div>
+                      <div><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Financed Status</span><span className="font-medium text-sm text-gray-900">{financeStatus || 'N/A'}</span></div>
+                      <div><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Vehicle Age</span><span className="font-medium text-sm text-gray-900">{vehicleAge || 'N/A'}</span></div>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -3157,13 +3279,22 @@ export default function AddLeadWizard() {
                   {/* Mandatory Docs */}
                   <div className="px-5 pt-5 pb-3">
                     <h4 className="text-[11px] uppercase tracking-wider font-semibold text-gray-500 mb-3 flex items-center gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-gray-400"></div> Mandatory KYC
+                      <div className="w-1.5 h-1.5 rounded-full bg-gray-400"></div> {form.case_type === 'new_car_purchase' ? 'New Car Documents' : 'Mandatory KYC'}
                     </h4>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                      {Object.entries({
-                        'Aadhar Front': form.aadharFront, 'Aadhar Back': form.aadharBack, 'Pan Card': form.panCard,
-                        'RC Front': form.rcFront, 'RC Back': form.rcBack
-                      }).filter(([_, file]) => !!file).map(([name, file]) => (
+                      {(form.case_type === 'new_car_purchase'
+                        ? (() => {
+                            const checklist = newCarDocumentChecklist({ incomeSource: form.incomeSource, itrAvailable: form.itrAvailable });
+                            return [...checklist.required, ...checklist.optional].flatMap(type => {
+                              const files = docFiles(NEW_CAR_DOCS[type].formKey);
+                              return files.map((file, i) => [files.length > 1 ? `${NEW_CAR_DOCS[type].label} ${i + 1}` : NEW_CAR_DOCS[type].label, file] as [string, File]);
+                            });
+                          })()
+                        : Object.entries({
+                            'Aadhar Front': form.aadharFront, 'Aadhar Back': form.aadharBack, 'Pan Card': form.panCard,
+                            'RC Front': form.rcFront, 'RC Back': form.rcBack
+                          })
+                      ).filter(([_, file]) => !!file).map(([name, file]) => (
                         <div key={name} className="flex flex-col gap-2 bg-gray-50 p-3 rounded-md border border-gray-200">
                           <div className="flex items-center gap-2">
                             <CheckCircle size={16} className="text-emerald-500 shrink-0" />
@@ -3195,7 +3326,7 @@ export default function AddLeadWizard() {
                         { name: 'Insurance', files: form.insurance },
                         { name: 'Customer Ledger', files: form.customerLedger },
                         { name: 'Loan Track', files: form.loanTrack }
-                      ].flatMap(({ name, files }) => 
+                      ].filter(({ name }) => !(form.case_type === 'new_car_purchase' && (name === 'Customer Photo' || name === 'Bank Statement'))).flatMap(({ name, files }) => 
                         (files || []).map((file, idx) => (
                           <div key={`${name}-${idx}`} className="flex flex-col gap-2 bg-white p-3 rounded-md border border-gray-200">
                             <div className="flex items-center gap-2">

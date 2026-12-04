@@ -86,6 +86,8 @@ export default function MobileLoansWorkflow() {
               onClick={() => {
                 if (cat.id === "used_car") {
                   setView("lenders");
+                } else if (cat.id === "new_car") {
+                  navigate("/add-lead?case_type=new_car_purchase");
                 } else {
                   toast.info(`${cat.name} details feature coming soon!`);
                 }

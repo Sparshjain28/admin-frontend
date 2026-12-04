@@ -29,6 +29,7 @@ export default function LoanSelection() {
               "Secure the funds you need with flexible and reliable loan options.",
             image: "/loan-card-images/subcategories/life-insurance 1 (2).png",
             bgColor: "bg-[#FAF8EB]",
+            path: "/add-lead?case_type=new_car_purchase",
           },
         ],
       },
