@@ -4,6 +4,10 @@ import { toast } from 'sonner';
 import { Upload, X, Plus, Trash2, MapPin, Loader2 } from 'lucide-react';
 import { BranchFormTable } from '@/components/BranchFormTable';
 import { API_URL, getAuthHeaders } from '@/lib/api';
+import {
+  ALLOWED_BANK_LOAN_SUBCATEGORIES,
+  filterEditableBankSubcategories,
+} from '@/lib/bankSubcategories';
 
 interface Branch {
   id?: number;
@@ -144,7 +148,7 @@ export function BankFormModal({ open, onClose, onSuccess, bank }: BankFormModalP
       const rawCats = Array.isArray(bank.category) ? bank.category : (bank.category ? [bank.category] : []);
       const cleanCats = rawCats.filter((c: any) => String(c).toLowerCase() !== 'credit card' && String(c).toLowerCase() !== 'credit_card');
       setCategory(cleanCats.length > 0 ? cleanCats : ['Loan']);
-      setSubcategory(Array.isArray(bank.subcategory) ? bank.subcategory : []);
+      setSubcategory(filterEditableBankSubcategories(bank.subcategory));
       
       // Fetch branches
       fetch(`${API}/banks/${bank.id}/branches`, { headers: authHeader() })
@@ -346,7 +350,7 @@ export function BankFormModal({ open, onClose, onSuccess, bank }: BankFormModalP
       formData.append('status', form.status);
       if (logoFile) formData.append('logo', logoFile);
       if (category.length > 0) formData.append('category', JSON.stringify(category));
-      formData.append('subcategory', JSON.stringify(subcategory));
+      formData.append('subcategory', JSON.stringify(filterEditableBankSubcategories(subcategory)));
 
       const method = bank ? 'PUT' : 'POST';
       const url = bank ? `${API}/banks/${bank.id}` : `${API}/banks`;
@@ -539,15 +543,7 @@ toast.error(error.message || 'Failed to save bank');
                 <div>
                   <label className={labelClass}>Subcategory</label>
                   <div className="flex flex-wrap gap-x-5 gap-y-2 mt-1.5">
-                    {[
-                      'Gold Loan',
-                      'New Car Loan',
-                      'Used Car Loan',
-                      'Business Loan',
-                      'Home Loan',
-                      'Loan Against Property',
-                      'Personal Loan',
-                    ].map(sub => (
+                    {ALLOWED_BANK_LOAN_SUBCATEGORIES.map(sub => (
                       <label key={sub} className="flex items-center gap-2 cursor-pointer select-none text-sm text-foreground">
                         <input
                           type="checkbox"

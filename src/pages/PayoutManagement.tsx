@@ -213,11 +213,7 @@ export default function PayoutManagement() {
     // Loan subcategories list (No 'All' option)
     const loanSubcategoryOptions = [
         'Used Car Loan',
-        'New Car Loan',
-        'Home Loan',
-        'Loan Against Property',
-        'Personal Loan',
-        'Business Loan'
+        'New Car Loan'
     ];
     const earningCategoryOptions = ['Loan'];
     const earningSubcategoryMap: Record<string, string[]> = {
@@ -795,10 +791,6 @@ export default function PayoutManagement() {
         loan: [
             { label: 'New Car Loan', value: 'new_car_loan' },
             { label: 'Used Car Loan', value: 'used_car_loan' },
-            { label: 'Home Loan', value: 'home_loan' },
-            { label: 'Loan Against Property', value: 'loan_against_property' },
-            { label: 'Personal Loan', value: 'personal_loan' },
-            { label: 'Business Loan', value: 'business_loan' },
         ],
     };
 
@@ -2800,10 +2792,6 @@ toast.error("Failed to export data to Excel.");
                                                         <option value="">Select Subcategory</option>
                                                         <option value="new_car_loan">New Car Loan</option>
                                                         <option value="used_car_loan">Used Car Loan</option>
-                                                        <option value="personal_loan">Personal Loan</option>
-                                                        <option value="business_loan">Business Loan</option>
-                                                        <option value="home_loan">Home Loan</option>
-                                                        <option value="loan_against_property">Loan Against Property</option>
                                                     </select>
                                                 </div>
                                             )}
@@ -3002,10 +2990,6 @@ toast.error("Failed to export data to Excel.");
                                                         <option value="">Select Subcategory</option>
                                                         <option value="new_car_loan">New Car Loan</option>
                                                         <option value="used_car_loan">Used Car Loan</option>
-                                                        <option value="personal_loan">Personal Loan</option>
-                                                        <option value="business_loan">Business Loan</option>
-                                                        <option value="home_loan">Home Loan</option>
-                                                        <option value="loan_against_property">Loan Against Property</option>
                                                     </select>
                                                 </div>
                                             )}
@@ -5867,10 +5851,6 @@ toast.error("Failed to export data to Excel.");
                                                 <option value="">Select Subcategory</option>
                                                 <option value="used_car_loan">Used Car Loan</option>
                                                 <option value="new_car_loan">New Car Loan</option>
-                                                <option value="personal_loan">Personal Loan</option>
-                                                <option value="business_loan">Business Loan</option>
-                                                <option value="home_loan">Home Loan</option>
-                                                <option value="loan_against_property">Loan Against Property</option>
                                             </select>
                                         </div>
                                     )}

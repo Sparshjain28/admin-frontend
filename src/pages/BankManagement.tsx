@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
 import { API_URL, API_BASE_URL } from '@/lib/api';
+import { collectBankFilterSubcategories } from '@/lib/bankSubcategories';
 
 const API = API_URL;
 const API_BASE = API_BASE_URL;
@@ -83,17 +84,13 @@ function BranchesListDialog({ bankId, onClose, banks }: { bankId: number; onClos
         const cStr = String(c).trim();
         if (cStr) {
           if (cStr.toLowerCase() === 'loan') catsSet.add('Loan');
-          else if (cStr.toLowerCase().includes('credit')) catsSet.add('Credit Card');
-          else catsSet.add(cStr);
+          else if (!cStr.toLowerCase().includes('credit')) catsSet.add(cStr);
         }
       });
     }
 
     branches.forEach((b: any) => {
       const prod = (b.product || '').toLowerCase();
-      if (prod.includes('credit card') || prod.includes('cc')) {
-        catsSet.add('Credit Card');
-      }
       if (
         b.new_car_purchase || b.used_car_purchase || b.used_car_refinance_up || b.used_car_bt_top_up ||
         prod.includes('car') || prod.includes('loan') || prod.includes('ucl')
@@ -104,42 +101,16 @@ function BranchesListDialog({ bankId, onClose, banks }: { bankId: number; onClos
 
     if (catsSet.size === 0) {
       catsSet.add('Loan');
-      catsSet.add('Credit Card');
     }
     return Array.from(catsSet);
   }, [currentBank, branches]);
 
   const availableSubcategories = useMemo(() => {
-    if (!selectedCategory || selectedCategory === 'all') return [];
-    const subSet = new Set<string>();
-
-    if (currentBank?.subcategory) {
-      const bSubs = Array.isArray(currentBank.subcategory) ? currentBank.subcategory : [currentBank.subcategory];
-      bSubs.forEach((s: any) => {
-        const sStr = String(s).trim();
-        if (sStr) subSet.add(sStr);
-      });
-    }
-
-    if (selectedCategory.toLowerCase() === 'loan') {
-      subSet.add('Used Car Loan');
-      subSet.add('New Car Loan');
-    }
-
-    branches.forEach((b: any) => {
-      if (b.product) {
-        const prods = b.product.split(',').map((p: string) => p.trim());
-        prods.forEach((p: string) => {
-          if (p) {
-            if (p.toLowerCase().includes('used car')) subSet.add('Used Car Loan');
-            else if (p.toLowerCase().includes('new car')) subSet.add('New Car Loan');
-            else subSet.add(p);
-          }
-        });
-      }
+    return collectBankFilterSubcategories({
+      bankSubcategory: currentBank?.subcategory,
+      selectedCategory,
+      branches,
     });
-
-    return Array.from(subSet);
   }, [selectedCategory, currentBank, branches]);
 
   const filteredBranches = useMemo(() => {
@@ -149,8 +120,6 @@ function BranchesListDialog({ bankId, onClose, banks }: { bankId: number; onClos
         const prodLower = (b.product || '').toLowerCase();
         if (catLower === 'loan') {
           if (prodLower === 'credit card' || prodLower === 'cc') return false;
-        } else if (catLower === 'credit card' || catLower === 'credit_card') {
-          if (!prodLower.includes('credit card') && !prodLower.includes('credit_card') && !prodLower.includes('cc')) return false;
         } else {
           if (!prodLower.includes(catLower)) return false;
         }

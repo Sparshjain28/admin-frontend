@@ -5,6 +5,10 @@ import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
 import { BranchFormTable } from '@/components/BranchFormTable';
 import { API_URL, API_BASE_URL, getAuthHeaders, resolveImageUrl } from '@/lib/api';
+import {
+  buildAllowedProductSubcategoryOptions,
+  isExcludedRetailLoanSubcategory,
+} from '@/lib/bankSubcategories';
 
 const API = API_URL;
 const API_BASE = API_BASE_URL;
@@ -43,7 +47,7 @@ interface AddProductForm {
   uclDocuments: { [key: string]: File | boolean };
   bankRedirectUrl: string;
   payoutSource: string;
-  // Credit Card specific
+  // Serviceable area & product metadata
   pinCodes: string;           // comma-separated pin codes
   pinInputMode: 'excel' | 'paste';
   companyCategories: string[];
@@ -401,7 +405,6 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
   const [branchesLoading, setBranchesLoading] = useState(false);
   const [showViewBranchModal, setShowViewBranchModal] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const pinExcelRef = useRef<HTMLInputElement>(null);
   const companyExcelRef = useRef<HTMLInputElement>(null);
   const breJsonRef = useRef<HTMLInputElement>(null);
@@ -428,7 +431,7 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
     try {
       const formData = new FormData();
       formData.append('category', form.category);
-      formData.append('subcategory', form.category === 'Credit Card' ? '' : (form.subcategory || ''));
+      formData.append('subcategory', form.subcategory || '');
       formData.append('bank_id', form.bankId);
       if (form.branchId) formData.append('branch_id', form.branchId);
       formData.append('product_name', form.productName);
@@ -627,52 +630,11 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
     return result;
   }, [selectedBank]);
 
-  const ALL_LOAN_SUBCATEGORIES = useMemo(() => [
-    { value: 'Personal Loan', label: 'Personal Loan' },
-    { value: 'Business Loan', label: 'Business Loan' },
-    { value: 'New Car Loan', label: 'New Car Loan' },
-  ], []);
-
   // Dynamically compute available subcategories strictly from selected lender data
   const availableSubcategories = useMemo(() => {
     if (!selectedBank || form.category !== 'Loan') return [];
-
-    let bankSubs: string[] = [];
-    if (Array.isArray(selectedBank.subcategory)) {
-      bankSubs = selectedBank.subcategory.map(s => String(s).trim().toLowerCase()).filter(Boolean);
-    } else if (selectedBank.subcategory && typeof selectedBank.subcategory === 'string') {
-      bankSubs = [String(selectedBank.subcategory).trim().toLowerCase()].filter(Boolean);
-    }
-
-    if (bankSubs.length === 0) {
-      return [];
-    }
-
-    const result: { value: string; label: string }[] = [];
-
-    for (const bs of bankSubs) {
-      const match = ALL_LOAN_SUBCATEGORIES.find(sub => {
-        const valLower = sub.value.toLowerCase();
-        if (bs === valLower) return true;
-        if (valLower === 'used car loan' && (bs === 'ucl' || bs.includes('used car'))) return true;
-        if (valLower === 'loan against property' && (bs === 'lap' || bs.includes('property'))) return true;
-        return bs.includes(valLower) || valLower.includes(bs);
-      });
-
-      if (match) {
-        if (!result.some(r => r.value === match.value)) {
-          result.push(match);
-        }
-      } else {
-        const capitalized = bs.charAt(0).toUpperCase() + bs.slice(1);
-        if (!result.some(r => r.value === capitalized)) {
-          result.push({ value: capitalized, label: capitalized });
-        }
-      }
-    }
-
-    return result;
-  }, [selectedBank, form.category, ALL_LOAN_SUBCATEGORIES]);
+    return buildAllowedProductSubcategoryOptions(selectedBank.subcategory);
+  }, [selectedBank, form.category]);
 
   const handleBankChange = (val: string) => {
     setForm(prev => {
@@ -685,7 +647,7 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
     });
   };
 
-  const handleCategoryChange = (val: 'Loan' | 'Credit Card' | '') => {
+  const handleCategoryChange = (val: 'Loan' | '') => {
     setForm(prev => ({
       ...prev,
       category: val,
@@ -698,18 +660,6 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
       ...prev,
       subcategory: val,
     }));
-  };
-
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setForm(prev => ({ ...prev, cardVariantImage: file, cardVariantPreview: URL.createObjectURL(file) }));
-  };
-
-  const clearImage = () => {
-    if (form.cardVariantPreview) URL.revokeObjectURL(form.cardVariantPreview);
-    setForm(prev => ({ ...prev, cardVariantImage: null, cardVariantPreview: '' }));
-    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   // PIN codes — automatic 6-digit comma separation when pasting or typing
@@ -761,7 +711,6 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
   const removeFeature = (idx: number) =>
     setForm(prev => ({ ...prev, features: prev.features.filter((_, i) => i !== idx) }));
 
-  const isCreditCard = form.category === 'Credit Card';
   const isLoan = form.category === 'Loan';
   const isNewCarLoan = isLoan && form.subcategory === 'New Car Loan';
 
@@ -769,18 +718,17 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
   const isCategoryComplete = hasCategoryOptions && form.category !== '';
 
   const hasSubcategoryOptions = availableSubcategories.length > 0;
-  const isSubcategoryComplete = isCreditCard || (isLoan && hasSubcategoryOptions && form.subcategory !== '');
+  const isSubcategoryComplete = isLoan && hasSubcategoryOptions && form.subcategory !== '';
 
   // Step 0: Lender selection complete (requires valid Category & Subcategory selection)
   const step0_LenderSelected = form.bankId !== '' && isCategoryComplete && isSubcategoryComplete;
 
   // Show all remaining applicable product fields together at once after step0_LenderSelected is true
-  const showCardVariantImage = step0_LenderSelected && isCreditCard;
   const showProductName = step0_LenderSelected;
 
   const showProcessType = false;
 
-  const showBankRedirectUrl = step0_LenderSelected && (isCreditCard || (isLoan && !isNewCarLoan && form.processType === 'digital'));
+  const showBankRedirectUrl = step0_LenderSelected && isLoan && !isNewCarLoan && form.processType === 'digital';
   const showUclDocumentFlow = step0_LenderSelected && isLoan && !isNewCarLoan && form.processType === 'offline';
 
   // UCL Required Document list
@@ -802,9 +750,6 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
 
   const showPayoutAndPincodes = step0_LenderSelected;
   const showLoanLoginProcess = step0_LenderSelected && isLoan && !isNewCarLoan;
-
-  const showProductFeatures = step0_LenderSelected && isCreditCard;
-  const showFeeType = step0_LenderSelected && isCreditCard;
 
   const showFinalPolicyFields = step0_LenderSelected;
 
@@ -908,7 +853,7 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
               {availableCategories.length > 0 ? (
                 <CustomDropdown
                   value={form.category}
-                  onChange={val => handleCategoryChange(val as 'Loan' | 'Credit Card' | '')}
+                  onChange={val => handleCategoryChange(val as 'Loan' | '')}
                   options={availableCategories.map(cat => ({ value: cat, label: cat }))}
                   placeholder="Select Category"
                   searchable={false}
@@ -939,25 +884,6 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
                   <span>No Subcategory Available</span>
                 </div>
               )}
-            </Row>
-          )}
-
-          {/* Step 1: Card Variant Image — Credit Card only */}
-          {showCardVariantImage && (
-            <Row n={3} label="Card Variant Image" alignTop>
-              <div className="flex items-start gap-4">
-                <label htmlFor="card-variant-upload" className="flex-shrink-0 w-28 h-20 flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-blue-400 hover:bg-blue-50/30 transition-colors bg-white">
-                  <Upload size={18} className="text-gray-400 mb-1" />
-                  <span className="text-xs text-gray-500 font-medium">Upload Image</span>
-                </label>
-                <input ref={fileInputRef} id="card-variant-upload" type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
-                {form.cardVariantPreview && (
-                  <div className="relative">
-                    <img src={form.cardVariantPreview} alt="Card preview" className="h-20 rounded-xl object-cover border border-gray-200 shadow-sm" />
-                    <button type="button" onClick={clearImage} className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600"><X size={9} /></button>
-                  </div>
-                )}
-              </div>
             </Row>
           )}
 
@@ -1223,7 +1149,7 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
               </Row>
 
               {/* Company Category List */}
-              {!(isLoan && (form.subcategory === 'Business Loan' || isNewCarLoan)) && (
+              {!(isLoan && isNewCarLoan) && (
                 <Row n={9} label={"Company Category\nList (Optional)"} alignTop>
                   <div className="space-y-2">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -1284,89 +1210,6 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
                 searchable={false}
               />
             </Row>
-          )}
-
-          {/* Credit Card Features & Fee Type */}
-          {showProductFeatures && (
-            <>
-              <Row n={9} label={"Product Features\n(Benefits of a Card)"} alignTop>
-                <textarea
-                  className="w-full px-3 py-2 text-sm rounded-md border border-gray-300 bg-white focus:outline-none focus:border-blue-500 resize-none placeholder:text-gray-400 font-medium"
-                  rows={5}
-                  placeholder={"• Lifetime free card\n• Cashback on purchases\n• Reward points\n• Airport lounge access"}
-                  value={form.features.join('\n')}
-                  onKeyDown={e => handleBulletKeyDown(e, form.features.join('\n'), val => setForm(prev => ({ ...prev, features: val.split('\n') })))}
-                  onChange={e => {
-                    const formatted = formatBullets(e.target.value);
-                    setForm(prev => ({ ...prev, features: formatted.split('\n') }));
-                  }}
-                />
-              </Row>
-
-              <Row n={10} label={"Product Tags\n(Highlights/Badges)"} alignTop>
-                <textarea
-                  className="w-full px-3 py-2 text-sm rounded-md border border-gray-300 bg-white focus:outline-none focus:border-blue-500 resize-none placeholder:text-gray-400 font-medium"
-                  rows={4}
-                  placeholder={"• Best for Shopping\n• 5% Cashback\n• Zero Joining Fee"}
-                  value={form.tags.join('\n')}
-                  onKeyDown={e => handleBulletKeyDown(e, form.tags.join('\n'), val => setForm(prev => ({ ...prev, tags: val.split('\n') })))}
-                  onChange={e => {
-                    const formatted = formatBullets(e.target.value);
-                    setForm(prev => ({ ...prev, tags: formatted.split('\n') }));
-                  }}
-                />
-              </Row>
-            </>
-          )}
-
-          {showFeeType && (
-            <>
-              <Row n={10} label="Fee Type">
-                <div className="flex items-center gap-6">
-                  {(['paid', 'lifetime_free'] as const).map(type => (
-                    <label key={type} className="flex items-center gap-1.5 cursor-pointer text-sm text-foreground select-none">
-                      <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors flex-shrink-0 ${form.feeType === type ? 'border-blue-500' : 'border-gray-300'}`}>
-                        {form.feeType === type && <span className="w-2 h-2 rounded-full bg-blue-500 block" />}
-                      </span>
-                      <input type="radio" className="sr-only" name="feeType" value={type} checked={form.feeType === type} onChange={() => setForm(prev => ({ ...prev, feeType: type, joiningFee: '', annualFee: '', feeWaiverCondition: '' }))} />
-                      {type === 'paid' ? 'Paid' : 'Life Time Free'}
-                    </label>
-                  ))}
-                </div>
-              </Row>
-
-              {form.feeType === 'paid' && (
-                <Row n={11} label="If Paid" alignTop>
-                  <div className="w-full">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
-                      <div className="flex flex-col">
-                        <label className="text-xs font-semibold text-foreground h-auto sm:h-8 flex items-end pb-1">Joining Fee</label>
-                        <input type="text" className={fld} placeholder="₹ Enter Amount" value={form.joiningFee} onChange={e => setForm(prev => ({ ...prev, joiningFee: e.target.value }))} />
-                      </div>
-                      <div className="flex flex-col">
-                        <label className="text-xs font-semibold text-foreground h-auto sm:h-8 flex items-end pb-1">Annual Fee</label>
-                        <input type="text" className={fld} placeholder="₹ Enter Amount" value={form.annualFee} onChange={e => setForm(prev => ({ ...prev, annualFee: e.target.value }))} />
-                      </div>
-                      <div className="flex flex-col">
-                        <label className="text-xs font-semibold text-foreground h-auto sm:h-8 flex items-end pb-1 leading-tight">Fee Waiver Amount (₹)</label>
-                        <input
-                          type="text"
-                          className={fld}
-                          placeholder="e.g. 100000"
-                          value={form.feeWaiverCondition}
-                          onChange={e => setForm(prev => ({ ...prev, feeWaiverCondition: e.target.value }))}
-                        />
-                      </div>
-                    </div>
-                    {form.feeWaiverCondition && (
-                      <p className="text-[11px] text-blue-600 font-medium mt-1.5 leading-tight">
-                        <span className="font-bold">Preview:</span> {formatFeeWaiverSentence(form.feeWaiverCondition)}
-                      </p>
-                    )}
-                  </div>
-                </Row>
-              )}
-            </>
           )}
 
           {/* Final Fields: Reward Terms & Conditions | BRE Policy side-by-side */}
@@ -1474,9 +1317,6 @@ function ViewProductModal({ product, banks, onClose, onToggleStatus, onEditProdu
     }
   };
 
-  const companyCats = parseJson(product.company_categories, []);
-  const features = parseJson(product.features, []);
-  const tags = parseJson(product.tags, []);
   const bankersData = parseJson(product.bankers_data, {});
   const policyHistory = parseJson(product.bre_policy_history, []);
 
@@ -1621,87 +1461,6 @@ function ViewProductModal({ product, banks, onClose, onToggleStatus, onEditProdu
               <p className="text-purple-950 font-medium whitespace-pre-wrap leading-relaxed break-words">
                 {product.reward_terms}
               </p>
-            </div>
-          )}
-
-          {/* Credit Card Specific Details */}
-          {product.category === 'Credit Card' && (
-            <div className="space-y-4">
-              {/* Pricing & Fees */}
-              <div className="grid grid-cols-3 gap-2 sm:gap-3 p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs">
-                <div>
-                  <span className="text-gray-500 block text-[10px] sm:text-[11px] font-medium truncate">Fee Type</span>
-                  <span className="font-bold text-gray-900 capitalize text-xs sm:text-sm">{product.fee_type?.replace('_', ' ') || 'N/A'}</span>
-                </div>
-                <div>
-                  <span className="text-gray-500 block text-[10px] sm:text-[11px] font-medium truncate">Joining Fee</span>
-                  <span className="font-bold text-gray-900 text-xs sm:text-sm">{formatFeeDisplay(product.joining_fee, product.fee_type)}</span>
-                </div>
-                <div>
-                  <span className="text-gray-500 block text-[10px] sm:text-[11px] font-medium truncate">Annual Fee</span>
-                  <span className="font-bold text-gray-900 text-xs sm:text-sm">{formatFeeDisplay(product.annual_fee, product.fee_type)}</span>
-                </div>
-              </div>
-
-              {product.fee_waiver_condition && (
-                <div className="p-3 rounded-lg bg-yellow-50/60 border border-yellow-200/60 text-xs">
-                  <span className="font-bold text-yellow-900 block mb-1">Fee Waiver Condition</span>
-                  <p className="text-yellow-800 leading-relaxed break-words">{product.fee_waiver_condition}</p>
-                </div>
-              )}
-
-              {/* Serviceable Pin Codes */}
-              {product.pin_codes && (
-                <div className="p-3 rounded-lg bg-gray-50 border border-gray-200 text-xs">
-                  <span className="font-bold text-gray-800 block mb-1">Serviceable PIN Codes</span>
-                  <p className="text-gray-600 font-mono text-[11px] leading-relaxed max-h-24 overflow-y-auto whitespace-pre-wrap break-all">
-                    {product.pin_codes}
-                  </p>
-                </div>
-              )}
-
-              {/* Company Categories */}
-              {companyCats.length > 0 && (
-                <div>
-                  <span className="font-bold text-gray-800 text-xs block mb-1.5">Allowed Company Categories</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {companyCats.map((cat: string, i: number) => (
-                      <span key={i} className="px-2 py-0.5 rounded bg-gray-200 text-gray-800 text-xs font-semibold">
-                        {cat}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Features & Benefits */}
-              {features.length > 0 && (
-                <div>
-                  <span className="font-bold text-gray-800 text-xs block mb-1.5">Card Benefits & Features</span>
-                  <ul className="space-y-1 pl-1 text-xs text-gray-700">
-                    {features.map((feat: string, i: number) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <span className="text-blue-600 font-bold">•</span>
-                        <span className="break-words">{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Product Tags */}
-              {tags.length > 0 && (
-                <div>
-                  <span className="font-bold text-gray-800 text-xs block mb-1.5">Product Tags</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {tags.map((tag: string, i: number) => (
-                      <span key={i} className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -1969,14 +1728,14 @@ export default function ProductManagement() {
 
   const filteredProducts = useMemo(() => {
     return products.filter((p: any) => {
+      if (isExcludedRetailLoanSubcategory(p.subcategory)) return false;
+
       const matchesSearch = searchQuery === '' ||
         (p.product_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (p.bank_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (p.subcategory || '').toLowerCase().includes(searchQuery.toLowerCase());
 
       const matchesType = filterType === 'all' ||
-        (filterType === 'credit_card' && p.category === 'Credit Card') ||
-        (filterType === 'loan' && p.category === 'Loan') ||
         (p.subcategory || '').toLowerCase().replace(/\s+/g, '_').includes(filterType.toLowerCase());
 
       const matchesStatus = filterStatus === 'all' || (p.status || 'active') === filterStatus;
@@ -2050,9 +1809,7 @@ export default function ProductManagement() {
               className="w-full sm:w-auto h-9 appearance-none bg-background border border-cyan-500 text-foreground text-xs sm:text-sm font-medium px-2 sm:px-3 pr-6 sm:pr-8 rounded-lg shadow-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer truncate"
             >
               <option value="all">All Types</option>
-              <option value="loan">Loan</option>
-              <option value="personal_loan">Personal Loan</option>
-              <option value="business_loan">Business Loan</option>
+              <option value="used_car_loan">Used Car Loan</option>
               <option value="new_car_loan">New Car Loan</option>
             </select>
             <ChevronDown size={14} className="absolute right-1.5 sm:right-2.5 top-1/2 -translate-y-1/2 text-cyan-600 pointer-events-none" />
@@ -2157,12 +1914,12 @@ export default function ProductManagement() {
                         alt={p.product_name}
                         className="w-full h-full object-contain p-0.5"
                         onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = '/cards/card_1758966564_4428.png';
+                          (e.currentTarget as HTMLImageElement).style.display = 'none';
                         }}
                       />
                     ) : (
                       <div className="w-full h-full bg-blue-50 text-blue-700 font-bold flex items-center justify-center text-xs">
-                        {p.bank_name?.substring(0, 2)?.toUpperCase() || 'CC'}
+                        {p.bank_name?.substring(0, 2)?.toUpperCase() || 'BK'}
                       </div>
                     )}
                   </div>
@@ -2351,19 +2108,6 @@ export default function ProductManagement() {
                       )}
                     </span>
                   </div>
-
-                  {p.category === 'Credit Card' && (
-                    <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-gray-50 text-xs my-2 border border-gray-100">
-                      <div>
-                        <span className="text-gray-400 block text-[10px]">Joining Fee</span>
-                        <span className="font-bold text-gray-800">{formatFeeDisplay(p.joining_fee, p.fee_type)}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block text-[10px]">Annual Fee</span>
-                        <span className="font-bold text-gray-800">{formatFeeDisplay(p.annual_fee, p.fee_type)}</span>
-                      </div>
-                    </div>
-                  )}
 
                   {(() => {
                     const cardTags = parseJson(p.tags, []);

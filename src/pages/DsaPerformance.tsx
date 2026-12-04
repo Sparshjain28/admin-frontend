@@ -304,17 +304,24 @@ export default function DsaPerformance() {
     return list;
   }, [team.members, teamRoleFilter, teamSearch]);
 
-  // ── Cascading Subcategories based on Category ──
+  // ── Cascading Subcategories based on Category (Car Loans only) ──
   const availableSubcategories = useMemo(() => {
+    const allowedCarSubcategories = ['Used Car Loan', 'New Car Loan'];
+    const allowedSet = new Set(allowedCarSubcategories);
     if (selectedCategory === 'all') {
       const allSubs = new Set<string>();
       Object.values(filterOptions.subcategories || {}).forEach((subs) => {
-        subs.forEach((s) => allSubs.add(s));
+        subs.filter((s) => allowedSet.has(s)).forEach((s) => allSubs.add(s));
       });
-      breakdown.forEach((b) => allSubs.add(b.subcategory));
-      return Array.from(allSubs);
+      breakdown
+        .filter((b) => allowedSet.has(b.subcategory))
+        .forEach((b) => allSubs.add(b.subcategory));
+      return allSubs.size > 0 ? Array.from(allSubs) : allowedCarSubcategories;
     }
-    return filterOptions.subcategories?.[selectedCategory] || [];
+    const configured = (filterOptions.subcategories?.[selectedCategory] || []).filter((s) =>
+      allowedSet.has(s)
+    );
+    return configured.length > 0 ? configured : allowedCarSubcategories;
   }, [selectedCategory, filterOptions, breakdown]);
 
   const handleCategoryChange = (cat: string) => {

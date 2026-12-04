@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { API_URL } from '@/lib/api';
+import { collectBankFilterSubcategories } from '@/lib/bankSubcategories';
 
 const API = API_URL;
 const authHeader = () => ({ 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` });
@@ -188,17 +189,13 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
         const cStr = String(c).trim();
         if (cStr) {
           if (cStr.toLowerCase() === 'loan') catsSet.add('Loan');
-          else if (cStr.toLowerCase().includes('credit')) catsSet.add('Credit Card');
-          else catsSet.add(cStr);
+          else if (!cStr.toLowerCase().includes('credit')) catsSet.add(cStr);
         }
       });
     }
 
     existingBranches.forEach((b: any) => {
       const prod = (b.product || '').toLowerCase();
-      if (prod.includes('credit card') || prod.includes('cc')) {
-        catsSet.add('Credit Card');
-      }
       if (
         b.new_car_purchase || b.used_car_purchase || b.used_car_refinance_up || b.used_car_bt_top_up ||
         prod.includes('car') || prod.includes('loan') || prod.includes('ucl')
@@ -209,7 +206,6 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
 
     if (catsSet.size === 0) {
       catsSet.add('Loan');
-      catsSet.add('Credit Card');
     }
 
     return Array.from(catsSet);
@@ -217,47 +213,11 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
 
   // Dynamically compute available subcategories based on selectedCategory
   const availableSubcategories = useMemo(() => {
-    if (!selectedCategory || selectedCategory === 'all') return [];
-
-    const subSet = new Set<string>();
-
-    if (currentBank?.subcategory) {
-      const bSubs = Array.isArray(currentBank.subcategory) ? currentBank.subcategory : [currentBank.subcategory];
-      bSubs.forEach((s: any) => {
-        const sStr = String(s).trim();
-        if (sStr) subSet.add(sStr);
-      });
-    }
-
-    if (selectedCategory.toLowerCase() === 'loan') {
-      subSet.add('Used Car Loan');
-      subSet.add('New Car Loan');
-      subSet.add('Personal Loan');
-      subSet.add('Business Loan');
-    }
-
-    existingBranches.forEach((b: any) => {
-      if (b.product) {
-        const prods = b.product.split(',').map((p: string) => p.trim());
-        prods.forEach((p: string) => {
-          if (p) {
-            if (p.toLowerCase().includes('used car')) subSet.add('Used Car Loan');
-            else if (p.toLowerCase().includes('new car')) subSet.add('New Car Loan');
-            else if (p.toLowerCase().includes('personal')) subSet.add('Personal Loan');
-            else if (p.toLowerCase().includes('business')) subSet.add('Business Loan');
-            else subSet.add(p);
-          }
-        });
-      }
-      if (b.used_car_purchase || b.used_car_refinance_up || b.used_car_bt_top_up) {
-        subSet.add('Used Car Loan');
-      }
-      if (b.new_car_purchase) {
-        subSet.add('New Car Loan');
-      }
+    return collectBankFilterSubcategories({
+      bankSubcategory: currentBank?.subcategory,
+      selectedCategory,
+      branches: existingBranches,
     });
-
-    return Array.from(subSet);
   }, [selectedCategory, currentBank, existingBranches]);
 
   const [productBranchIds, setProductBranchIds] = useState<number[] | null>(null);
@@ -294,10 +254,6 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
 
         if (catLower === 'loan') {
           if (prodLower === 'credit card' || prodLower === 'cc') return false;
-        } else if (catLower === 'credit card' || catLower === 'credit_card') {
-          if (!prodLower.includes('credit card') && !prodLower.includes('credit_card') && !prodLower.includes('cc')) {
-            return false;
-          }
         } else {
           if (!prodLower.includes(catLower)) return false;
         }
@@ -313,12 +269,6 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
           if (!matches) return false;
         } else if (subLower.includes('new car')) {
           const matches = prodLower.includes('new car') || b.new_car_purchase;
-          if (!matches) return false;
-        } else if (subLower.includes('personal loan') || subLower.includes('personal')) {
-          const matches = prodLower.includes('personal loan') || prodLower.includes('personal');
-          if (!matches) return false;
-        } else if (subLower.includes('business loan') || subLower.includes('business')) {
-          const matches = prodLower.includes('business loan') || prodLower.includes('business');
           if (!matches) return false;
         } else {
           const matchInsideParen = subLower.match(/\(([^)]+)\)/);
