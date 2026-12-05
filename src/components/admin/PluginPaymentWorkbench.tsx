@@ -91,7 +91,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         return [];
       }
     },
-    refetchInterval: 5000,
+    refetchInterval: 3000,
   });
 
   // State
@@ -101,6 +101,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
 
   // YES Tally Plugin Config State (Option A)
   const [transferMode, setTransferMode] = useState<'IMPS' | 'NEFT' | 'RTGS'>('IMPS');
+  const [batchKeepRowMode, setBatchKeepRowMode] = useState(true);
   const [debitAccount, setDebitAccount] = useState('Yes Bank');
   const [debitAccountNo, setDebitAccountNo] = useState('048363700002651');
   const [approvalRemarks, setApprovalRemarks] = useState('');
@@ -448,6 +449,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     }
     setIsBatchPluginSyncModalOpen(true);
     setAdminPin(['', '', '', '', '', '']);
+    setBatchKeepRowMode(true);
     setTransferMode('IMPS');
     setApprovalRemarks('');
     setTimeout(() => {
@@ -495,6 +497,46 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       .filter((r: any) => selectedItems.includes(String(r.id)))
       .reduce((sum: number, r: any) => sum + parseFloat(r.payout_amount || r.amount || 0), 0);
   }, [readyRequests, selectedItems]);
+
+  // Exact Admin FIFO selection sequence (1st clicked -> 2nd clicked -> ...)
+  const selectedFifoRequests = useMemo(() => {
+    const byId = new Map<string, any>();
+    for (const r of readyRequests) {
+      byId.set(String(r.id), r);
+    }
+    return selectedItems.map((id) => byId.get(id)).filter(Boolean);
+  }, [readyRequests, selectedItems]);
+
+  // Live VM FIFO queue (PROCESSING first, then QUEUED ordered by plugin_queued_at ASC, id ASC)
+  const activeFifoQueue = useMemo(() => {
+    if (!Array.isArray(rawPayments)) return [];
+    return rawPayments
+      .filter((p: any) => {
+        const st = String(p.plugin_job_status || '').toUpperCase();
+        return st === 'PROCESSING' || st === 'QUEUED';
+      })
+      .sort((a: any, b: any) => {
+        const stA = String(a.plugin_job_status || '').toUpperCase();
+        const stB = String(b.plugin_job_status || '').toUpperCase();
+        if (stA !== stB) return stA === 'PROCESSING' ? -1 : 1;
+        const tsA = new Date(a.plugin_queued_at || a.created_at || 0).getTime();
+        const tsB = new Date(b.plugin_queued_at || b.created_at || 0).getTime();
+        if (tsA !== tsB) return tsA - tsB;
+        return Number(a.id) - Number(b.id);
+      });
+  }, [rawPayments]);
+
+  const queuedFifoIndexMap = useMemo(() => {
+    const map = new Map<string, number>();
+    let seq = 1;
+    for (const item of activeFifoQueue) {
+      if (String(item.plugin_job_status || '').toUpperCase() === 'QUEUED') {
+        map.set(String(item.id), seq);
+        seq += 1;
+      }
+    }
+    return map;
+  }, [activeFifoQueue]);
 
   // Selection handlers
   const selectableRequests = useMemo(
@@ -627,11 +669,13 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       return;
     }
 
+    const effectiveMode = batchKeepRowMode ? 'KEEP_EXISTING' : transferMode;
+    const modeToastLabel = batchKeepRowMode ? 'each request mode' : transferMode;
     setIsSubmitting(true);
     try {
       const res = await api.post('/accountant/payments/plugin-batch-sync', {
         payment_ids: selectedItems,
-        transfer_mode: transferMode,
+        transfer_mode: effectiveMode,
         debit_account: debitAccount.trim() || 'Yes Bank',
         debit_account_no: debitAccountNo.trim() || '048363700002651',
         admin_pin: enteredAdminPin,
@@ -639,7 +683,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       });
       if (res.success || res?.data?.success) {
         toast.success(
-          `Queued ${selectedItems.length} requests for sequential F10 Plugin Sync (${transferMode})!`
+          `Queued ${selectedItems.length} requests in FIFO order for F10 Plugin Sync (${modeToastLabel})!`
         );
         setIsBatchPluginSyncModalOpen(false);
         setSelectedItems([]);
@@ -790,7 +834,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     </div>
   );
 
-  const renderTransferConfigPanel = (footerNote: string) => (
+  const renderTransferConfigPanel = (footerNote: string, allowKeepExisting = false) => (
     <div className="bg-slate-50/80 p-4 rounded-xl border border-slate-200 space-y-3 flex flex-col justify-between">
       <div className="space-y-3">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200/70">
@@ -807,14 +851,30 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
           <label className="block text-[10.5px] font-bold text-slate-700 mb-1.5">
             Transfer Mode (Required) *
           </label>
+          {allowKeepExisting && (
+            <button
+              type="button"
+              onClick={() => setBatchKeepRowMode(true)}
+              className={`w-full mb-2 py-1.5 px-3 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                batchKeepRowMode
+                  ? 'bg-[#0d7489] text-white border-[#0d7489] shadow-xs'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+              }`}
+            >
+              Keep Each Request&apos;s Existing Mode (IMPS / NEFT / RTGS)
+            </button>
+          )}
           <div className="grid grid-cols-3 gap-2">
             {(['IMPS', 'NEFT', 'RTGS'] as const).map((mode) => (
               <button
                 key={mode}
                 type="button"
-                onClick={() => setTransferMode(mode)}
+                onClick={() => {
+                  if (allowKeepExisting) setBatchKeepRowMode(false);
+                  setTransferMode(mode);
+                }}
                 className={`py-2 px-3 rounded-lg border text-xs font-bold transition cursor-pointer ${
-                  transferMode === mode
+                  (!allowKeepExisting || !batchKeepRowMode) && transferMode === mode
                     ? 'bg-[#0d7489] text-white border-[#0d7489] shadow-xs'
                     : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                 }`}
@@ -872,250 +932,216 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   );
 
   return (
-    <div className="space-y-3">
-      {/* 1. Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
-        <div>
+    <div className="space-y-2.5">
+      {/* 1. Unified Compact Header + YES Plugin Session Bar */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-2xs divide-y divide-slate-100">
+        <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CreditCard className="w-5 h-5 text-[#0d7489]" />
-            <h2 className="text-base font-bold text-slate-900">Plugin Payment Desk</h2>
-            <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-teal-50 text-[#0d7489] border border-teal-200">
-              Admin Gateway
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Select Transfer Mode (<strong>IMPS / NEFT / RTGS</strong>) &amp; enter 4-digit Plugin MPIN to queue for <strong>YES TALLY PLUGIN</strong> (Ad-hoc Voucher), or <strong>NO</strong> to cancel.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleToggleAgentWorkflow}
-            disabled={isTogglingAgent}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer shadow-2xs ${
-              isAgentStopped
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-                : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
-            }`}
-            title={isAgentStopped ? 'Resume VM Agent workflow' : 'Stop VM Agent workflow immediately'}
-          >
-            <Power className="w-3.5 h-3.5" />
-            <span>
-              {isTogglingAgent ? 'Updating...' : isAgentStopped ? 'Resume Agent' : 'Stop Agent'}
-            </span>
-          </button>
-          <div className="h-7 w-px bg-slate-200 mx-0.5" />
-          <div className="text-right">
-            <span className="text-[10px] text-slate-400 block font-bold uppercase tracking-wider">Ready Volume</span>
-            <span className="text-sm font-bold text-slate-900">
-              ₹{totalReadyAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
-          <div className="h-7 w-px bg-slate-200 mx-1" />
-          <button
-            type="button"
-            onClick={() => refetchPayments()}
-            className="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition cursor-pointer"
-            title="Refresh requests"
-          >
-            <RotateCw className={`w-4 h-4 ${isFetchingPayments ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* 1B. Interactive YES Tally Plugin Session Strip (Pre-F10 Login + Close Window Timer) */}
-      <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <div className="inline-flex items-center gap-1.5 font-bold text-slate-800">
-            <Plug className="w-4 h-4 text-[#0d7489]" />
-            <span>YES Tally Plugin Session:</span>
+            <CreditCard className="w-4 h-4 text-[#0d7489]" />
+            <h2 className="text-sm font-bold text-slate-900">Plugin Payment Desk</h2>
           </div>
 
-          {/* VM Heartbeat Pill */}
-          <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-              isSessionVmOnline
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                : 'bg-slate-100 text-slate-600 border-slate-200'
-            }`}
-          >
-            <Radio className={`w-3 h-3 ${isSessionVmOnline ? 'text-emerald-600' : 'text-slate-400'}`} />
-            <span>{isSessionVmOnline ? 'VM Agent Online' : 'VM Agent Offline'}</span>
-          </span>
-
-          {/* Session State Badge */}
-          {isSessionConnected ? (
-            <>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Connected &amp; Parked on Pre-F10</span>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-baseline gap-1.5 text-xs">
+              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Ready Volume</span>
+              <span className="text-sm font-bold text-slate-900">
+                ₹{totalReadyAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-[#0d7489] border border-teal-200 font-mono">
-                <Timer className="w-3.5 h-3.5" />
-                <span>Closes in {formatCountdown(countdownSeconds)}</span>
-              </span>
-            </>
-          ) : isSessionBusy ? (
+            </div>
+            <div className="h-5 w-px bg-slate-200" />
             <button
               type="button"
-              onClick={() => setIsSessionModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300 cursor-pointer hover:bg-amber-100"
+              onClick={handleToggleAgentWorkflow}
+              disabled={isTogglingAgent}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                isAgentStopped
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                  : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+              }`}
+              title={isAgentStopped ? 'Resume VM Agent workflow' : 'Stop VM Agent workflow'}
             >
-              <RotateCw className="w-3 h-3 animate-spin" />
-              <span>
-                {sessionState === 'NEEDS_LOGIN'
-                  ? 'Waiting for Gmail & Password (Click to Enter)'
-                  : sessionState === 'NEEDS_MPIN'
-                    ? 'Waiting for 4-Digit MPIN (Click to Enter)'
-                    : sessionState === 'CLOSING'
-                      ? 'Closing Session on Remote Tally...'
-                      : pluginSession.lastPrompt || sessionState}
-              </span>
+              <Power className="w-3.5 h-3.5" />
+              <span>{isTogglingAgent ? 'Updating...' : isAgentStopped ? 'Resume Agent' : 'Stop Agent'}</span>
             </button>
-          ) : sessionState === 'ERROR' ? (
-            <span
-              title={pluginSession.errorMessage || 'Session error'}
-              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 max-w-md truncate"
+            <button
+              type="button"
+              onClick={() => refetchPayments()}
+              className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition cursor-pointer"
+              title="Refresh"
             >
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{pluginSession.errorMessage || 'Session error — retry connecting'}</span>
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-              <Clock className="w-3 h-3" />
-              <span>Disconnected — Login once to unlock instant F10 Plugin Sync</span>
-            </span>
-          )}
+              <RotateCw className={`w-3.5 h-3.5 ${isFetchingPayments ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {!isSessionConnected && !isSessionBusy && (
-            <>
-              <div className="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg p-0.5 text-[11px]">
-                <span className="px-1.5 font-semibold text-slate-500">Close Timer:</span>
-                {(['15', '30', '60'] as const).map((mins) => (
+        <div className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="inline-flex items-center gap-1 font-bold text-slate-700">
+              <Plug className="w-3.5 h-3.5 text-[#0d7489]" />
+              <span>YES Plugin:</span>
+            </div>
+
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                isSessionVmOnline
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-slate-100 text-slate-600 border-slate-200'
+              }`}
+            >
+              <Radio className={`w-3 h-3 ${isSessionVmOnline ? 'text-emerald-600' : 'text-slate-400'}`} />
+              <span>{isSessionVmOnline ? 'VM Online' : 'VM Offline'}</span>
+            </span>
+
+            {isSessionConnected ? (
+              <>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300">
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                  <span>Pre-F10 Ready</span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-[#0d7489] border border-teal-200 font-mono">
+                  <Timer className="w-3 h-3" />
+                  <span>{formatCountdown(countdownSeconds)}</span>
+                </span>
+              </>
+            ) : isSessionBusy ? (
+              <button
+                type="button"
+                onClick={() => setIsSessionModalOpen(true)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300 cursor-pointer hover:bg-amber-100"
+              >
+                <RotateCw className="w-3 h-3 animate-spin" />
+                <span>
+                  {sessionState === 'NEEDS_LOGIN'
+                    ? 'Enter Login'
+                    : sessionState === 'NEEDS_MPIN'
+                      ? 'Enter MPIN'
+                      : sessionState === 'CLOSING'
+                        ? 'Closing...'
+                        : pluginSession.lastPrompt || sessionState}
+                </span>
+              </button>
+            ) : sessionState === 'ERROR' ? (
+              <span
+                title={pluginSession.errorMessage || 'Session error'}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 max-w-sm truncate"
+              >
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                <span className="truncate">{pluginSession.errorMessage || 'Session error'}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                <Clock className="w-3 h-3" />
+                <span>Disconnected</span>
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!isSessionConnected && !isSessionBusy && (
+              <>
+                <div className="inline-flex items-center gap-0.5 bg-white border border-slate-200 rounded-lg p-0.5 text-[11px]">
+                  <span className="px-1.5 font-semibold text-slate-400">Timer:</span>
+                  {(['15', '30', '60'] as const).map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => setSessionWindowPreset(mins)}
+                      className={`px-2 py-0.5 rounded-md font-bold transition cursor-pointer ${
+                        sessionWindowPreset === mins
+                          ? 'bg-[#0d7489] text-white'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {mins}m
+                    </button>
+                  ))}
                   <button
-                    key={mins}
                     type="button"
-                    onClick={() => setSessionWindowPreset(mins)}
-                    className={`px-2 py-1 rounded-md font-bold transition cursor-pointer ${
-                      sessionWindowPreset === mins
+                    onClick={() => setSessionWindowPreset('custom')}
+                    className={`px-2 py-0.5 rounded-md font-bold transition cursor-pointer ${
+                      sessionWindowPreset === 'custom'
                         ? 'bg-[#0d7489] text-white'
-                        : 'text-slate-600 hover:bg-slate-200/70'
+                        : 'text-slate-600 hover:bg-slate-100'
                     }`}
                   >
-                    {mins}m
+                    Custom
                   </button>
-                ))}
+                  {sessionWindowPreset === 'custom' && (
+                    <input
+                      type="number"
+                      min={1}
+                      max={480}
+                      value={customWindowMins}
+                      onChange={(e) => setCustomWindowMins(e.target.value)}
+                      className="w-12 px-1 py-0.5 rounded border border-slate-300 bg-white text-slate-900 text-[11px] font-bold text-center"
+                    />
+                  )}
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setSessionWindowPreset('custom')}
-                  className={`px-2 py-1 rounded-md font-bold transition cursor-pointer ${
-                    sessionWindowPreset === 'custom'
-                      ? 'bg-[#0d7489] text-white'
-                      : 'text-slate-600 hover:bg-slate-200/70'
-                  }`}
+                  onClick={handleOpenConnectSessionModal}
+                  disabled={isSessionActionBusy || isAgentStopped}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Custom
+                  <Plug className="w-3.5 h-3.5" />
+                  <span>{isSessionActionBusy ? 'Connecting...' : 'Connect Session'}</span>
                 </button>
-                {sessionWindowPreset === 'custom' && (
-                  <input
-                    type="number"
-                    min={1}
-                    max={480}
-                    value={customWindowMins}
-                    onChange={(e) => setCustomWindowMins(e.target.value)}
-                    className="w-14 px-1.5 py-0.5 rounded border border-slate-300 bg-white text-slate-900 text-xs font-bold text-center"
-                    title="Session auto-close minutes (1-480)"
-                  />
+              </>
+            )}
+
+            {isSessionBusy && (
+              <>
+                {(sessionState === 'NEEDS_LOGIN' || sessionState === 'NEEDS_MPIN') && (
+                  <button
+                    type="button"
+                    onClick={() => setIsSessionModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition cursor-pointer"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>{sessionState === 'NEEDS_LOGIN' ? 'Enter Login' : 'Enter MPIN'}</span>
+                  </button>
                 )}
-              </div>
-
-              <button
-                type="button"
-                onClick={handleOpenConnectSessionModal}
-                disabled={isSessionActionBusy || isAgentStopped}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-bold shadow-2xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                title="Connect YES Tally Plugin first with Gmail, Password & 4-digit MPIN"
-              >
-                <Plug className="w-3.5 h-3.5" />
-                <span>{isSessionActionBusy ? 'Connecting...' : 'Connect Plugin Session'}</span>
-              </button>
-            </>
-          )}
-
-          {isSessionBusy && (
-            <>
-              {(sessionState === 'NEEDS_LOGIN' || sessionState === 'NEEDS_MPIN') && (
                 <button
                   type="button"
-                  onClick={() => setIsSessionModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-2xs transition cursor-pointer"
+                  onClick={() => handleClosePluginSession('Cancelled by Admin')}
+                  disabled={isSessionActionBusy || sessionState === 'CLOSING'}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-bold transition cursor-pointer disabled:opacity-50"
                 >
-                  <KeyRound className="w-3.5 h-3.5" />
-                  <span>{sessionState === 'NEEDS_LOGIN' ? 'Enter Gmail & Password' : 'Enter MPIN'}</span>
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>{sessionState === 'CLOSING' ? 'Closing...' : 'Close Session'}</span>
                 </button>
-              )}
+              </>
+            )}
+
+            {isSessionConnected && (
               <button
                 type="button"
-                onClick={() => handleClosePluginSession('Cancelled by Admin')}
-                disabled={isSessionActionBusy || sessionState === 'CLOSING'}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                onClick={() => handleClosePluginSession('Closed manually by Admin')}
+                disabled={isSessionActionBusy}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-bold transition cursor-pointer disabled:opacity-50"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>{sessionState === 'CLOSING' ? 'Closing...' : 'Close Session'}</span>
+                <span>Close Session</span>
               </button>
-            </>
-          )}
-
-          {isSessionConnected && (
-            <button
-              type="button"
-              onClick={() => handleClosePluginSession('Closed manually by Admin')}
-              disabled={isSessionActionBusy}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-bold transition cursor-pointer disabled:opacity-50"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Close Session</span>
-            </button>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
       {isAgentStopped && (
-        <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-rose-900">
+        <div className="bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-rose-900">
           <div className="flex items-center gap-2 font-medium">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>
-              <strong>VM Agent Workflow Stopped:</strong> The Remote Tally VM Agent is paused and will not pick up or type into Tally until you click <strong>Resume Agent</strong>.
-            </span>
+            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+            <span>VM Agent paused — resume to process queued requests.</span>
           </div>
           <button
             type="button"
             onClick={handleToggleAgentWorkflow}
             disabled={isTogglingAgent}
-            className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0 cursor-pointer"
           >
             Resume Agent
-          </button>
-        </div>
-      )}
-
-      {!isAgentStopped && !isSessionConnected && !isSessionBusy && (
-        <div className="bg-amber-50/80 border border-amber-200 rounded-xl px-4 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900">
-          <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-amber-700 shrink-0" />
-            <span>
-              <strong>Step 1 — Connect YES Plugin First:</strong> Click <strong>Connect Plugin Session</strong> above to log in with your <strong>Gmail, Password &amp; 4-digit MPIN</strong>. Once connected, <strong>Plugin Sync</strong> and multi-select <strong>Batch Plugin Sync</strong> will unlock.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleOpenConnectSessionModal}
-            className="px-3 py-1 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white font-bold text-[11px] shrink-0 cursor-pointer"
-          >
-            Connect Now
           </button>
         </div>
       )}
@@ -1123,7 +1149,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       {/* 2. Unified Requests Card (Toolbar + Table in 1 Container) */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
         {/* Table Toolbar Header */}
-        <div className="p-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-3 py-2 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
               <button
@@ -1133,7 +1159,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                   viewFilter === 'pending' ? 'bg-[#0d7489] text-white' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Pending &amp; Queued
+                Pending ({viewFilter === 'pending' ? readyRequests.length : Math.max(0, rawPayments.filter((p: any) => (p.status === 'accountant_approval' || p.status === 'admin_approval' || p.status === 'verified') && String(p.plugin_job_status || '').toUpperCase() !== 'SUBMITTED').length)})
               </button>
               <button
                 type="button"
@@ -1145,64 +1171,105 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 Submitted ({submittedCount})
               </button>
             </div>
-            <div className="relative w-64">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+            <div className="relative w-56">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-slate-400" />
               <input
                 type="search"
                 name="plugin_requests_filter"
                 autoComplete="off"
                 data-lpignore="true"
                 data-form-type="other"
-                placeholder="Search request ID, payee, bill..."
+                placeholder="Search ID, payee, bill..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-1 focus:ring-[#0d7489]"
+                className="w-full pl-8 pr-7 py-1 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-1 focus:ring-[#0d7489]"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                   title="Clear search"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
-            <span className="text-xs text-slate-500 font-medium hidden sm:inline">
-              {readyRequests.length} request(s)
-            </span>
           </div>
 
-          {selectedItems.length > 0 && viewFilter === 'pending' && (
-            <div className="flex flex-wrap items-center gap-2 bg-[#0d7489]/10 border border-[#0d7489]/30 px-3 py-1.5 rounded-xl">
-              <span className="text-xs font-semibold text-[#0d7489]">
-                {selectedItems.length} selected (₹{selectedTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })})
-              </span>
+          {viewFilter === 'pending' && (
+            <div className="flex items-center gap-2">
+              {selectedItems.length > 0 ? (
+                <>
+                  <span className="text-xs font-semibold text-[#0d7489]">
+                    {selectedItems.length} selected (₹{selectedTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItems([])}
+                    className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={selectableRequests.length === 0}
+                  onClick={() => setSelectedItems(selectableRequests.map((r: any) => String(r.id)))}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:text-[#0d7489] hover:border-[#0d7489]/40 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Select All ({selectableRequests.length})
+                </button>
+              )}
               <button
                 type="button"
-                disabled={!isSessionConnected || isAgentStopped}
+                disabled={selectedItems.length === 0 || !isSessionConnected || isAgentStopped}
                 onClick={openBatchPluginSyncModal}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0d7489] text-white text-xs font-bold hover:bg-[#0b6375] shadow-2xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                title={
-                  !isSessionConnected
-                    ? 'Connect YES Plugin Session first (Gmail, Password & MPIN) to run Batch Plugin Sync'
-                    : 'Sync all selected requests via F10 Ad-hoc Voucher sequentially'
-                }
               >
                 <Zap className="w-3.5 h-3.5" />
-                <span>Batch Plugin Sync ({selectedItems.length})</span>
+                <span>Batch F10 Sync ({selectedItems.length})</span>
               </button>
             </div>
           )}
         </div>
+
+        {/* Live FIFO Queue Progress Bar */}
+        {activeFifoQueue.length > 0 && (
+          <div className="px-3 py-1.5 bg-amber-50/70 border-b border-amber-200 flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-bold text-amber-900">
+              <RotateCw className="w-3 h-3 animate-spin text-[#0d7489]" />
+              <span>FIFO Queue ({activeFifoQueue.length}):</span>
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {activeFifoQueue.map((qItem: any) => {
+                const qStatus = String(qItem.plugin_job_status || '').toUpperCase();
+                const qReqCode = qItem.request_id || `RCP-${qItem.id}`;
+                const qPos = queuedFifoIndexMap.get(String(qItem.id));
+                return (
+                  <span
+                    key={qItem.id}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                      qStatus === 'PROCESSING'
+                        ? 'bg-blue-100 text-blue-900 border-blue-300'
+                        : 'bg-white text-amber-900 border-amber-300'
+                    }`}
+                  >
+                    {qStatus === 'PROCESSING' ? `NOW: ${qReqCode}` : `#${qPos} ${qReqCode}`}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Requests Table */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
               <tr>
-                <th className="p-3 w-8">
+                <th className="px-3 py-2 w-8">
                   <input
                     type="checkbox"
                     disabled={viewFilter === 'submitted' || selectableRequests.length === 0}
@@ -1211,14 +1278,14 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                     className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489]"
                   />
                 </th>
-                <th className="p-3">Request</th>
-                <th className="p-3">Type &amp; Purpose</th>
-                <th className="p-3">Payee &amp; Beneficiary Bank</th>
-                <th className="p-3">Amount</th>
-                <th className="p-3">Accountant Verification</th>
-                <th className="p-3">Tally Plugin Queue</th>
-                <th className="p-3 text-center">Plugin Sync</th>
-                <th className="p-3 text-center">Decision (Mark)</th>
+                <th className="px-3 py-2">Request</th>
+                <th className="px-3 py-2">Purpose &amp; Bill</th>
+                <th className="px-3 py-2">Payee &amp; Bank</th>
+                <th className="px-3 py-2">Amount</th>
+                <th className="px-3 py-2">Verification</th>
+                <th className="px-3 py-2">Queue</th>
+                <th className="px-3 py-2 text-center">Plugin Sync</th>
+                <th className="px-3 py-2 text-center">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -1241,7 +1308,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               ) : (
                 readyRequests.map((p: any) => {
                   const reqCode = p.request_id || `RCP-${p.id}`;
-                  const payeeName = p.payee_name || p.account_holder_name || 'Beneficiary';
+                  const payeeName = p.payee_name || p.account_holder_name || '—';
                   const acctNo = p.account_number || '••••';
                   const ifsc = p.ifsc_code || '—';
                   const bank = p.bank_name || p.account_bank_name || 'Bank';
@@ -1250,24 +1317,33 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                   const isBusy = jobStatus === 'QUEUED' || jobStatus === 'PROCESSING';
                   const isDone = jobStatus === 'SUBMITTED';
                   const isSelected = selectedItems.includes(String(p.id));
+                  const selectedFifoPos = isSelected ? selectedItems.indexOf(String(p.id)) + 1 : null;
+                  const queuedFifoPos = queuedFifoIndexMap.get(String(p.id)) || null;
 
                   return (
                     <tr
                       key={p.id}
                       className={`hover:bg-slate-50/80 transition ${isSelected ? 'bg-teal-50/40' : ''}`}
                     >
-                      <td className="p-3">
-                        <input
-                          type="checkbox"
-                          disabled={isBusy || isDone}
-                          checked={isSelected}
-                          onChange={() => handleSelectItem(String(p.id))}
-                          className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489] disabled:opacity-40"
-                        />
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            disabled={isBusy || isDone}
+                            checked={isSelected}
+                            onChange={() => handleSelectItem(String(p.id))}
+                            className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489] disabled:opacity-40"
+                          />
+                          {selectedFifoPos !== null && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#0d7489] text-white text-[9.5px] font-bold">
+                              #{selectedFifoPos}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Request Code & Date */}
-                      <td className="p-3">
+                      <td className="px-3 py-2">
                         <div className="font-bold text-slate-900">{reqCode}</div>
                         <div className="text-[10px] text-slate-400">
                           {p.created_at ? new Date(p.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '—'}
@@ -1275,7 +1351,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       </td>
 
                       {/* Type & Purpose */}
-                      <td className="p-3">
+                      <td className="px-3 py-2">
                         <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
                           {p.purpose || p.txn_type || 'PAYMENT'}
                         </span>
@@ -1287,7 +1363,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       </td>
 
                       {/* Payee Details */}
-                      <td className="p-3">
+                      <td className="px-3 py-2">
                         <div className="font-bold text-slate-900">{payeeName}</div>
                         <div className="text-[11px] text-slate-500">
                           {bank} · A/C {acctNo.length > 4 ? `••${acctNo.slice(-4)}` : acctNo}
@@ -1298,7 +1374,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       </td>
 
                       {/* Amount */}
-                      <td className="p-3">
+                      <td className="px-3 py-2">
                         <div className="font-bold text-slate-900 text-sm">
                           ₹{amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </div>
@@ -1310,34 +1386,34 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       </td>
 
                       {/* Accountant Review */}
-                      <td className="p-3">
+                      <td className="px-3 py-2">
                         <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                           <Check className="w-3 h-3" />
-                          <span>Accountant Verified</span>
+                          <span>Verified</span>
                         </div>
                         {p.accountant_remarks && (
-                          <div className="text-[10px] text-slate-500 mt-1 truncate max-w-[140px]" title={p.accountant_remarks}>
+                          <div className="text-[10px] text-slate-500 mt-0.5 truncate max-w-[140px]" title={p.accountant_remarks}>
                             "{p.accountant_remarks}"
                           </div>
                         )}
                       </td>
 
                       {/* Tally Plugin Queue Status */}
-                      <td className="p-3">
+                      <td className="px-3 py-2">
                         {jobStatus === 'SUBMITTED' ? (
                           <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                             <CheckCircle2 className="w-3 h-3" />
-                            <span>Submitted in Tally</span>
+                            <span>Submitted</span>
                           </span>
                         ) : jobStatus === 'PROCESSING' ? (
                           <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
                             <RotateCw className="w-3 h-3 animate-spin" />
-                            <span>Submitting in Tally...</span>
+                            <span>Syncing...</span>
                           </span>
                         ) : jobStatus === 'QUEUED' ? (
                           <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
                             <Clock className="w-3 h-3" />
-                            <span>Queued for VM Agent</span>
+                            <span>{queuedFifoPos ? `Queue #${queuedFifoPos}` : 'Queued'}</span>
                           </span>
                         ) : jobStatus === 'FAILED' ? (
                           <span
@@ -1345,18 +1421,18 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                             className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200"
                           >
                             <AlertTriangle className="w-3 h-3" />
-                            <span>Failed (Retry)</span>
+                            <span>Failed</span>
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                             <Layers className="w-3 h-3" />
-                            <span>Ready for Plugin</span>
+                            <span>Ready</span>
                           </span>
                         )}
                       </td>
 
                       {/* Plugin Sync (F10 Ad-hoc Voucher using active session) */}
-                      <td className="p-3 text-center">
+                      <td className="px-3 py-2 text-center">
                         {isDone ? (
                           <span className="text-[11px] font-semibold text-emerald-700">Synced</span>
                         ) : (
@@ -1364,48 +1440,34 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                             type="button"
                             disabled={!isSessionConnected || isAgentStopped || isBusy}
                             onClick={() => openPluginSyncModal(p)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md font-bold text-xs shadow-2xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-bold text-xs shadow-2xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                               isSessionConnected && !isAgentStopped && !isBusy
                                 ? 'bg-[#0d7489] hover:bg-[#0b6375] text-white'
                                 : 'bg-slate-100 text-slate-500 border border-slate-200'
                             }`}
-                            title={
-                              !isSessionConnected
-                                ? 'Connect YES Plugin Session first to run F10 Plugin Sync'
-                                : isAgentStopped
-                                  ? 'VM Agent paused by Admin'
-                                  : 'Click to press F10 and autofill Ad-hoc Voucher using connected session'
-                            }
                           >
                             <Zap className="w-3.5 h-3.5" />
-                            <span>{jobStatus === 'FAILED' ? 'Retry F10' : 'Plugin Sync'}</span>
+                            <span>{jobStatus === 'FAILED' ? 'Retry' : 'Sync'}</span>
                           </button>
                         )}
                       </td>
 
                       {/* Decision Controls: Mark YES or NO */}
-                      <td className="p-3 text-center">
+                      <td className="px-3 py-2 text-center">
                         {isDone ? (
                           <span className="text-[11px] font-semibold text-emerald-700">Done</span>
                         ) : (
                           <div className="inline-flex items-center gap-1.5">
-                            {/* YES Button (executes via active connected session without re-asking MPIN) */}
                             <button
                               type="button"
                               disabled={!isSessionConnected || isAgentStopped || isBusy}
                               onClick={() => openPluginSyncModal(p)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                              title={
-                                !isSessionConnected
-                                  ? 'Connect YES Plugin Session first (Password & MPIN)'
-                                  : 'Approve & Execute F10 Ad-hoc Voucher using active session (no MPIN needed)'
-                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-2xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                               <Check className="w-3.5 h-3.5" />
                               <span>{jobStatus === 'FAILED' ? 'Retry' : 'YES'}</span>
                             </button>
 
-                            {/* NO Button */}
                             <button
                               type="button"
                               disabled={isBusy}
@@ -1413,8 +1475,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                                 setCancelModalItem(p);
                                 setCancelReason('');
                               }}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-bold text-xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                              title="Mark NO: Cancel request & void in Remote Tally"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-bold text-xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                               <X className="w-3.5 h-3.5" />
                               <span>NO</span>
@@ -2158,14 +2219,26 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               <div className="space-y-3.5 flex flex-col justify-between">
                 <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-slate-500 font-medium">Selected Requests:</span>
-                    <span className="font-bold text-slate-800">{selectedItems.length} items</span>
+                    <span className="text-slate-500 font-medium">FIFO Queue Sequence:</span>
+                    <span className="font-bold text-slate-800">{selectedFifoRequests.length} items (First-In, First-Out)</span>
                   </div>
-                  <div className="text-[11px] text-slate-600 max-h-20 overflow-y-auto bg-white p-2 rounded border border-slate-200 font-mono">
-                    {readyRequests
-                      .filter((r: any) => selectedItems.includes(String(r.id)))
-                      .map((r: any) => r.request_id || `RCP-${r.id}`)
-                      .join(', ')}
+                  <div className="text-[11px] text-slate-700 max-h-28 overflow-y-auto bg-white p-2 rounded border border-slate-200 space-y-1">
+                    {selectedFifoRequests.map((r: any, idx: number) => {
+                      const code = r.request_id || `RCP-${r.id}`;
+                      const payee = r.payee_name || r.account_holder_name || 'Beneficiary';
+                      const rowAmt = parseFloat(r.payout_amount || r.amount || 0);
+                      const rowMode = String(r.transfer_mode || 'IMPS').toUpperCase();
+                      return (
+                        <div key={r.id} className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
+                          <span className="truncate">
+                            <strong className="text-[#0d7489]">#{idx + 1}</strong> {code} · {payee}
+                          </span>
+                          <span className="shrink-0 text-slate-600">
+                            ₹{rowAmt.toLocaleString('en-IN')} ({batchKeepRowMode ? rowMode : transferMode})
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                   <div className="flex justify-between text-sm font-bold border-t border-slate-200 pt-2">
                     <span className="text-slate-700">Total Batch Value:</span>
@@ -2177,12 +2250,13 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
 
                 {renderAdminPinPanel(
                   'Admin Security PIN (6-Digit) *',
-                  'Confirm with 6-digit Admin PIN to execute Batch F10 Sync across all selected rows.'
+                  'Confirm with 6-digit Admin PIN to execute Batch F10 Sync in strict FIFO order.'
                 )}
               </div>
 
               {renderTransferConfigPanel(
-                `VM Agent will execute F10 Ad-hoc Voucher (${transferMode}) one by one for all ${selectedItems.length} selected requests with each row's Request ID in Remarks.`
+                `VM Agent will execute F10 Ad-hoc Voucher (${batchKeepRowMode ? 'per-request mode' : transferMode}) in exact FIFO order #1 -> #${selectedFifoRequests.length}, returning to the Bank Console after each submit.`,
+                true
               )}
             </div>
 
@@ -2205,7 +2279,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 <span>
                   {isSubmitting
                     ? 'Queuing Batch F10...'
-                    : `Execute Batch F10 Sync (${transferMode} · ${selectedItems.length})`}
+                    : `Execute Batch F10 Sync (${batchKeepRowMode ? 'FIFO' : transferMode} · ${selectedFifoRequests.length})`}
                 </span>
               </button>
             </div>
