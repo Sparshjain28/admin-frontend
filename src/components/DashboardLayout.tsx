@@ -86,7 +86,7 @@ export const NAV_ITEMS: NavItem[] = [
       { label: 'Users', path: '/users', icon: <Users size={16} />, roles: ['admin', 'manager', 'sales_manager'] },
       { label: 'DSA Applications', path: '/dsa-applications', icon: <UserCheck size={16} />, roles: ['admin', 'sales_manager'] },
       { label: 'Banks / NBFC', path: '/banks', icon: <Building2 size={16} />, roles: ['admin'] },
-      { label: 'DSA Management', path: '/brokers', icon: <UserCheck size={16} />, roles: ['admin'] },
+      { label: 'DSA Management', path: '/brokers', icon: <UserCheck size={16} />, roles: ['admin', 'sales_manager'] },
       { label: 'Branches', path: '/branches', icon: <MapPin size={16} />, roles: ['admin', 'manager', 'sales_manager'] },
       { label: 'Product Management', path: '/product-management', icon: <Settings size={16} />, roles: ['admin'] },
       { label: 'Permissions', path: '/permissions', icon: <Settings size={16} />, roles: ['admin'] },
@@ -168,9 +168,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         }
       }
     });
-    // The DSA review page is new and has no page-access key yet. The server limits it to admin and
-    // sales manager, so keep it visible for them when a saved config would otherwise hide it.
-    if (allowed.size > 0) allowed.add('/dsa-applications');
+    // The DSA review and DSA Management pages have no page-access key yet. The server limits what a sales
+    // manager gets there, so keep them visible when a saved config would otherwise hide them.
+    if (allowed.size > 0) { allowed.add('/dsa-applications'); allowed.add('/brokers'); }
     // If config exists but nothing is enabled, still don't blank out the sidebar
     return allowed.size > 0 ? allowed : null;
   }, [pageConfigs, user?.role]);
