@@ -220,7 +220,7 @@ export default function BrokerManagement() {
             DSA Management
           </h1>
           <p className="text-muted-foreground text-[13px] mt-0.5">
-            Map Loan Operations, Accountant &amp; Operations team members to each DSA
+            Map Loan Operations, Accountant Ops &amp; RTO Ops team members to each DSA
           </p>
         </div>
         {selectedDsaIds.size > 0 && (
@@ -344,12 +344,12 @@ export default function BrokerManagement() {
                   </th>
                   <th className="py-3 px-8">
                     <span className="flex items-center gap-1.5">
-                      <Wallet size={12} /> Accountant
+                      <Wallet size={12} /> Accountant Ops
                     </span>
                   </th>
                   <th className="py-3 px-8">
                     <span className="flex items-center gap-1.5">
-                      <Settings2 size={12} /> Operations
+                      <Settings2 size={12} /> RTO Ops
                     </span>
                   </th>
                 </tr>
@@ -482,7 +482,7 @@ export default function BrokerManagement() {
                             }} 
                             className={unassignedBtn}
                           >
-                            <UserPlus size={11} /> Assign Accountant
+                            <UserPlus size={11} /> Assign Accountant Ops
                           </button>
                         )}
                       </td>
@@ -512,7 +512,7 @@ export default function BrokerManagement() {
                             }} 
                             className={unassignedBtn}
                           >
-                            <UserPlus size={11} /> Assign Operations
+                            <UserPlus size={11} /> Assign RTO Ops
                           </button>
                         )}
                       </td>
@@ -588,8 +588,8 @@ export default function BrokerManagement() {
                 <div className="grid grid-cols-1 gap-1.5 pt-2.5 border-t border-border/60">
                   {[
                     { icon: ShieldCheck, label: 'Loan Operations', value: dsa.loan_ops_name },
-                    { icon: Wallet, label: 'Accountant', value: dsa.accountant_name },
-                    { icon: Settings2, label: 'Operations Team', value: dsa.operations_name },
+                    { icon: Wallet, label: 'Accountant Ops', value: dsa.accountant_name },
+                    { icon: Settings2, label: 'RTO Ops', value: dsa.operations_name },
                   ].map(({ icon: Icon, label, value }) => (
                     <div
                       key={label}
@@ -677,21 +677,21 @@ export default function BrokerManagement() {
                 },
                 {
                   icon: Wallet,
-                  label: 'Assigned Accountant',
+                  label: 'Assigned Accountant Ops',
                   hint: 'Handles disbursement ledger, billing, and payout calculations.',
                   value: formAccountantId,
                   onChange: setFormAccountantId,
                   options: staff?.accountants || [],
-                  placeholder: '— No Accountant Assigned —',
+                  placeholder: '— No Accountant Ops Assigned —',
                 },
                 {
                   icon: Settings2,
-                  label: 'Operations Team Member',
+                  label: 'RTO Ops Team Member',
                   hint: 'Oversees PDD collection, verification calls, and general operations.',
                   value: formOperationsId,
                   onChange: setFormOperationsId,
                   options: staff?.operations || [],
-                  placeholder: '— No Operations Team Assigned —',
+                  placeholder: '— No RTO Ops Assigned —',
                 },
               ].map(({ icon: Icon, label, hint, value, onChange, options, placeholder }) => (
                 <div key={label}>
@@ -786,23 +786,23 @@ export default function BrokerManagement() {
                 },
                 {
                   icon: Wallet,
-                  label: 'Update Accountant',
+                  label: 'Update Accountant Ops',
                   checked: bulkUpdateAccountant,
                   onCheck: setBulkUpdateAccountant,
                   value: bulkAccountantId,
                   onChange: setBulkAccountantId,
                   options: staff?.accountants || [],
-                  placeholder: '— Remove / Clear Accountant —',
+                  placeholder: '— Remove / Clear Accountant Ops —',
                 },
                 {
                   icon: Settings2,
-                  label: 'Update Operations Team',
+                  label: 'Update RTO Ops',
                   checked: bulkUpdateOperations,
                   onCheck: setBulkUpdateOperations,
                   value: bulkOperationsId,
                   onChange: setBulkOperationsId,
                   options: staff?.operations || [],
-                  placeholder: '— Remove / Clear Operations Team —',
+                  placeholder: '— Remove / Clear RTO Ops —',
                 },
               ].map(({ icon: Icon, label, checked, onCheck, value, onChange, options, placeholder }) => (
                 <div key={label} className="p-3.5 rounded-xl border border-border bg-muted/10 space-y-2.5">

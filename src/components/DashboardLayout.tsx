@@ -51,7 +51,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   { label: 'Team', path: '/team', icon: <Users size={18} />, roles: ['manager', 'sales_manager', 'operation_team', 'loan_operations'] },
   // Accountant items - expanded directly for accountant role
-  { label: 'Accountant Dashboard', path: '/accountant/dashboard', icon: <LayoutDashboard size={18} />, roles: ['accountant'] },
+  { label: 'Accountant Ops Dashboard', path: '/accountant/dashboard', icon: <LayoutDashboard size={18} />, roles: ['accountant'] },
   { label: 'Operations Leads', path: '/ops/leads', icon: <Zap size={18} />, roles: ['accountant'] },
   {
     label: 'RC Limits', icon: <Wallet size={18} />, roles: ['admin', 'manager', 'sales_manager', 'operation_team', 'loan_operations', 'accountant'],
@@ -106,7 +106,7 @@ export const NAV_ITEMS: NavItem[] = [
 
   // Grouped version for admin only
   {
-    label: 'Accountant Portal', icon: <Wallet size={18} />, roles: ['admin'],
+    label: 'Accountant Ops Portal', icon: <Wallet size={18} />, roles: ['admin'],
     children: [
       { label: 'Folio Accounts', path: '/accountant/folio', icon: <CreditCard size={16} />, roles: ['admin'] },
     ]

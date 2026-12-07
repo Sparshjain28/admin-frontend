@@ -272,44 +272,44 @@ function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
   // Accountant Portal
   if (path === "/accountant/dashboard") {
     return [
-      { label: "Accountant Portal", path: "/accountant/dashboard" },
+      { label: "Accountant Ops Portal", path: "/accountant/dashboard" },
       { label: "Dashboard", path: "/accountant/dashboard" }
     ];
   }
   if (path === "/accountant/payments") {
     return [
-      { label: "Accountant Portal", path: "/accountant/dashboard" },
+      { label: "Accountant Ops Portal", path: "/accountant/dashboard" },
       { label: "Payments & Approvals", path: "/accountant/payments" }
     ];
   }
   if (path === "/accountant/disbursement-ledger") {
     return [
-      { label: "Accountant Portal", path: "/accountant/dashboard" },
+      { label: "Accountant Ops Portal", path: "/accountant/dashboard" },
       { label: "Disbursement Ledger", path: "/accountant/disbursement-ledger" }
     ];
   }
   if (path === "/accountant/folio") {
     return [
-      { label: "Accountant Portal", path: "/accountant/dashboard" },
-      { label: "Folio Accounts", path: "/accountant/folio" }
+      { label: "Accountant Ops Portal", path: "/accountant/dashboard" },
+      { label: "Bill Accounts", path: "/accountant/folio" }
     ];
   }
   if (path === "/accountant/folio-details") {
     return [
-      { label: "Accountant Portal", path: "/accountant/dashboard" },
-      { label: "Folio Accounts", path: "/accountant/folio" },
+      { label: "Accountant Ops Portal", path: "/accountant/dashboard" },
+      { label: "Bill Accounts", path: "/accountant/folio" },
       { label: "Folio Details", path: "/accountant/folio-details" }
     ];
   }
   if (path === "/accountant/bank-accounts") {
     return [
-      { label: "Accountant Portal", path: "/accountant/dashboard" },
+      { label: "Accountant Ops Portal", path: "/accountant/dashboard" },
       { label: "Bank Accounts", path: "/accountant/bank-accounts" }
     ];
   }
   if (path === "/payouts") {
     return [
-      { label: userRole === 'accountant' ? "Accountant Portal" : "Administration", path: userRole === 'accountant' ? "/accountant/dashboard" : "/reports" },
+      { label: userRole === 'accountant' ? "Accountant Ops Portal" : "Administration", path: userRole === 'accountant' ? "/accountant/dashboard" : "/reports" },
       { label: "Payouts", path: "/payouts" }
     ];
   }

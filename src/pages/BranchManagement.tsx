@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Building2, MapPin, Edit, Trash2, UserPlus, X, Loader2 } from 'lucide-react';
+import { Plus, Building2, MapPin, Edit, Trash2, UserPlus, X, Loader2, Users, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { RoleAssignModal } from '@/components/RoleAssignModal';
 import { API_URL, getAuthHeaders } from '@/lib/api';
@@ -48,6 +49,7 @@ async function getPlaceDetails(placeId: string): Promise<{ lat: number; lng: num
 }
 
 export default function BranchManagement() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [showModal, setShowModal] = useState(false);
   const [editingBranch, setEditingBranch] = useState<any>(null);
@@ -244,50 +246,105 @@ export default function BranchManagement() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {branches.map((branch: any) => (
-          <div key={branch.id} className="stat-card">
-            <div className="flex items-start justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <Building2 size={18} className="text-accent" />
-                <h3 className="font-semibold text-foreground">{branch.name}</h3>
-              </div>
-              <span className={`text-xs px-2 py-1 rounded ${branch.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'}`}>
-                {branch.is_active ? 'Active' : 'Inactive'}
-              </span>
-            </div>
-            <div className="space-y-2 text-sm">
-              <p className="text-muted-foreground">Code: <span className="text-foreground font-medium">{branch.code}</span></p>
-              <div className="flex items-start gap-2">
-                <MapPin size={14} className="text-muted-foreground mt-0.5" />
-                <p className="text-muted-foreground">{branch.address}, {branch.city}, {branch.state} - {branch.pincode}</p>
-              </div>
-              {branch.manager_name && (
-                <p className="text-muted-foreground">Manager: <span className="text-foreground">{branch.manager_name}</span></p>
+      <div className="bg-card border border-border rounded-xl shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-muted/50 border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
+              <tr>
+                <th className="py-3.5 px-4 font-semibold">Branch</th>
+                <th className="py-3.5 px-4 font-semibold">Code</th>
+                <th className="py-3.5 px-4 font-semibold">Address</th>
+                <th className="py-3.5 px-4 font-semibold">Branch Managers</th>
+                <th className="py-3.5 px-4 font-semibold">Status</th>
+                <th className="py-3.5 px-4 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {branches.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-muted-foreground">
+                    No branches found.
+                  </td>
+                </tr>
+              ) : (
+                branches.map((branch: any) => {
+                  const managerCount = Number(branch.branch_manager_count ?? 0);
+                  return (
+                  <tr
+                    key={branch.id}
+                    onClick={() => navigate(`/branches/${branch.id}/managers`)}
+                    title="Click to view branch managers"
+                    className="hover:bg-muted/30 transition-colors cursor-pointer group"
+                  >
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="flex items-center gap-2.5">
+                        <div className="p-2 rounded-lg bg-accent/10 text-accent shrink-0 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+                          <Building2 size={16} />
+                        </div>
+                        <div>
+                          <span className="font-semibold text-foreground group-hover:text-primary transition-colors block">
+                            {branch.name}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground flex items-center gap-0.5">
+                            View Managers <ChevronRight size={11} className="group-hover:translate-x-0.5 transition-transform" />
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span className="font-mono text-xs font-semibold px-2 py-1 rounded bg-muted text-foreground">
+                        {branch.code}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 max-w-md">
+                      <div className="flex items-start gap-1.5 text-muted-foreground">
+                        <MapPin size={14} className="shrink-0 mt-0.5" />
+                        <span className="line-clamp-2">
+                          {branch.address}, {branch.city}, {branch.state} - {branch.pincode}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg bg-muted text-foreground group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+                        <Users size={13} />
+                        {managerCount} {managerCount === 1 ? 'Manager' : 'Managers'}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span className={`inline-flex items-center text-xs font-medium px-2.5 py-0.5 rounded-full ${branch.is_active ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400'}`}>
+                        {branch.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => handleEdit(branch)}
+                          className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg bg-muted hover:bg-muted/80 text-foreground text-xs font-medium transition-colors"
+                        >
+                          <Edit size={13} /> Edit
+                        </button>
+                        <button
+                          onClick={() => setAddUserBranch(branch)}
+                          className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-lg bg-accent/10 hover:bg-accent/20 text-accent text-xs font-medium transition-colors"
+                        >
+                          <UserPlus size={13} /> Add User
+                        </button>
+                        <button
+                          onClick={() => deleteBranch.mutate(branch.id)}
+                          title="Delete branch"
+                          className="inline-flex items-center justify-center p-1.5 rounded-lg bg-destructive/10 hover:bg-destructive/20 text-destructive transition-colors"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                  );
+                })
               )}
-            </div>
-            <div className="flex gap-2 mt-4">
-              <button
-                onClick={() => handleEdit(branch)}
-                className="flex-1 flex items-center justify-center gap-1 py-2 px-3 rounded-lg bg-muted hover:bg-muted/80 text-foreground text-sm transition-colors"
-              >
-                Edit
-              </button>
-              <button
-                onClick={() => setAddUserBranch(branch)}
-                className="flex-1 flex items-center justify-center gap-1 py-2 px-3 rounded-lg bg-accent/10 hover:bg-accent/20 text-accent text-sm transition-colors font-medium"
-              >
-                <UserPlus size={14} /> Add User
-              </button>
-              <button
-                onClick={() => deleteBranch.mutate(branch.id)}
-                className="flex items-center justify-center gap-1 py-2 px-3 rounded-lg bg-destructive/10 hover:bg-destructive/20 text-destructive text-sm transition-colors"
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          </div>
-        ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       { totalPages > 1 && (
@@ -315,7 +372,11 @@ export default function BranchManagement() {
         <RoleAssignModal
           open={!!addUserBranch}
           onClose={() => setAddUserBranch(null)}
-          onSuccess={() => { setAddUserBranch(null); queryClient.invalidateQueries({ queryKey: ['branches'] }); }}
+          onSuccess={() => {
+            setAddUserBranch(null);
+            queryClient.invalidateQueries({ queryKey: ['branches'] });
+            queryClient.invalidateQueries({ queryKey: ['branch-managers'] });
+          }}
           user={null}
           defaultBranchId={addUserBranch?.id}
         />

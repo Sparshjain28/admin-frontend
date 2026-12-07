@@ -60,7 +60,7 @@ export default function OperationsLogin() {
             OPERATIONS PORTAL
           </div>
           <h1 className="text-2xl font-extrabold text-white tracking-tight">Operations Login</h1>
-          <p className="text-slate-400 text-sm mt-1">Restricted access — Operations Team only</p>
+          <p className="text-slate-400 text-sm mt-1">Restricted access — RTO Ops only</p>
         </div>
 
         {/* Card */}

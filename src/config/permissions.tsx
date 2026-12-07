@@ -298,7 +298,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
 
   {
-    label: "Accountant Portal",
+    label: "Accountant Ops Portal",
     icon: <Wallet size={18} />,
     children: [
       {

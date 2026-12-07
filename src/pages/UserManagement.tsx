@@ -624,7 +624,7 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
             className={`stat-card cursor-pointer text-center ${roleFilter === 'operation_team' ? 'ring-2 ring-accent' : ''}`}
           >
             <p className="text-lg font-bold text-foreground">{(roleCounts['operation_team'] || 0) + (roleCounts['ops_team'] || 0)}</p>
-            <p className="text-xs text-muted-foreground">Operations Team</p>
+            <p className="text-xs text-muted-foreground">RTO Ops</p>
           </div>
         )}
 
@@ -668,7 +668,7 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
             className={`stat-card cursor-pointer text-center ${roleFilter === 'accountant' ? 'ring-2 ring-accent' : ''}`}
           >
             <p className="text-lg font-bold text-foreground">{roleCounts['accountant'] || 0}</p>
-            <p className="text-xs text-muted-foreground">Accountant</p>
+            <p className="text-xs text-muted-foreground">Accountant Ops</p>
           </div>
         )}
       </div>
@@ -721,7 +721,7 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
             {(roleFilter === 'all' || roleFilter === 'operation_team') && ((usersByRole['operation_team']?.length > 0) || (usersByRole['ops_team']?.length > 0)) && (
               <div className="stat-card">
                 <h3 className="text-md font-semibold mb-3 text-foreground flex items-center gap-2">
-                  <Shield size={18} className="text-accent" /> Operations Team ({(usersByRole['operation_team']?.length || 0) + (usersByRole['ops_team']?.length || 0)})
+                  <Shield size={18} className="text-accent" /> RTO Ops ({(usersByRole['operation_team']?.length || 0) + (usersByRole['ops_team']?.length || 0)})
                 </h3>
                 <UserTable users={[...(usersByRole['operation_team'] || []), ...(usersByRole['ops_team'] || [])]} />
               </div>
@@ -771,7 +771,7 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
             {isAdmin && (roleFilter === 'all' || roleFilter === 'accountant') && (usersByRole['accountant']?.length > 0) && (
               <div className="stat-card">
                 <h3 className="text-md font-semibold mb-3 text-foreground flex items-center gap-2">
-                  <Shield size={18} className="text-accent" /> Accountant ({usersByRole['accountant']?.length || 0})
+                  <Shield size={18} className="text-accent" /> Accountant Ops ({usersByRole['accountant']?.length || 0})
                 </h3>
                 <UserTable users={usersByRole['accountant']} />
               </div>

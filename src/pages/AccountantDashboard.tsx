@@ -73,7 +73,7 @@ export default function AccountantDashboard() {
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden relative z-10">
       <div className="flex-1 overflow-y-auto p-4 lg:p-8">
-        <h1 className="text-2xl font-bold text-foreground mb-6">Accountant Dashboard</h1>
+        <h1 className="text-2xl font-bold text-foreground mb-6">Accountant Ops Dashboard</h1>
 
         {/* Key Metrics */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

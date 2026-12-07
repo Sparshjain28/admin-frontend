@@ -409,7 +409,7 @@ export function RoleAssignModal({ open, onClose, onSuccess, user: targetUser, de
 
           {role === 'sales_manager' && managers.length > 0 && (
             <div>
-              <label className="block text-sm font-medium mb-1.5">Reporting To (Sales Manager / Operation Team)</label>
+              <label className="block text-sm font-medium mb-1.5">Reporting To (Sales Manager / RTO Ops)</label>
               <select className="w-full px-3 py-2 rounded-lg border border-border bg-background" value={reportingTo} onChange={e => setReportingTo(e.target.value)}>
                 <option value="">Select reporting person</option>
                 {managers.map((manager: any) => (

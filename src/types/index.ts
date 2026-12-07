@@ -9,13 +9,13 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   dsa_partner: 'DSA Partner',
   branch_manager: 'Branch Manager',
   advisor: 'Advisor',
-  ops_team: 'Ops Team',
-  operation_team: 'Operation Team',
+  ops_team: 'RTO Ops',
+  operation_team: 'RTO Ops',
   loan_operations: 'Loan Operations (Ops)',
   sales_manager: 'Sales Manager',
   dsa: 'DSA',
   executive: 'Executive',
-  accountant: 'Accountant',
+  accountant: 'Accountant Ops',
 };
 
 export interface CreditCardProduct {

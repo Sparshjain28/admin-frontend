@@ -30,6 +30,7 @@ const BrokerManagement = lazy(() => import("@/pages/BrokerManagement"));
 const DsaPerformance = lazy(() => import("@/pages/DsaPerformance"));
 const DsaProfile = lazy(() => import("@/pages/DsaProfile"));
 const BranchManagement = lazy(() => import("@/pages/BranchManagement"));
+const BranchManagers = lazy(() => import("@/pages/BranchManagers"));
 const Commission = lazy(() => import("@/pages/Commission"));
 const Reports = lazy(() => import("@/pages/Reports"));
 const AddLead = lazy(() => import("@/pages/AddLead"));
@@ -338,6 +339,7 @@ function AppRoutes() {
         <Route path="/brokers/:id/performance" element={<RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}><DsaPerformance /></RoleProtectedRoute>} />
         <Route path="/brokers/:id/profile" element={<RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}><DsaProfile /></RoleProtectedRoute>} />
         <Route path="/branches" element={<RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}><BranchManagement /></RoleProtectedRoute>} />
+        <Route path="/branches/:id/managers" element={<RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}><BranchManagers /></RoleProtectedRoute>} />
         <Route path="/commission" element={<RoleProtectedRoute allowedRoles={['admin']}><Commission /></RoleProtectedRoute>} />
         <Route path="/reports" element={<RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}><Reports /></RoleProtectedRoute>} />
         <Route path="/permissions" element={<RoleProtectedRoute allowedRoles={['admin']}><FieldPermissions /></RoleProtectedRoute>} />

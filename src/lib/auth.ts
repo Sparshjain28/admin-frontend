@@ -3,8 +3,8 @@ export type UserRole = 'admin' | 'ops_team' | 'operation_team' | 'loan_operation
 
 export const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'L1 - Admin',
-  ops_team: 'L2 - Operation Team',
-  operation_team: 'L2 - Operation Team',
+  ops_team: 'L2 - RTO Ops',
+  operation_team: 'L2 - RTO Ops',
   loan_operations: 'L2 - Loan Operations (Ops)',
   manager: 'L3 - Manager',
   sales_manager: 'L3 - Sales Manager',
@@ -12,5 +12,5 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   dsa: 'L4 - DSA',
   team_leader: 'L5 - Team Leader',
   executive: 'L6 - Executive',
-  accountant: 'L6 - Accountant'
+  accountant: 'L6 - Accountant Ops'
 };
