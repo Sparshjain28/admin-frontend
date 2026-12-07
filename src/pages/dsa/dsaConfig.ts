@@ -246,6 +246,7 @@ function verifiedText(d: any): string {
   if (!d) return 'No';
   if (d.verified_by === 'format_only') return 'Format and PAN match checked only. Reviewer: check it on the GST portal';
   if (d.verified_by === 'not_checked') return 'Not checked. Reviewer: check the Udyam registration';
+  if (d.verified_by === 'reviewer_pending') return 'Not verified: saved by a reviewer without the bank check (not the payout account yet)';
   if (d.source === 'upload' && !d.verified) return 'Not verified: read from uploaded photos (reviewer to check the photos)';
   if (!d.verified) return 'No';
   if (d.verified_by === 'existing') return 'Yes (already verified on your profile)';

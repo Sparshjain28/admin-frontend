@@ -291,6 +291,8 @@ export const api = {
       const apiError: any = new Error(error.message || error.error || 'API Error');
       apiError.status = response.status;
       apiError.code = error.code;
+      // The whole error body, for callers that need more than the message (e.g. a flag that offers a next step).
+      apiError.data = error;
       throw apiError;
     }
 

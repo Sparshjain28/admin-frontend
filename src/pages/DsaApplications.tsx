@@ -480,7 +480,20 @@ function Detail({ id }: { id: string }) {
                         toast.success('Saved');
                         setEditing(null);
                         await load();
-                      } catch (e: any) { toast.error(e.message || 'Could not save'); }
+                      } catch (e: any) {
+                        // The bank check is down: the reviewer may save the account as not verified (flagged, not the payout account).
+                        if (s === 'bank' && e.data?.can_save_unverified) {
+                          if (!window.confirm('The bank check is not available right now.\n\nSave this account as NOT verified? The holder name you typed is used for now. It will not become the payout account until you re-verify it with the bank.')) return;
+                          try {
+                            await api.put(`/dsa-applications/${id}/details`, { step: s, data: { ...data, save_unverified: true } });
+                            toast.success('Saved as not verified. Use Re-verify bank later.');
+                            setEditing(null);
+                            await load();
+                          } catch (e2: any) { toast.error(e2.message || 'Could not save'); }
+                          return;
+                        }
+                        toast.error(e.message || 'Could not save');
+                      }
                     }} />
                 )
               ) : app.data?.[s] ? (
@@ -506,6 +519,23 @@ function Detail({ id }: { id: string }) {
                         onClick={() => openDsaFile(app.data.gst_udyam.document_file_id, app.data.gst_udyam.gst_choice === 'Has GST' ? 'GST document' : 'Udyam document').catch((e) => toast.error(e.message))}>
                         <ExternalLink size={12} />View the {app.data.gst_udyam.gst_choice === 'Has GST' ? 'GST' : 'Udyam'} document
                       </button>
+                    </div>
+                  )}
+                  {s === 'bank' && app.data.bank?.source === 'new' && app.data.bank.verified === false && ['draft', 'submitted', 'correction_needed', 'approved'].includes(status) && (
+                    <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                      Not verified with the bank. It is not the payout account until it is verified.
+                      <Button type="button" size="sm" variant="outline" className="mt-2 w-full" disabled={busy}
+                        onClick={() => act(async () => {
+                          try {
+                            await api.post(`/dsa-applications/${id}/bank/reverify`, {});
+                          } catch (e: any) {
+                            if (!e.data?.name_mismatch) throw e;
+                            if (!window.confirm(`${e.message}\n\nName at the bank: ${e.data.holder_name}`)) throw new Error('Not changed');
+                            await api.post(`/dsa-applications/${id}/bank/reverify`, { accept_name_mismatch: true });
+                          }
+                        }, 'Bank account verified')}>
+                        Re-verify bank
+                      </Button>
                     </div>
                   )}
                   {s === 'kyc' && app.data.kyc?.source === 'digilocker' && (
