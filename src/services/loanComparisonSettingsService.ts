@@ -1,4 +1,4 @@
-import { getAuthToken, API_BASE_URL } from '@/lib/api';
+import { getLegacySettingsAuthHeaders, API_BASE_URL, WEB_COOKIE_AUTH_ENABLED } from '@/lib/api';
 
 export interface LenderCharges {
   stamp_duty: number;       // default: 0.35 (%)
@@ -146,14 +146,6 @@ export const getSettingsApiBaseUrl = (): string => {
 /**
  * Retrieves the current JWT token from cookie or localStorage
  */
-export const getAdminAuthToken = (): string | null => {
-  if (typeof document !== 'undefined') {
-    const match = document.cookie.match(new RegExp('(^| )auth_token=([^;]+)'));
-    if (match && match[2]) return decodeURIComponent(match[2]);
-  }
-  return getAuthToken();
-};
-
 /**
  * Fetches the current Bank Compare Charges configuration from the backend
  * GET /api/settings/bank_compare_charges
@@ -164,15 +156,12 @@ export const fetchBankCompareCharges = async (customBaseUrl?: string): Promise<{
   updatedAt?: string;
   isDefault?: boolean;
 }> => {
-  const baseUrl = customBaseUrl || getSettingsApiBaseUrl();
-  const token = getAdminAuthToken();
+  const baseUrl = WEB_COOKIE_AUTH_ENABLED ? '' : customBaseUrl || getSettingsApiBaseUrl();
 
   const headers: Record<string, string> = {
-    'Accept': 'application/json'
+    'Accept': 'application/json',
+    ...getLegacySettingsAuthHeaders(),
   };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
 
   const response = await fetch(`${baseUrl}/api/settings/bank_compare_charges`, {
     method: 'GET',
@@ -274,15 +263,12 @@ export const saveBankCompareCharges = async (
   config: BankCompareChargesConfig,
   customBaseUrl?: string
 ): Promise<{ success: boolean; message?: string; rawResponse: any }> => {
-  const baseUrl = customBaseUrl || getSettingsApiBaseUrl();
-  const token = getAdminAuthToken();
+  const baseUrl = WEB_COOKIE_AUTH_ENABLED ? '' : customBaseUrl || getSettingsApiBaseUrl();
 
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json'
+    'Content-Type': 'application/json',
+    ...getLegacySettingsAuthHeaders(),
   };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
 
   const body = {
     value: JSON.stringify(config)

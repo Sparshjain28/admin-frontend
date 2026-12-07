@@ -1,3 +1,4 @@
+import { API_URL } from '@/lib/api';
 import type { RcBadgeTone } from '../../types/rcLedger';
 
 /** Formats a numeric amount as ₹X,XX,XXX.XX (or ₹X,XX,XXX.XX wrapped in parentheses if locked). */
@@ -196,7 +197,7 @@ export function toIsoDateInput(value?: string | null): string {
 
 /** Normalized API base URL without trailing slashes. */
 export function getApiBase(): string {
-  return (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
+  return API_URL;
 }
 
 /** Sanitizes free-form rupee input to at most 2 decimal places; returns null if invalid. */

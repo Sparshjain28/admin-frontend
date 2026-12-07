@@ -1,35 +1,32 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
-import { api, clearAuthStorage, getAuthToken } from "./lib/api";
+import { clearAuthStorage, createCookiePortalFetch, WEB_COOKIE_AUTH_ENABLED } from "./lib/api";
 import axios from "axios";
 
-const clearSessionAndRedirect = () =>
-  clearAuthStorage({ redirectOnUnauthorized: true });
+if (WEB_COOKIE_AUTH_ENABLED) {
+  window.fetch = createCookiePortalFetch(window.fetch.bind(window));
+} else {
+  const clearSessionAndRedirect = () =>
+    clearAuthStorage({ redirectOnUnauthorized: true });
 
-// Intercept fetch calls globally to handle token expiration (401 Unauthorized)
-const originalFetch = window.fetch;
-window.fetch = async function (...args) {
-  const response = await originalFetch(...args);
-  if (response.status === 401) {
-    clearSessionAndRedirect();
-  }
-  return response;
-};
+  // Legacy direct callers rely on these global Bearer expiry handlers.
+  // Cookie bootstrap handles its own failures through the API client.
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = async (...args) => {
+    const response = await originalFetch(...args);
+    if (response.status === 401) clearSessionAndRedirect();
+    return response;
+  };
 
-// Intercept axios calls globally for the same reason
-axios.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response && error.response.status === 401) {
-      clearSessionAndRedirect();
+  axios.interceptors.response.use(
+    (response) => response,
+    (error) => {
+      if (error.response?.status === 401) clearSessionAndRedirect();
+      return Promise.reject(error);
     }
-    return Promise.reject(error);
-  }
-);
-
-// Load persisted JWT token (if any) so every request is authenticated
-api.setToken(getAuthToken());
+  );
+}
 
 if (typeof window !== "undefined" && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {

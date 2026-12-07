@@ -9,11 +9,11 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { API_URL } from '@/lib/api';
+import { API_URL, getAuthHeaders } from '@/lib/api';
 import { collectBankFilterSubcategories } from '@/lib/bankSubcategories';
 
 const API = API_URL;
-const authHeader = () => ({ 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` });
+const authHeader = getAuthHeaders;
 
 interface BranchFormTableProps {
   branch: any;

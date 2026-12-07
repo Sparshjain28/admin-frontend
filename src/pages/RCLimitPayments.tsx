@@ -5,7 +5,7 @@ import RequestsTable from '@/components/RequestsTable';
 import DraggableDocumentViewer from '@/components/DraggableDocumentViewer';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { API_URL } from '@/lib/api';
+import { API_URL, getAuthHeaders } from '@/lib/api';
 
 export default function RCLimitPayments() {
   const { user } = useAuth();
@@ -22,7 +22,7 @@ export default function RCLimitPayments() {
     queryKey: ['rc-limit-payout-withdrawals', user?.id],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/payouts/withdrawals`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+        headers: getAuthHeaders(),
       });
       if (!response.ok) return [];
       return await response.json();

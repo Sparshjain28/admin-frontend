@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { api } from '@/lib/api';
+import { api, authAPI, WEB_COOKIE_AUTH_ENABLED } from '@/lib/api';
 import { toast } from 'sonner';
 import { Calendar, ChevronDown, Eye, EyeOff, Loader2, Lock, UserCheck, AlertTriangle } from 'lucide-react';
 import { cleanupDigilocker } from '@/lib/digilockerCleanup';
@@ -117,7 +117,7 @@ export default function Signup() {
           }
 
           setDigilockerStatus('Fetching secure token...');
-          const response = await api.post('/auth/digilocker/init', {});
+          const response = await api.post('/auth/digilocker/init', {}, { anonymous: WEB_COOKIE_AUTH_ENABLED });
           if (!isMounted) return;
 
           if (response.success && response.token) {
@@ -149,7 +149,7 @@ export default function Signup() {
                   onSuccess: async (data: any) => {
                     const fetchId = toast.loading('Fetching Aadhaar details...');
                     try {
-                      const fetchRes = await api.post('/auth/digilocker/fetch', { client_id: data.client_id });
+                      const fetchRes = await api.post('/auth/digilocker/fetch', { client_id: data.client_id }, { anonymous: WEB_COOKIE_AUTH_ENABLED });
                       if (fetchRes.success && (fetchRes.aadhaarData || fetchRes.panData)) {
                         if (fetchRes.aadhaarData) {
                           const aadhaar = fetchRes.aadhaarData;
@@ -248,7 +248,10 @@ export default function Signup() {
     }
     setLoading(true);
     try {
-      await api.post('/auth/verify-mobile-otp', { phone, otp: otpString });
+      const verified = await authAPI.verifyMobileOtp(phone, otpString);
+      if (WEB_COOKIE_AUTH_ENABLED && (!verified?.success || !verified.otp_proof || verified.token)) {
+        throw new Error('Could not confirm OTP verification. Please request a new OTP.');
+      }
       toast.success('Mobile number verified!');
       setCurrentStep(3);
     } catch (e: any) {
@@ -290,8 +293,8 @@ export default function Signup() {
     if (cleanValue.length === 10 && validatePAN(cleanValue)) {
       setPanFetching(true);
       try {
-        const checkData = await api.post('/auth/check-pan', { pan_number: cleanValue });
-        const data = await api.post('/kyc/verify-pan', { pan_number: cleanValue });
+        const checkData = await api.post('/auth/check-pan', { pan_number: cleanValue }, { anonymous: WEB_COOKIE_AUTH_ENABLED });
+        const data = await api.post('/kyc/verify-pan', { pan_number: cleanValue }, { anonymous: WEB_COOKIE_AUTH_ENABLED });
         if (data.success && data.data) {
           setPanData(data.data);
           panVerifiedRef.current = true;
@@ -342,7 +345,7 @@ export default function Signup() {
       const response = await api.post('/kyc/verify-bank', {
         id_number: bankAccountNumber,
         ifsc: bankIfscCode
-      });
+      }, { anonymous: WEB_COOKIE_AUTH_ENABLED });
       if (response.success && response.data) {
         toast.success('Bank account verified successfully!');
         setBankDetails(response.data);

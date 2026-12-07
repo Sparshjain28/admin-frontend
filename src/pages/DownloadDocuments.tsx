@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { Download, Loader2, CheckCircle2, AlertCircle, FileText, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { API_URL } from '@/lib/api';
+import { API_URL, WEB_COOKIE_AUTH_ENABLED } from '@/lib/api';
 
 export default function DownloadDocuments() {
   const { id } = useParams();
@@ -40,7 +40,7 @@ export default function DownloadDocuments() {
 
         for (const docId of documentIds) {
           const downloadUrl = `${API_URL}/documents/${docId}/download?loan_id=${id}`;
-          const response = await fetch(downloadUrl);
+          const response = await fetch(downloadUrl, WEB_COOKIE_AUTH_ENABLED ? { credentials: 'omit', cache: 'no-store' } : undefined);
           if (!response.ok) throw new Error(`Failed to fetch document ${docId}`);
           const blob = await response.blob();
           

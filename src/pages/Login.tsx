@@ -5,9 +5,10 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { ArrowRight, Phone, Lock, Shield, BarChart3, Zap, Download, Eye, EyeOff } from 'lucide-react';
 import { getCurrentPortal } from '@/utils/portalConfig';
+import { WEB_COOKIE_AUTH_ENABLED } from '@/lib/api';
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, sessionRestoreError } = useAuth();
   const navigate = useNavigate();
   const [phone, setPhone] = useState('');
   const [mpin, setMpin] = useState('');
@@ -20,6 +21,10 @@ export default function Login() {
   const [loginStep, setLoginStep] = useState<'phone' | 'mpin'>('phone');
   const [mpinDigits, setMpinDigits] = useState(['', '', '', '']);
   const logo = '/Finonest%20logo.png';
+
+  useEffect(() => {
+    if (sessionRestoreError) toast.error(sessionRestoreError);
+  }, [sessionRestoreError]);
 
   useEffect(() => {
     const standalone = window.matchMedia('(display-mode: standalone)').matches ||
@@ -207,7 +212,7 @@ export default function Login() {
                     onClick={() => navigate('/forgot-mpin')}
                     className="text-xs text-blue-700 dark:text-blue-400 font-semibold hover:underline underline-offset-2"
                   >
-                    Forgot MPIN?
+                    {WEB_COOKIE_AUTH_ENABLED ? 'Forgot MPIN or setting it for the first time?' : 'Forgot MPIN?'}
                   </button>
                 </div>
 
@@ -382,7 +387,7 @@ export default function Login() {
                 {/* Forgot MPIN? Reset here */}
                 <div className="text-center mt-4">
                   <p className="text-xs text-slate-500 font-semibold">
-                    Forgot MPIN?{' '}
+                    {WEB_COOKIE_AUTH_ENABLED ? 'Forgot MPIN or setting it for the first time?' : 'Forgot MPIN?'}{' '}
                     <button
                       type="button"
                       onClick={() => {

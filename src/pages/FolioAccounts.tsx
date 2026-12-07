@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import PaymentRequestModal from '@/components/PaymentRequestModal';
-import { API_URL } from '@/lib/api';
+import { API_URL, getAuthHeaders } from '@/lib/api';
 
 export default function FolioAccounts() {
   const { user } = useAuth();
@@ -44,7 +44,7 @@ export default function FolioAccounts() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+          ...getAuthHeaders()
         }
       });
       const data = await response.json();
@@ -79,7 +79,7 @@ export default function FolioAccounts() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+          ...getAuthHeaders()
         },
         body: JSON.stringify({ action })
       });
@@ -162,7 +162,7 @@ export default function FolioAccounts() {
     queryKey: ['folio-accounts', user?.id],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/accountant/folio-accounts`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
+        headers: getAuthHeaders()
       });
       if (!response.ok) return [];
       return await response.json();
@@ -174,7 +174,7 @@ export default function FolioAccounts() {
     queryKey: ['tally-status'],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/accountant/tally/status`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
+        headers: getAuthHeaders()
       });
       if (!response.ok) return null;
       return await response.json();
@@ -218,7 +218,7 @@ export default function FolioAccounts() {
       try {
         const res = await fetch(
           `${API_URL}/loans/search?q=${encodeURIComponent(loanSearchTerm)}`,
-          { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` } }
+          { headers: getAuthHeaders() }
         );
         if (res.ok) {
           const data = await res.json();
@@ -234,7 +234,7 @@ export default function FolioAccounts() {
     queryKey: ['lenders-for-folio'],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/banks`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
+        headers: getAuthHeaders()
       });
       if (!response.ok) return [];
       return await response.json();
@@ -256,7 +256,7 @@ export default function FolioAccounts() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+          ...getAuthHeaders()
         },
         body: JSON.stringify({
           loan_id: formData.loan_id ? Number(formData.loan_id) : null,
@@ -301,7 +301,7 @@ export default function FolioAccounts() {
       const response = await fetch(`${API_URL}/accountant/folio-accounts/${folioId}`, {
         method: 'DELETE',
         headers: {
-          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+          ...getAuthHeaders()
         }
       });
 
@@ -414,7 +414,7 @@ export default function FolioAccounts() {
         const response = await fetch(
           `${API_URL}/accountant/folio-accounts/bill/${term}`,
           {
-            headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
+            headers: getAuthHeaders()
           }
         );
         if (response.ok) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finonest-pwa-v5';
+const CACHE_NAME = 'finonest-pwa-v6';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -27,10 +27,11 @@ self.addEventListener('fetch', (event) => {
 
   const requestUrl = new URL(event.request.url);
 
-  // Skip caching for API requests entirely so dynamic data is always fresh from the network
+  // API responses and guarded uploads can contain session-specific data.
   if (
     requestUrl.pathname.startsWith('/api') ||
-    requestUrl.pathname.includes('/api/')
+    requestUrl.pathname.includes('/api/') ||
+    /^\/uploads(?:\/|$)/i.test(requestUrl.pathname)
   ) {
     return;
   }

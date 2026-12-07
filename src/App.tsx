@@ -7,12 +7,14 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "
 import React, { Suspense, lazy, useEffect } from "react";
 import { cleanupDigilocker } from "@/lib/digilockerCleanup";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { WEB_COOKIE_AUTH_ENABLED } from "@/lib/api";
 import { useScreenshotProtection } from "@/hooks/useScreenshotProtection";
 import DashboardLayout from "@/components/DashboardLayout";
 const Login = lazy(() => import("@/pages/Login"));
 const Signup = lazy(() => import("@/pages/Signup"));
 const SSOCallback = lazy(() => import("@/pages/SSOCallback"));
 const ForgotMpin = lazy(() => import("@/pages/ForgotMpin"));
+const SetPermanentMpin = lazy(() => import("@/pages/SetPermanentMpin"));
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const Loans = lazy(() => import("@/pages/Loans"));
 const CreateLoan = lazy(() => import("@/pages/CreateLoan"));
@@ -100,7 +102,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     </div>
   );
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role === 'operation_team') return <Navigate to="/ops/dashboard" replace />;
+  if (user.role === 'operation_team' || user.role === 'ops_team') return <Navigate to="/ops/dashboard" replace />;
   if (user.role === 'accountant') return <Navigate to="/accountant/dashboard" replace />;
   return <DashboardLayout>{children}</DashboardLayout>;
 }
@@ -121,7 +123,7 @@ function RoleProtectedRoute({ children, allowedRoles }: { children: React.ReactN
   const normalizedRole = user.role?.toLowerCase() || '';
   if (!allowedRoles.includes(normalizedRole)) {
     if (normalizedRole === 'loan_operations') return <Navigate to="/loan-ops/dashboard" replace />;
-    if (normalizedRole === 'operation_team') return <Navigate to="/ops/dashboard" replace />;
+    if (normalizedRole === 'operation_team' || normalizedRole === 'ops_team') return <Navigate to="/ops/dashboard" replace />;
     if (normalizedRole === 'accountant') return <Navigate to="/accountant/dashboard" replace />;
     return <Navigate to="/dashboard" replace />;
   }
@@ -138,6 +140,7 @@ function RoleDashboardRedirect() {
     case 'loan_operations':
       return <Navigate to="/loan-ops/dashboard" replace />;
     case 'operation_team':
+    case 'ops_team':
       return <Navigate to="/ops/dashboard" replace />;
     default:
       return <Navigate to="/dashboard" replace />;
@@ -145,7 +148,7 @@ function RoleDashboardRedirect() {
 }
 
 function RootRedirect() {
-  const { user, isLoading } = useAuth();
+  const { isLoading } = useAuth();
 
   if (isLoading) {
     return (
@@ -158,19 +161,7 @@ function RootRedirect() {
     );
   }
 
-  if (!user) return <Navigate to="/login" replace />;
-
-  // Redirect based on user role
-  switch (user.role) {
-    case 'accountant':
-      return <Navigate to="/accountant/dashboard" replace />;
-    case 'loan_operations':
-      return <Navigate to="/loan-ops/dashboard" replace />;
-    case 'operation_team':
-      return <Navigate to="/ops/dashboard" replace />;
-    default:
-      return <Navigate to="/dashboard" replace />;
-  }
+  return <RoleDashboardRedirect />;
 }
 
 function LeadDetailRedirect() {
@@ -213,6 +204,11 @@ function AppRoutes() {
   }
 
   const { user } = auth;
+  const pathname = location.pathname.toLowerCase().replace(/\/+$/, "");
+  if (WEB_COOKIE_AUTH_ENABLED && user?.must_change_mpin && pathname !== "/set-permanent-mpin" &&
+    pathname !== "/sso" && !pathname.startsWith("/download-documents/")) {
+    return <Navigate to="/set-permanent-mpin" replace />;
+  }
   return (
     <Suspense fallback={
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -223,14 +219,14 @@ function AppRoutes() {
       </div>
     }>
       <Routes>
-        <Route path="/ops-login" element={user ? <Navigate to="/ops/dashboard" replace /> : <OperationsLogin />} />
+        <Route path="/ops-login" element={user ? <RoleDashboardRedirect /> : <OperationsLogin />} />
         <Route path="/loan-ops/dashboard" element={
           <RoleProtectedRoute allowedRoles={['loan_operations']}>
             <LoanOperationsDashboard />
           </RoleProtectedRoute>
         } />
         <Route path="/ops/dashboard" element={
-          <RoleProtectedRoute allowedRoles={['operation_team']}>
+          <RoleProtectedRoute allowedRoles={['operation_team', 'ops_team']}>
             <OperationsDashboard />
           </RoleProtectedRoute>
         } />
@@ -272,6 +268,10 @@ function AppRoutes() {
         <Route path="/signup" element={user ? <RoleDashboardRedirect /> : <Signup />} />
         <Route path="/join/:token" element={user ? <RoleDashboardRedirect /> : <Signup />} />
         <Route path="/forgot-mpin" element={user ? <RoleDashboardRedirect /> : <ForgotMpin />} />
+        {WEB_COOKIE_AUTH_ENABLED && <Route path="/set-permanent-mpin" element={
+          !user ? <Navigate to="/login" replace /> :
+          user.must_change_mpin ? <SetPermanentMpin /> : <RoleDashboardRedirect />
+        } />}
         <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
         <Route path="/loans" element={
           <RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager', 'loan_operations']}>

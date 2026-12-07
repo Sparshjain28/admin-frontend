@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { api, API_URL, getAuthHeaders } from '@/lib/api';
 import { computeNameMatchScore, formatShortRole } from '@/components/rc-ledger/rcLedgerFormatters';
 import type {
   LoanRcLedgerResponse,
@@ -306,8 +306,8 @@ export async function fetchAndBuildFallbackRcLedger(
   loanId: string,
   currentUserId?: number | string | null
 ): Promise<LoanRcLedgerResponse> {
-  const apiBase = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '');
-  const authHeader = { Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}` };
+  const apiBase = API_URL;
+  const authHeader = getAuthHeaders();
 
   const [loanRes, paymentsRes, foliosRes] = await Promise.all([
     api.get(`/loans/${loanId}`).catch(() => null),

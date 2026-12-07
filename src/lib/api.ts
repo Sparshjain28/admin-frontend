@@ -1,3 +1,11 @@
+import { Capacitor } from '@capacitor/core';
+import type { PortalType } from '@/utils/portalConfig';
+
+export const WEB_COOKIE_AUTH_ENABLED = import.meta.env.VITE_WEB_COOKIE_AUTH_ENABLED === 'true' &&
+  typeof window !== 'undefined' &&
+  (window.location.protocol === 'https:' || window.location.protocol === 'http:') &&
+  !Capacitor.isNativePlatform();
+
 function enforceHttpsApiUrl(rawUrl: string): string {
   const cleaned = rawUrl.trim().replace(/\/$/, '');
   if (typeof window !== 'undefined') {
@@ -14,7 +22,7 @@ const explicitBase = import.meta.env.VITE_API_BASE_URL?.trim();
 const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
 const isRelativeApiPath = Boolean(configuredApiUrl && configuredApiUrl.startsWith('/'));
 
-export const API_BASE_URL = enforceHttpsApiUrl(
+export const LEGACY_API_BASE_URL = enforceHttpsApiUrl(
   explicitBase ||
   (isRelativeApiPath
     ? ''
@@ -24,21 +32,37 @@ export const API_BASE_URL = enforceHttpsApiUrl(
       ? 'http://localhost:5000'
       : 'https://staging-api.finonest.org'))
 );
-export const API_URL = enforceHttpsApiUrl(
+export const API_BASE_URL = WEB_COOKIE_AUTH_ENABLED ? '' : LEGACY_API_BASE_URL;
+export const API_URL = WEB_COOKIE_AUTH_ENABLED ? '/api' : enforceHttpsApiUrl(
   configuredApiUrl || `${API_BASE_URL}/api`
 );
+
+export function resolvePortalUploadUrl(value: string): string {
+  if (!WEB_COOKIE_AUTH_ENABLED || !/^https?:\/\//i.test(value)) return value;
+  try {
+    const origin = window.location.origin;
+    const url = new URL(value);
+    const legacyOrigin = LEGACY_API_BASE_URL ? new URL(LEGACY_API_BASE_URL, origin).origin : origin;
+    if (!url.username && !url.password && (url.origin === origin || url.origin === legacyOrigin) &&
+      /^\/(?:api\/)?uploads(?:\/|$)/i.test(url.pathname)) {
+      return url.pathname + url.search + url.hash;
+    }
+  } catch {
+    // Leave unrecognized URLs for the caller's existing validation.
+  }
+  return value;
+}
 
 export function resolveImageUrl(url: string | null | undefined): string | undefined {
   if (!url || url === 'null') return undefined;
   const trimmed = url.trim();
   if (!trimmed) return undefined;
-  if (trimmed.startsWith('http')) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return resolvePortalUploadUrl(trimmed);
   const path = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return `${API_BASE_URL}${path}`;
 }
 
-// Safe localStorage access & auth headers helper
-export function getAuthToken(): string | null {
+function readStoredAuthToken(): string | null {
   try {
     return typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
   } catch {
@@ -46,9 +70,53 @@ export function getAuthToken(): string | null {
   }
 }
 
-export function getAuthHeaders(): Record<string, string> {
-  const token = getAuthToken();
+export function getAuthToken(): string | null {
+  return WEB_COOKIE_AUTH_ENABLED ? null : readStoredAuthToken();
+}
+
+function readLegacyAuthCookie(): string | null {
+  try {
+    const match = typeof document !== 'undefined' && document.cookie.match(/(?:^|;\s*)auth_token=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getLegacyTransitionCredentials() {
+  return WEB_COOKIE_AUTH_ENABLED
+    ? { token: readStoredAuthToken(), cookie: readLegacyAuthCookie() }
+    : { token: null, cookie: null };
+}
+
+export function clearConfirmedLegacyAuth(previous: ReturnType<typeof getLegacyTransitionCredentials>) {
+  if (!WEB_COOKIE_AUTH_ENABLED) return;
+  try {
+    // Another tab may have changed the legacy session during bootstrap.
+    if (localStorage.getItem('auth_token') !== previous.token) return;
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('cached_user');
+    localStorage.removeItem('cached_permissions');
+    if (previous.cookie && readLegacyAuthCookie() === previous.cookie) {
+      document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
+    }
+  } catch {
+    // A browser that blocks legacy storage can still use the confirmed cookie.
+  }
+}
+
+export function getAuthHeaders(legacyKey: 'auth_token' | 'token' = 'auth_token'): Record<string, string> {
+  let token = getAuthToken();
+  if (!WEB_COOKIE_AUTH_ENABLED && legacyKey === 'token') {
+    try { token = localStorage.getItem(legacyKey); } catch { token = null; }
+  }
   return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export function getLegacySettingsAuthHeaders(): Record<string, string> {
+  if (WEB_COOKIE_AUTH_ENABLED) return {};
+  const token = readLegacyAuthCookie();
+  return token ? { Authorization: `Bearer ${token}` } : getAuthHeaders();
 }
 
 const SESSION_DRAFT_KEYS = [
@@ -80,6 +148,7 @@ export const AUTH_EXEMPT_PATHS = [
   '/signup',
   '/sso',
   '/forgot-mpin',
+  '/set-permanent-mpin',
   '/join/',
   '/download-documents/',
   '/account-deletion',
@@ -90,6 +159,48 @@ export function isAuthExemptPath(pathname: string): boolean {
 }
 
 let isRedirectingToLogin = false;
+let webCsrfToken: string | null = null;
+
+export function setWebCsrfToken(token: string | null) {
+  webCsrfToken = token;
+}
+
+const separateCredentialPath = /^\/api\/(?:third-party|customer-portal|ai-calling|ai-agent|webhooks|website-sync|rto\/bot|v1\/public)(?:\/|$)/i;
+const publicAuthPath = /^\/api\/auth\/(?:login|signup|exchange-sso-ticket|forgot-mpin|reset-mpin|send-mobile-otp|verify-mobile-otp|check-user|dsa-signup\/check)\/?$/i;
+const browserSafeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function prepareCookiePortalRequest(input: RequestInfo | URL, init?: RequestInit): RequestInit | undefined {
+  if (!WEB_COOKIE_AUTH_ENABLED) return init;
+  const request = input instanceof Request ? input : undefined;
+  const credentials = init?.credentials ?? request?.credentials;
+  if (credentials === 'omit') return init;
+  let url: URL;
+  try { url = new URL(request?.url ?? String(input), window.location.href); } catch { return init; }
+  if (url.origin !== window.location.origin ||
+    !/^\/(?:api|uploads)(?:\/|$)/i.test(url.pathname) ||
+    separateCredentialPath.test(url.pathname)) return init;
+
+  const headers = new Headers(init?.headers ?? request?.headers);
+  if (headers.has('Authorization') || headers.has('X-API-Key')) return init;
+
+  const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
+  const protectedGet = /^\/api\/link-loan\/auto-check\/[^/]+\/?$/i.test(url.pathname);
+  const needsCsrf = !publicAuthPath.test(url.pathname) && (!browserSafeMethods.has(method) || protectedGet);
+  if (needsCsrf && webCsrfToken) headers.set('X-Finonest-CSRF-Token', webCsrfToken);
+  return {
+    ...init,
+    headers,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    ...(needsCsrf && webCsrfToken ? { redirect: 'error' } : {}),
+  };
+}
+
+// Direct callers keep their Response and parsing behavior. Only the portal's
+// own requests receive the in-memory CSRF token.
+export function createCookiePortalFetch(send: typeof fetch): typeof fetch {
+  return (input, init) => send(input, prepareCookiePortalRequest(input, init));
+}
 
 export function clearAuthStorage(options?: { redirectOnUnauthorized?: boolean }) {
   if (options?.redirectOnUnauthorized && typeof window !== 'undefined') {
@@ -101,12 +212,13 @@ export function clearAuthStorage(options?: { redirectOnUnauthorized?: boolean })
     }
   }
   authToken = null;
+  setWebCsrfToken(null);
   try {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('auth_token');
       localStorage.removeItem('cached_user');
       localStorage.removeItem('cached_permissions');
-      localStorage.removeItem('customer_token');
+      if (!WEB_COOKIE_AUTH_ENABLED) localStorage.removeItem('customer_token');
       document.cookie = 'auth_token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
       for (const key of SESSION_DRAFT_KEYS) {
         sessionStorage.removeItem(key);
@@ -123,8 +235,12 @@ export function clearAuthStorage(options?: { redirectOnUnauthorized?: boolean })
 
 let authToken: string | null = getAuthToken();
 
+type ApiOptions = RequestInit & { redirectOnUnauthorized?: boolean; anonymous?: boolean };
+const webTransportHeaders = WEB_COOKIE_AUTH_ENABLED ? { 'X-Finonest-Auth-Transport': 'cookie' } : undefined;
+
 export const api = {
   setToken(token: string | null) {
+    if (WEB_COOKIE_AUTH_ENABLED) return;
     authToken = token;
     try {
       if (typeof window !== 'undefined') {
@@ -139,23 +255,27 @@ export const api = {
     }
   },
 
-  async request(endpoint: string, options: RequestInit = {}) {
-    const headers: HeadersInit = {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    };
-
-    if (authToken) {
-      headers['Authorization'] = `Bearer ${authToken}`;
+  async request(endpoint: string, { redirectOnUnauthorized = true, anonymous = false, ...options }: ApiOptions = {}) {
+    const headers = new Headers(options.headers);
+    if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+      headers.set('Content-Type', 'application/json');
+    }
+    if (anonymous) {
+      headers.delete('Authorization');
+      headers.delete('X-Finonest-CSRF-Token');
+    } else if (!WEB_COOKIE_AUTH_ENABLED && authToken) {
+      headers.set('Authorization', `Bearer ${authToken}`);
     }
 
-    const response = await fetch(`${API_URL}${endpoint}`, {
+    const url = `${API_URL}${endpoint}`;
+    const response = await fetch(url, prepareCookiePortalRequest(url, {
       ...options,
       headers,
-    });
+      ...(anonymous ? { credentials: 'omit' as const } : {}),
+    }));
 
     if (!response.ok) {
-      if (response.status === 401) {
+      if (response.status === 401 && redirectOnUnauthorized) {
         // /sso is exempt alongside /login and /signup: a 401 there is a bad
         // one-time ticket, not a dead session. SSOCallback renders its own
         // error, so swallowing the rejection here would leave it stuck on
@@ -165,13 +285,12 @@ export const api = {
           !isAuthExemptPath(window.location.pathname)
         ) {
           clearAuthStorage({ redirectOnUnauthorized: true });
-          // Prevent the calling component from showing an error toast while the page redirects
-          return new Promise(() => { }) as any;
         }
       }
       const error = await response.json().catch(() => ({ error: response.statusText }));
       const apiError: any = new Error(error.message || error.error || 'API Error');
       apiError.status = response.status;
+      apiError.code = error.code;
       throw apiError;
     }
 
@@ -182,8 +301,9 @@ export const api = {
     return this.request(endpoint, { method: 'GET' });
   },
 
-  post(endpoint: string, data: any) {
+  post(endpoint: string, data: any, options?: Pick<ApiOptions, 'anonymous'>) {
     return this.request(endpoint, {
+      ...options,
       method: 'POST',
       body: JSON.stringify(data),
     });
@@ -210,11 +330,71 @@ export const api = {
 
 // Auth API
 export const authAPI = {
-  login: (phone: string, password: string) => api.post('/auth/login', { phone, password }),
+  login: (phone: string, password: string, portal?: PortalType, signal?: AbortSignal) =>
+    api.request('/auth/login', {
+      method: 'POST',
+      headers: webTransportHeaders,
+      body: JSON.stringify({ phone, password, portal }),
+      redirectOnUnauthorized: !WEB_COOKIE_AUTH_ENABLED,
+      signal,
+    }),
   signup: (name: string, phone: string, password: string, additionalData?: any) =>
-    api.post('/auth/signup', { name, phone, password, ...additionalData }),
+    api.request('/auth/signup', {
+      method: 'POST',
+      headers: webTransportHeaders,
+      body: JSON.stringify({ name, phone, password, ...additionalData }),
+      anonymous: WEB_COOKIE_AUTH_ENABLED,
+    }),
   getProfile: () => api.get('/auth/profile'),
-  exchangeSsoTicket: (ticket: string) => api.post('/auth/exchange-sso-ticket', { ticket }),
+  getCookieSession: (signal: AbortSignal) => Promise.all(
+    ['/auth/profile', '/permissions', '/auth/csrf'].map((endpoint) =>
+      api.request(endpoint, { method: 'GET', signal, redirectOnUnauthorized: false })
+    )
+  ),
+  transitionWebSession: (token: string, portal: PortalType, signal: AbortSignal) => {
+    if (!WEB_COOKIE_AUTH_ENABLED) throw new Error('Web session transition is unavailable.');
+    return api.request('/auth/transition-web-session', {
+      method: 'POST',
+      headers: { ...webTransportHeaders, Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ portal }),
+      credentials: 'same-origin',
+      mode: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      redirectOnUnauthorized: false,
+      signal,
+    });
+  },
+  logout: (signal?: AbortSignal) => api.request('/auth/logout', {
+    method: 'POST',
+    body: '{}',
+    redirectOnUnauthorized: !WEB_COOKIE_AUTH_ENABLED,
+    signal,
+  }),
+  exchangeSsoTicket: (ticket: string, portal?: PortalType, signal?: AbortSignal) =>
+    api.request('/auth/exchange-sso-ticket', {
+      method: 'POST',
+      headers: webTransportHeaders,
+      body: JSON.stringify(WEB_COOKIE_AUTH_ENABLED ? { ticket, portal } : { ticket }),
+      redirectOnUnauthorized: false,
+      signal,
+    }),
+  verifyMobileOtp: (phone: string, otp: string) => api.request('/auth/verify-mobile-otp', {
+    method: 'POST',
+    headers: webTransportHeaders,
+    body: JSON.stringify({ phone, otp }),
+    anonymous: WEB_COOKIE_AUTH_ENABLED,
+    redirectOnUnauthorized: false,
+  }),
+  requestMpinReset: (phone: string) => api.request('/auth/forgot-mpin', {
+    method: 'POST', body: JSON.stringify({ phone }), anonymous: true, redirectOnUnauthorized: false,
+  }),
+  resetMpin: (phone: string, otp: string, newMpin: string) => api.request('/auth/reset-mpin', {
+    method: 'POST', body: JSON.stringify({ phone, otp, newMpin }), anonymous: true, redirectOnUnauthorized: false,
+  }),
+  setPermanentMpin: (newMpin: string, signal: AbortSignal) => api.request('/auth/set-permanent-mpin', {
+    method: 'POST', body: JSON.stringify({ newMpin }), signal, redirectOnUnauthorized: false,
+  }),
 };
 
 // Integrations API
@@ -249,7 +429,8 @@ export const supabase = {
       return {};
     },
     getSession: async () => {
-      return { data: { session: authToken ? { user: {} } : null } };
+      const hasSession = WEB_COOKIE_AUTH_ENABLED ? Boolean(webCsrfToken) : Boolean(authToken);
+      return { data: { session: hasSession ? { user: {} } : null } };
     },
     onAuthStateChange: (callback: any) => {
       return { data: { subscription: { unsubscribe: () => { } } } };

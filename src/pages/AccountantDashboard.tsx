@@ -5,7 +5,7 @@ import { IndianRupee, TrendingUp, AlertCircle, CheckCircle2, Clock, FileText, Ar
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import LedgerDetailModal from '@/components/LedgerDetailModal';
-import { API_URL } from '@/lib/api';
+import { API_URL, getAuthHeaders } from '@/lib/api';
 
 export default function AccountantDashboard() {
   const { user } = useAuth();
@@ -29,7 +29,7 @@ export default function AccountantDashboard() {
     queryKey: ['accountant-dashboard', user?.id],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/accountant/dashboard`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
+        headers: getAuthHeaders()
       });
       if (!response.ok) return null;
       return await response.json();
@@ -41,7 +41,7 @@ export default function AccountantDashboard() {
     queryKey: ['account-payments-pending', user?.id],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/accountant/payments?status=pending`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
+        headers: getAuthHeaders()
       });
       if (!response.ok) return [];
       return await response.json();
@@ -53,7 +53,7 @@ export default function AccountantDashboard() {
     queryKey: ['pending-bill-mappings', user?.id],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/accountant/bill-mapping/pending`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
+        headers: getAuthHeaders()
       });
       if (!response.ok) return [];
       return await response.json();

@@ -1,3 +1,4 @@
+import { getAuthHeaders } from '@/lib/api';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation } from '@tanstack/react-query';
@@ -287,7 +288,7 @@ export default function RaisePaymentRequestModal({
       try {
         const res = await fetch(`${getApiBase()}/payout-consent/status/${consentSentData.token}`, {
           headers: {
-            Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
+            ...getAuthHeaders('token'),
           },
         });
         if (!res.ok) return;
@@ -339,7 +340,7 @@ export default function RaisePaymentRequestModal({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
+          ...getAuthHeaders('token'),
         },
         body: JSON.stringify({
           loan_id: loanHeader.loanId,
@@ -396,7 +397,7 @@ export default function RaisePaymentRequestModal({
     try {
       const res = await fetch(`${getApiBase()}/payout-consent/status/${consentSentData.token}`, {
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('token') || ''}`,
+          ...getAuthHeaders('token'),
         },
       });
       const json = await res.json();
@@ -639,7 +640,7 @@ export default function RaisePaymentRequestModal({
       const res = await fetch(`${getApiBase()}/accountant/payments/request`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}`,
+          ...getAuthHeaders(),
         },
         body: formData,
       });
@@ -696,7 +697,7 @@ export default function RaisePaymentRequestModal({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}`,
+          ...getAuthHeaders(),
         },
         body: JSON.stringify({
           id_number: accountNumber.trim(),

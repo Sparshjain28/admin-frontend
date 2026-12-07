@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, Phone, Lock, Shield, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { API_URL } from '@/lib/api';
+import { authAPI } from '@/lib/api';
 
 export default function ForgotMpin() {
   const navigate = useNavigate();
@@ -14,6 +14,12 @@ export default function ForgotMpin() {
   const [loading, setLoading] = useState(false);
   const logo = '/Finonest%20logo.png';
 
+  useEffect(() => {
+    if (step !== 3) return;
+    const timer = setTimeout(() => navigate('/login', { replace: true }), 2000);
+    return () => clearTimeout(timer);
+  }, [step, navigate]);
+
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (phone.length !== 10) {
@@ -23,24 +29,13 @@ export default function ForgotMpin() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/auth/forgot-mpin`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone })
-      });
-
-      const data = await response.json();
-      setLoading(false);
-
-      if (response.ok) {
-        toast.success('OTP sent to your phone number');
-        setStep(2);
-      } else {
-        toast.error(data.message || 'Failed to send OTP');
-      }
+      const data = await authAPI.requestMpinReset(phone);
+      toast.success(data.message || 'If this mobile number is registered, an OTP has been sent.');
+      setStep(2);
     } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to send OTP');
+    } finally {
       setLoading(false);
-      toast.error('An error occurred. Please try again.');
     }
   };
 
@@ -61,25 +56,13 @@ export default function ForgotMpin() {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/auth/reset-mpin`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, otp, newMpin })
-      });
-
-      const data = await response.json();
-      setLoading(false);
-
-      if (response.ok) {
-        toast.success('MPIN reset successfully!');
-        setStep(3);
-        setTimeout(() => navigate('/login'), 2000);
-      } else {
-        toast.error(data.message || 'Failed to reset MPIN');
-      }
+      await authAPI.resetMpin(phone, otp, newMpin);
+      toast.success('MPIN reset successfully!');
+      setStep(3);
     } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to reset MPIN');
+    } finally {
       setLoading(false);
-      toast.error('An error occurred. Please try again.');
     }
   };
 

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ChevronDown, Info, Loader2, Megaphone, Star, Copy, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { resolveImageUrl, API_URL, getAuthHeaders, getAuthToken } from '@/lib/api';
+import { resolveImageUrl, API_URL, getAuthHeaders } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface Props {
   onBack: () => void;
@@ -62,6 +63,8 @@ function sumExistingMonthlyObligations(accounts?: any[]): number | undefined {
 }
 
 export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, onSnapshotUpdate, isSubmitting, selectedLoanId, autoLoans, creditScore, rcData, caseType, address, rcNumber, prefetchedIdvData, prefetchedIdvLoading, incomeSource, monthlyIncome, profile, dob, existingAccounts, panData, annualIncomeItr, incomeProof, businessVintageYears, salaryPaymentMode }: Props) {
+  const { user } = useAuth();
+  const sessionReady = Boolean(user);
   const [serviceableBanks, setServiceableBanks] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -83,7 +86,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
 
   // Fetch API IDV through backend (which tries n8n first, then Surepass)
   useEffect(() => {
-    if (!rcNumber) return;
+    if (!rcNumber || !sessionReady) return;
     setApiIdvLoading(true);
     fetch(`${API_URL}/find-lender/idv`, {
       method: 'POST',
@@ -111,12 +114,11 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
       })
       .catch(err => console.error('Error fetching IDV:', err.message))
       .finally(() => setApiIdvLoading(false));
-  }, [rcNumber]);
+  }, [rcNumber, sessionReady]);
 
   // Use existing layout effects
   useEffect(() => {
     // Fetch find my lender
-    const token = getAuthToken();
     // On a page refresh/direct-load landing straight on this step (e.g. a
     // draft resumed via ?step=4 in the URL), `address` already has a
     // fallback default and fires immediately, but `caseType` starts out
@@ -131,7 +133,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
       rcData?.permanent_address ||
       '';
 
-    if (token && effectiveAddress && caseType) {
+    if (sessionReady && effectiveAddress && caseType) {
       setLoading(true);
 
       // Tenure still isn't collected until later, so the BRE still defaults
@@ -212,7 +214,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
     } else {
       setLoading(false);
     }
-  }, [address, caseType, apiIdv, creditScore, autoLoans, existingAccounts, incomeSource, monthlyIncome, profile, dob, panData, annualIncomeItr, incomeProof, businessVintageYears, salaryPaymentMode, rcData, selectedLoanId]);
+  }, [sessionReady, address, caseType, apiIdv, creditScore, autoLoans, existingAccounts, incomeSource, monthlyIncome, profile, dob, panData, annualIncomeItr, incomeProof, businessVintageYears, salaryPaymentMode, rcData, selectedLoanId]);
 
   const getMatchingRate = (rates: any[]) => {
     if (!rates || rates.length === 0) return null;

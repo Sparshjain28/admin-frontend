@@ -1,3 +1,4 @@
+import { getAuthHeaders } from '@/lib/api';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation } from '@tanstack/react-query';
@@ -154,7 +155,7 @@ export default function RaiseBillMappingModal({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}`,
+          ...getAuthHeaders(),
         },
         body: JSON.stringify({ unlock: true }),
       });
@@ -245,7 +246,7 @@ export default function RaiseBillMappingModal({
       const res = await fetch(`${getApiBase()}/accountant/payments/request`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}`,
+          ...getAuthHeaders(),
         },
         body: formData,
       });

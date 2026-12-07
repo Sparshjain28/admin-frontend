@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import ConsentModal from '@/components/ConsentModal';
-import { API_URL, getAuthHeaders, getAuthToken } from '@/lib/api';
+import { API_URL, getAuthHeaders } from '@/lib/api';
 
 function fmt(v: any) { return v || '—'; }
 function fmtCur(v: any) {
@@ -520,8 +520,7 @@ export default function CibilCreditReport({ loan, isStandalone = false }: Props)
     if (!mobile) { toast.error('Mobile number required'); return; }
 
     try {
-      const token = getAuthToken();
-      if (!token) {
+      if (!user) {
         toast.error('Session expired. Please log in again.');
         return;
       }
@@ -533,6 +532,10 @@ export default function CibilCreditReport({ loan, isStandalone = false }: Props)
           headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify({ name, mobile, rc_number: rcNumber, check_cache_only: true }),
         });
+        if (cacheCheckRes.status === 401 || cacheCheckRes.status === 403) {
+          const denied = await cacheCheckRes.json().catch(() => ({}));
+          throw new Error(denied.message || denied.error || 'Credit report access denied');
+        }
         if (cacheCheckRes.ok) {
           const cacheCheckData = await cacheCheckRes.json();
           if (cacheCheckData.cache_miss && !cacheCheckData.consent_already_approved) {

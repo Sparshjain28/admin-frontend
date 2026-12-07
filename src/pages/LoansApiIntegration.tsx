@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { api, API_BASE_URL } from '@/lib/api';
+import { api, LEGACY_API_BASE_URL as API_BASE_URL } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from '@/hooks/use-toast';
 import { Copy, Key, Terminal, Download, Settings, Activity, Plus, Loader2, BookOpen, Shield } from 'lucide-react';

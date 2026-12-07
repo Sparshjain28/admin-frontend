@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('./api', () => ({
   API_BASE_URL: 'https://staging-api.finonest.org',
   getAuthHeaders: () => ({ Authorization: 'Bearer test-jwt' }),
+  resolvePortalUploadUrl: (url: string) => url,
 }));
 
 import {

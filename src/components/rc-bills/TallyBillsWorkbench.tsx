@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import LedgerDetailModal from '@/components/LedgerDetailModal';
 import { toast } from 'sonner';
-import { API_URL } from '@/lib/api';
+import { API_URL, getAuthHeaders } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   fetchTallyApprovedBills,
@@ -78,7 +78,7 @@ export default function TallyBillsWorkbench() {
         const res = await fetch(
           `${API_URL}/accountant/payments/case-details/${bill.loanId}`,
           {
-            headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+            headers: getAuthHeaders(),
           }
         );
         if (res.ok) {

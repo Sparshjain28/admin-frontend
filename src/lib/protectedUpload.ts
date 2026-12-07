@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { API_BASE_URL, getAuthHeaders } from './api';
+import { API_BASE_URL, getAuthHeaders, resolvePortalUploadUrl } from './api';
 
 const PUBLIC_UPLOAD_PREFIXES = [
   '/uploads/bank-logos/',
@@ -11,14 +11,14 @@ export function resolveUploadUrl(rawPath: string | null | undefined): string | n
   if (!rawPath || rawPath === 'null') return null;
   const trimmed = rawPath.trim();
   if (!trimmed) return null;
-  if (/^(https?:|blob:|data:)/i.test(trimmed)) return trimmed;
+  if (/^(https?:|blob:|data:)/i.test(trimmed)) return resolvePortalUploadUrl(trimmed);
   const normalized = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return `${API_BASE_URL}${normalized}`;
 }
 
 export function isProtectedUploadPath(urlOrPath: string | null | undefined): boolean {
   if (!urlOrPath) return false;
-  const trimmed = urlOrPath.trim();
+  const trimmed = resolvePortalUploadUrl(urlOrPath.trim());
   if (!trimmed || trimmed.startsWith('//') || /^(blob:|data:)/i.test(trimmed)) return false;
 
   const isAbsoluteHttp = /^https?:\/\//i.test(trimmed);

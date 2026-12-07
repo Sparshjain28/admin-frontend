@@ -1,8 +1,8 @@
 // Calls to the service-area API, with the logged-in user's token.
-import { API_URL } from '@/lib/api';
+import { API_URL, getAuthHeaders } from '@/lib/api';
 
 const API = API_URL;
-const authHeader = () => ({ Authorization: `Bearer ${localStorage.getItem('auth_token')}` });
+const authHeader = getAuthHeaders;
 
 export const errorText = (e: unknown, fallback: string) => (e instanceof Error && e.message) || fallback;
 

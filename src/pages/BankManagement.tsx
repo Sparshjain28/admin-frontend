@@ -16,12 +16,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import * as XLSX from 'xlsx';
-import { API_URL, API_BASE_URL } from '@/lib/api';
+import { API_URL, API_BASE_URL, getAuthHeaders } from '@/lib/api';
 import { collectBankFilterSubcategories } from '@/lib/bankSubcategories';
 
 const API = API_URL;
 const API_BASE = API_BASE_URL;
-const authHeader = () => ({ 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` });
+const authHeader = getAuthHeaders;
 
 interface BranchData {
   id?: number;
@@ -278,7 +278,7 @@ export default function BankManagement() {
     queryKey: ['banks'],
     queryFn: async () => {
       const res = await fetch(`${API_URL}/banks`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+        headers: getAuthHeaders(),
       });
       if (!res.ok) throw new Error('Failed to fetch banks');
       return res.json();
@@ -342,7 +342,7 @@ export default function BankManagement() {
     queryKey: ['loans-for-banks'],
     queryFn: async () => {
       const res = await fetch(`${API_URL}/loans`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+        headers: getAuthHeaders(),
       });
       if (!res.ok) throw new Error('Failed to fetch loans');
       return res.json();

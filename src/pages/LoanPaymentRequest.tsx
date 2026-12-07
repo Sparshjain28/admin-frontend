@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowLeft, FileText, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api } from '@/lib/api';
+import { api, getAuthHeaders } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchAndBuildFallbackRcLedger } from '@/utils/rcLedgerFallback';
 import DraggableDocumentViewer from '@/components/DraggableDocumentViewer';
@@ -132,7 +132,7 @@ export default function LoanPaymentRequest() {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}`,
+          ...getAuthHeaders(),
         },
         body: JSON.stringify(payload),
       });

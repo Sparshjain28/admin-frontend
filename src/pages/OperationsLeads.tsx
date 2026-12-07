@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { api, API_URL } from "@/lib/api";
+import { api, API_URL, getAuthHeaders } from "@/lib/api";
 import {
   Search,
   Eye,
@@ -310,7 +310,7 @@ setBillError(error.message || "Failed to map bill number and create payment requ
                 method: "POST",
                 headers: {
                   "Content-Type": "application/json",
-                  Authorization: `Bearer ${localStorage.getItem("auth_token")}`,
+                  ...getAuthHeaders(),
                 },
                 body: JSON.stringify({
                   rc_number: loan.vehicle_number,
@@ -347,7 +347,7 @@ setBillError(error.message || "Failed to map bill number and create payment requ
                   method: "PUT",
                   headers: {
                     "Content-Type": "application/json",
-                    Authorization: `Bearer ${localStorage.getItem("auth_token")}`,
+                    ...getAuthHeaders(),
                   },
                   body: JSON.stringify({ new_hpn: newHpn }),
                 },
@@ -393,7 +393,7 @@ setBillError(error.message || "Failed to map bill number and create payment requ
             method: "PUT",
             headers: {
               "Content-Type": "application/json",
-              Authorization: `Bearer ${localStorage.getItem("auth_token")}`,
+              ...getAuthHeaders(),
             },
             body: JSON.stringify({
               pdd_status: status,
@@ -1131,7 +1131,7 @@ Created By                    </th>
                     try {
                       const res = await fetch(
                         `${API_URL}/accountant/folio-accounts`,
-                        { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` } }
+                        { headers: getAuthHeaders() }
                       );
                       if (res.ok) {
                         const all = await res.json();

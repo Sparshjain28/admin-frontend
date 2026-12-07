@@ -9,7 +9,7 @@ import DraggableDocumentViewer from '@/components/DraggableDocumentViewer';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import html2canvas from 'html2canvas';
-import { API_URL } from '@/lib/api';
+import { API_URL, getAuthHeaders } from '@/lib/api';
 
 const ROLE_SHORT_LABELS: Record<string, string> = {
   executive: 'Executive',
@@ -31,7 +31,7 @@ function ApprovedPayments({ folio, onOpenViewer }: { folio: any; onOpenViewer?: 
       if (folio.bill_number) params.append('billNumber', folio.bill_number);
       const res = await fetch(
         `${API_URL}/accountant/payments?${params}`,
-        { headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` } }
+        { headers: getAuthHeaders() }
       );
       if (!res.ok) return [];
       const data = await res.json();
@@ -83,7 +83,7 @@ export default function FolioDetails() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`
+          ...getAuthHeaders()
         }
       });
       const data = await response.json();
@@ -157,7 +157,7 @@ export default function FolioDetails() {
       try {
         const res = await fetch(
           `${API_URL}/loans?search=${encodeURIComponent(searchQuery)}`,
-          { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` } }
+          { headers: getAuthHeaders() }
         );
         if (res.ok) {
           const data = await res.json();
@@ -192,7 +192,7 @@ export default function FolioDetails() {
           const res = await fetch(
             `${API_URL}/accountant/folio-accounts`,
             {
-              headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+              headers: getAuthHeaders(),
             }
           );
           if (!res.ok) return null;
@@ -212,7 +212,7 @@ export default function FolioDetails() {
         const res = await fetch(
           `${API_URL}/accountant/folio-accounts`,
           {
-            headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+            headers: getAuthHeaders(),
           }
         );
         if (!res.ok) return null;
@@ -271,7 +271,7 @@ export default function FolioDetails() {
     queryKey: ['lenders-for-folio-edit'],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/banks`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` }
+        headers: getAuthHeaders()
       });
       if (!response.ok) return [];
       return await response.json();
@@ -369,7 +369,7 @@ export default function FolioDetails() {
         `${API_URL}/accountant/folio-accounts/${folio.id}/payment-received`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
           body: JSON.stringify({ amount: parseFloat(paymentAmount), remarks: paymentRemarks }),
         }
       );
@@ -911,7 +911,7 @@ export default function FolioDetails() {
                   }
                   const res = await fetch(`${API_URL}/accountant/folio-accounts/${folio.id}`, {
                     method: 'PUT',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+                    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
                     body: JSON.stringify(body),
                   });
                   if (!res.ok) {

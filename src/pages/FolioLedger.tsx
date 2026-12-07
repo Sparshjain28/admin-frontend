@@ -2,7 +2,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import LoanPayments from '@/components/LoanPayments';
 import { Car, Hash, User, FileText } from 'lucide-react';
-import { API_URL } from '@/lib/api';
+import { API_URL, getAuthHeaders } from '@/lib/api';
 
 export default function FolioLedger() {
   const [searchParams] = useSearchParams();
@@ -14,7 +14,7 @@ export default function FolioLedger() {
     queryFn: async () => {
       if (!loanId) return null;
       const res = await fetch(`${API_URL}/accountant/payments/case-details/${loanId}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+        headers: getAuthHeaders(),
       });
       if (!res.ok) return null;
       return await res.json();
@@ -27,7 +27,7 @@ export default function FolioLedger() {
     queryFn: async () => {
       if (!loanId) return null;
       const res = await fetch(`${API_URL}/loans/${loanId}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+        headers: getAuthHeaders(),
       });
       if (!res.ok) return null;
       return await res.json();
@@ -40,7 +40,7 @@ export default function FolioLedger() {
     queryFn: async () => {
       if (!loanId) return [];
       const res = await fetch(`${API_URL}/accountant/payments?loanId=${loanId}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('auth_token')}` },
+        headers: getAuthHeaders(),
       });
       if (!res.ok) return [];
       return await res.json();

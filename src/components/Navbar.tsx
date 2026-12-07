@@ -427,8 +427,7 @@ export default function Navbar({
     : user.email.slice(0, 2).toUpperCase();
 
   const handleLogout = async () => {
-    await logout();
-    navigate('/login');
+    if (await logout()) navigate('/login');
   };
 
   const isDashboard = location.pathname === '/dashboard';

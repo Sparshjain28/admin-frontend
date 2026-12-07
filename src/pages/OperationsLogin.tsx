@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { ArrowRight, Phone, Lock, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { WEB_COOKIE_AUTH_ENABLED } from '@/lib/api';
 
 export default function OperationsLogin() {
-  const { login } = useAuth();
+  const { login, currentPortal, sessionRestoreError } = useAuth();
   const navigate = useNavigate();
   const [phone, setPhone] = useState('');
   const [mpin, setMpin] = useState('');
@@ -15,6 +16,7 @@ export default function OperationsLogin() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (currentPortal !== 'ops') { setError('Please open the Operations portal to sign in.'); return; }
     if (!phone) { setError('Please enter your phone number'); return; }
     if (!mpin) { setError('Please enter your MPIN'); return; }
     if (phone.length !== 10) { setError('Please enter a valid 10-digit phone number'); return; }
@@ -25,21 +27,15 @@ export default function OperationsLogin() {
 
     try {
       const result = await login(phone, mpin);
-      setLoading(false);
-      if (result?.error) {
-        setError('Account pending verification. Please contact admin.');
+      if (result.error) {
+        setError(result.error);
         return;
       }
-      // Only allow operation_team and loan_operations role — check from login result
-      if (result?.user?.role !== 'operation_team' && result?.user?.role !== 'loan_operations') {
-        setError('Access denied. This portal is for Operations Team only.');
-        localStorage.removeItem('auth_token');
-        return;
-      }
-      navigate('/ops/dashboard');
+      navigate('/');
     } catch (err: any) {
-      setLoading(false);
       setError(err.message || 'An error occurred during login');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -69,10 +65,10 @@ export default function OperationsLogin() {
 
         {/* Card */}
         <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-7 shadow-2xl">
-          {error && (
-            <div className="mb-5 flex items-start gap-2.5 p-3 rounded-xl bg-red-500/10 border border-red-500/20">
+          {(error || sessionRestoreError) && (
+            <div role="alert" className="mb-5 flex items-start gap-2.5 p-3 rounded-xl bg-red-500/10 border border-red-500/20">
               <div className="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0 mt-1.5" />
-              <p className="text-red-300 text-sm font-medium">{error}</p>
+              <p className="text-red-300 text-sm font-medium">{error || sessionRestoreError}</p>
             </div>
           )}
 
@@ -129,6 +125,11 @@ export default function OperationsLogin() {
               )}
             </button>
           </form>
+          {WEB_COOKIE_AUTH_ENABLED && currentPortal === 'ops' && (
+            <Link to="/forgot-mpin" className="mt-4 block text-center text-sm text-slate-300 underline">
+              Forgot MPIN or setting it for the first time?
+            </Link>
+          )}
         </div>
 
         <p className="text-center text-xs text-slate-500 mt-5">

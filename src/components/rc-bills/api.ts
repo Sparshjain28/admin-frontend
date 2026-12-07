@@ -6,14 +6,14 @@ import type {
   TallyConfigInfo,
   TallyBillsResponse,
 } from './types';
-import { API_BASE_URL, API_URL } from '@/lib/api';
+import { API_BASE_URL, API_URL, getAuthHeaders } from '@/lib/api';
 
 export const API_BASE = API_URL;
 export const FILE_ORIGIN = API_BASE_URL;
 
 export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
   return {
-    Authorization: `Bearer ${localStorage.getItem('auth_token') || ''}`,
+    ...getAuthHeaders(),
     ...extra,
   };
 }

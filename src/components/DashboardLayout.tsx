@@ -125,9 +125,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   // Fetch page access permissions from system config
   const { data: pageConfigs = [] } = useQuery({
     queryKey: ["system-config"],
+    enabled: !!user,
     queryFn: async () => {
       const headers = getAuthHeaders();
-      if (!headers.Authorization) return [];
       const res = await fetch(`${API_URL}/config`, { headers });
       return res.ok ? res.json() : [];
     },
@@ -380,8 +380,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   }, [location.pathname, filteredNav]);
 
   const handleLogout = async () => {
-    await logout();
-    navigate("/login");
+    if (await logout()) navigate("/login");
   };
 
   const handleLogoClick = () => {
