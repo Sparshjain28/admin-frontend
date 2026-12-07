@@ -432,8 +432,11 @@ export default function UserProfile() {
   );
 
   const kyc = profile.kyc || {};
-  // Verified earlier, but how was never recorded: DigiLocker is offered again.
-  needsReKycRef.current = Boolean(kyc.aadhaar_verified && !['digilocker', 'upload', 'aadhaar_otp'].includes(kyc.aadhaar_data?.source));
+  // Verified earlier, but how cannot be told (same rule as the server's kycMethod): DigiLocker is offered again.
+  const saved = kyc.aadhaar_data || {};
+  const methodKnown = ['digilocker', 'upload', 'aadhaar_otp'].includes(saved.source)
+    || Boolean(saved.masked_aadhaar && saved.full_address) || saved.message === 'Aadhaar verification successful';
+  needsReKycRef.current = Boolean(kyc.aadhaar_verified && !methodKnown);
 
   return (
     <div className="relative w-full min-h-screen bg-[#F8F9FA] font-sans pb-24">

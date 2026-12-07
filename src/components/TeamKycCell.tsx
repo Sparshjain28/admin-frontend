@@ -19,9 +19,9 @@ export interface KycSummary {
 
 const when = (value: string | null | undefined) =>
   value ? new Date(value).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Not recorded';
-const done = (ok: boolean) => (ok ? 'Verified' : 'Not verified');
+const done = (ok: boolean) => (ok ? 'Verified' : 'Unverified');
 
-/** A team member's KYC in one cell: green or red with the method, details on click, and a re-KYC request when no method is recorded. */
+/** A team member's KYC in one cell: green Verified or red Unverified with the method below, details on click, and a re-KYC request for anyone unverified. */
 export default function TeamKycCell({ dsaId, memberId, name, kyc }: { dsaId: string; memberId: number; name: string; kyc?: KycSummary }) {
   const [open, setOpen] = useState(false);
   const reKyc = useMutation({
@@ -46,17 +46,17 @@ export default function TeamKycCell({ dsaId, memberId, name, kyc }: { dsaId: str
 
   return (
     <div className="flex items-center justify-center gap-1.5">
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title={`${done(kyc.verified)}. Click for details`}
-        className={`px-2 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
-          kyc.verified ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30' : 'bg-red-500/10 text-red-600 border-red-500/30'
-        }`}
-      >
-        {kyc.method || 'Not recorded'}
+      <button type="button" onClick={() => setOpen(true)} title="Click for details" className="flex flex-col items-center gap-0.5 cursor-pointer">
+        <span
+          className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+            kyc.verified ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30' : 'bg-red-500/10 text-red-600 border-red-500/30'
+          }`}
+        >
+          {kyc.verified ? 'Verified' : 'Unverified'}
+        </span>
+        <span className="text-[10px] text-muted-foreground">{kyc.method || 'Not recorded'}</span>
       </button>
-      {!kyc.method && (
+      {!kyc.verified && (
         <button
           type="button"
           onClick={() => reKyc.mutate()}

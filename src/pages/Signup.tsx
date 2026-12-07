@@ -153,7 +153,7 @@ export default function Signup() {
                       if (fetchRes.success && (fetchRes.aadhaarData || fetchRes.panData)) {
                         if (fetchRes.aadhaarData) {
                           const aadhaar = fetchRes.aadhaarData;
-                          setAadhaarData(aadhaar); // Save the raw Aadhaar data for signup submission
+                          setAadhaarData({ ...aadhaar, source: 'digilocker' }); // Saved with the signup
 
                           if (aadhaar.full_name && !panVerifiedRef.current) {
                             const parts = aadhaar.full_name.split(' ');
