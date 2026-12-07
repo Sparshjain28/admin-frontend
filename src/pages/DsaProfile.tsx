@@ -94,6 +94,7 @@ interface ProfileApiResponse {
     completionPercentage: number;
     isPanVerified: boolean;
     isAadhaarVerified: boolean;
+    aadhaarMethod?: string | null;
     isBankVerified: boolean;
     isKycCompleted: boolean;
   };
@@ -356,7 +357,7 @@ export default function DsaProfile() {
             </div>
             {stats.isAadhaarVerified ? (
               <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-primary/10 text-primary border border-primary/20 flex items-center gap-0.5">
-                <CheckCircle2 size={10} /> Verified
+                <CheckCircle2 size={10} /> {stats.aadhaarMethod ? `Verified by ${stats.aadhaarMethod}` : 'Verified'}
               </span>
             ) : (
               <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-muted text-muted-foreground border border-border flex items-center gap-0.5">
@@ -499,7 +500,7 @@ export default function DsaProfile() {
 
                 {category.isVerified ? (
                   <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-primary/10 text-primary border border-primary/20 flex items-center gap-0.5">
-                    <CheckCircle2 size={10} /> Verified
+                    <CheckCircle2 size={10} /> {category.key === 'aadhaar' && stats.aadhaarMethod ? `Verified by ${stats.aadhaarMethod}` : 'Verified'}
                   </span>
                 ) : category.isFilled ? (
                   <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-muted text-foreground border border-border flex items-center gap-0.5">

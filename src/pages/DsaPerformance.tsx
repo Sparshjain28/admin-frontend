@@ -29,6 +29,8 @@ import {
   ArrowDownRight
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
+import TeamKycCell, { type KycSummary } from '@/components/TeamKycCell';
 
 type PeriodType = 'current_month' | 'previous_month' | 'till_date';
 
@@ -276,6 +278,15 @@ export default function DsaPerformance() {
   // ── Team & Hierarchy States ──
   const [teamSearch, setTeamSearch] = useState('');
   const [teamRoleFilter, setTeamRoleFilter] = useState<'all' | 'team_leader' | 'executive'>('all');
+
+  // KYC status of the team: only for admin and sales manager (the server refuses everyone else).
+  const { user } = useAuth();
+  const showKyc = user?.role === 'admin' || user?.role === 'sales_manager';
+  const { data: teamKyc } = useQuery<{ members: Record<string, KycSummary> }>({
+    queryKey: ['dsa-team-kyc', id],
+    queryFn: () => api.get(`/brokers/dsa/${id}/team-kyc`),
+    enabled: showKyc && Boolean(id),
+  });
   const team: TeamData = data?.team || {
     summary: {
       total_members: 0,
@@ -1070,13 +1081,14 @@ export default function DsaPerformance() {
                   <th className="py-2.5 px-3">Contact</th>
                   <th className="py-2.5 px-3">Reporting To</th>
                   <th className="py-2.5 px-3 text-center">Status</th>
+                  {showKyc && <th className="py-2.5 px-3 text-center">KYC</th>}
                   <th className="py-2.5 px-3 text-right">Joined Date</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
                 {filteredTeamMembers.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="text-center py-8 text-muted-foreground">
+                    <td colSpan={showKyc ? 8 : 7} className="text-center py-8 text-muted-foreground">
                       <Users size={22} className="mx-auto mb-1.5 text-muted-foreground/60" />
                       <p className="font-semibold text-foreground text-xs">
                         {team.members.length === 0
@@ -1169,6 +1181,12 @@ export default function DsaPerformance() {
                             {member.status}
                           </span>
                         </td>
+
+                        {showKyc && (
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <TeamKycCell dsaId={id!} memberId={member.id} name={member.full_name} kyc={teamKyc?.members[member.id]} />
+                          </td>
+                        )}
 
                         {/* Joined Date */}
                         <td className="py-2.5 px-3 text-right text-muted-foreground text-[11px] whitespace-nowrap">

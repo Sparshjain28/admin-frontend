@@ -73,6 +73,7 @@ export default function UserProfile() {
   const [digilockerStatus, setDigilockerStatus] = useState<string>('Initializing DigiLocker...');
   const [digilockerVerified, setDigilockerVerified] = useState(false);
   const { url: resolvedPhotoUrl } = useProtectedUploadUrl(profile?.photo_path);
+  const needsReKycRef = useRef(false);
 
   useEffect(() => {
     api.get('/auth/profile?t=' + Date.now())
@@ -139,6 +140,14 @@ export default function UserProfile() {
                 onSuccess: async (data: any) => {
                   const fetchId = toast.loading('Fetching KYC details from DigiLocker...');
                   try {
+                    if (needsReKycRef.current) {
+                      await api.post('/auth/digilocker/re-verify', { client_id: data.client_id });
+                      toast.success('KYC verified again via DigiLocker!', { id: fetchId });
+                      setDigilockerStatus('DigiLocker Verification Complete');
+                      setDigilockerVerified(true);
+                      setProfile(await api.get('/auth/profile?t=' + Date.now()));
+                      return;
+                    }
                     const fetchRes = await api.post('/auth/digilocker/fetch', { client_id: data.client_id });
                     if (fetchRes.success && (fetchRes.aadhaarData || fetchRes.panData)) {
                       let anyVerified = false;
@@ -150,7 +159,7 @@ export default function UserProfile() {
                           await api.put('/auth/profile', {
                             full_name: aadhaar.full_name || undefined,
                             aadhaar_number: effectiveAadhaarNum,
-                            aadhaar_data: aadhaar,
+                            aadhaar_data: { ...aadhaar, source: 'digilocker' },
                             aadhaar_verified: true,
                             date_of_birth: aadhaar.dob || undefined,
                             gender: aadhaar.gender === 'M' ? 'Male' : aadhaar.gender === 'F' ? 'Female' : aadhaar.gender || undefined,
@@ -423,6 +432,8 @@ export default function UserProfile() {
   );
 
   const kyc = profile.kyc || {};
+  // Verified earlier, but how was never recorded: DigiLocker is offered again.
+  needsReKycRef.current = Boolean(kyc.aadhaar_verified && !['digilocker', 'upload', 'aadhaar_otp'].includes(kyc.aadhaar_data?.source));
 
   return (
     <div className="relative w-full min-h-screen bg-[#F8F9FA] font-sans pb-24">
@@ -518,7 +529,7 @@ export default function UserProfile() {
           {activeTab === 'personal' && (
             <div className="p-4 sm:p-6 space-y-4">
 
-              {!(kyc.pan_verified && kyc.aadhaar_verified) && (
+              {(!(kyc.pan_verified && kyc.aadhaar_verified) || needsReKycRef.current) && (
                 <>
                   {/* Status text in its own div, never inside the SDK's
                       mount container below — see Signup.tsx/ProfileSetup.tsx

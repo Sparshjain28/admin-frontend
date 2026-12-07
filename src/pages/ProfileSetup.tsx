@@ -132,7 +132,7 @@ export default function ProfileSetup() {
                     if (fetchRes.success) {
                       if (fetchRes.aadhaarData) {
                         const aadhaar = fetchRes.aadhaarData;
-                        setAadhaarData(aadhaar);
+                        setAadhaarData({ ...aadhaar, source: 'digilocker' });
                         if (aadhaar.full_name) {
                           const parts = aadhaar.full_name.split(' ');
                           setFirstName(parts[0] || '');
