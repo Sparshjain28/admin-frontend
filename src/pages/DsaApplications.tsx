@@ -119,7 +119,7 @@ function KycSettingsButton() {
               </span>
               <Switch checked={d.enabled} disabled={!isAdmin || saving} onCheckedChange={change} aria-label="KYC by DigiLocker" />
             </label>
-            <p className="text-[11px] text-muted-foreground">Switch it off when Surepass or DigiLocker is down. A DigiLocker login already started still finishes.</p>
+            <p className="text-[11px] text-muted-foreground">Switch it off when DigiLocker verification is not working. A DigiLocker login already started still finishes.</p>
             {d.updated_at && <p className="text-[11px] text-muted-foreground">Last changed by {d.updated_by_name || 'an admin'} on {new Date(d.updated_at).toLocaleString('en-IN')}</p>}
             {!isAdmin && <p className="text-[11px] text-amber-700 dark:text-amber-300">Only an admin can change this.</p>}
           </>

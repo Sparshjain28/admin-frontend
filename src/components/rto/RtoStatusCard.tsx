@@ -117,7 +117,7 @@ export default function RtoStatusCard({ loanId }: { loanId: number | string }) {
             type="button"
             onClick={() => rcCheck.mutate()}
             disabled={rcCheck.isPending}
-            title="Checks the RC financer on Surepass (paid lookup)"
+            title="Checks the RC financer (paid lookup)"
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#0024A2]/20 px-3 py-1.5 text-xs font-semibold text-[#0024A2] hover:bg-[#E8EEFF]/60 disabled:opacity-60"
           >
             {rcCheck.isPending ? <Loader2 size={13} className="animate-spin" /> : null}
