@@ -216,7 +216,7 @@ export const NAV_ITEMS: NavItem[] = [
         permission: "banks.view",
       },
       {
-        label: "Brokers / DSA",
+        label: "DSA Management",
         path: "/brokers",
         icon: <UserCheck size={16} />,
         permission: "brokers.view",

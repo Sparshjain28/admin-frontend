@@ -217,7 +217,7 @@ function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
   if (path === "/brokers") {
     return [
       { label: "Administration", path: "/reports" },
-      { label: "Brokers / DSA", path: "/brokers" }
+      { label: "DSA Management", path: "/brokers" }
     ];
   }
   if (path === "/branches") {
