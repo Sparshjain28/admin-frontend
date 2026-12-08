@@ -252,6 +252,7 @@ function verifiedText(d: any): string {
   if (d.verified_by === 'existing') return 'Yes (already verified on your profile)';
   if (d.source === 'aadhaar_otp' && d.verified_by !== 'mock') return 'Yes (Aadhaar OTP, tied to the PAN)';
   if (d.verified_by === 'mock') return 'Test mode (not verified with a provider)';
+  if (d.verified_by === 'provider' && d.name_from_bank) return 'Yes (verified with the bank)';
   if (d.verified_by === 'provider') return 'Yes (verified with the government record)';
   if (d.verified_by === 'digilocker') return 'Yes (verified through DigiLocker)';
   return 'Yes';
