@@ -84,7 +84,6 @@ export const NAV_ITEMS: NavItem[] = [
       { label: 'Reports', path: '/reports', icon: <BarChart3 size={16} />, roles: ['admin', 'manager', 'sales_manager'] },
       { label: 'Payouts', path: '/payouts', icon: <Receipt size={16} />, roles: ['admin'] },
       { label: 'Users', path: '/users', icon: <Users size={16} />, roles: ['admin', 'manager', 'sales_manager'] },
-      { label: 'DSA Applications', path: '/dsa-applications', icon: <UserCheck size={16} />, roles: ['admin', 'sales_manager'] },
       { label: 'Banks / NBFC', path: '/banks', icon: <Building2 size={16} />, roles: ['admin'] },
       { label: 'DSA Management', path: '/brokers', icon: <UserCheck size={16} />, roles: ['admin', 'sales_manager'] },
       { label: 'Branches', path: '/branches', icon: <MapPin size={16} />, roles: ['admin', 'manager', 'sales_manager'] },

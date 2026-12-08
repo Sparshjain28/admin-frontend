@@ -223,15 +223,25 @@ export default function BrokerManagement() {
             Map Loan Operations, Accountant Ops &amp; RTO Ops team members to each DSA
           </p>
         </div>
-        {selectedDsaIds.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          {selectedDsaIds.size > 0 && (
+            <button
+              onClick={() => setIsBulkModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-foreground text-background font-semibold rounded-xl text-sm hover:opacity-85 transition-opacity animate-in fade-in"
+            >
+              <Layers size={15} />
+              Bulk Assign ({selectedDsaIds.size})
+            </button>
+          )}
           <button
-            onClick={() => setIsBulkModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-foreground text-background font-semibold rounded-xl text-sm hover:opacity-85 transition-opacity animate-in fade-in"
+            type="button"
+            onClick={() => navigate('/dsa-applications')}
+            className="inline-flex items-center gap-2 px-4 py-2 border border-border bg-card text-foreground font-semibold rounded-xl text-sm hover:bg-muted transition-colors"
           >
-            <Layers size={15} />
-            Bulk Assign ({selectedDsaIds.size})
+            <FileText size={15} />
+            DSA Applications
           </button>
-        )}
+        </div>
       </div>
 
       {/* ── Stat Cards ── */}

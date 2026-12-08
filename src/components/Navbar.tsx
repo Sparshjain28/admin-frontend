@@ -214,6 +214,14 @@ function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
       { label: "Banks / NBFC", path: "/banks" }
     ];
   }
+  // DSA Applications is opened from DSA Management.
+  if (path === "/dsa-applications" || path.startsWith("/dsa-applications/")) {
+    return [
+      { label: "Administration", path: "/reports" },
+      { label: "DSA Management", path: "/brokers" },
+      { label: "DSA Applications", path: "/dsa-applications" }
+    ];
+  }
   if (path === "/brokers") {
     return [
       { label: "Administration", path: "/reports" },
