@@ -514,6 +514,14 @@ function Detail({ id }: { id: string }) {
                       </div>
                     </details>
                   )}
+                  {s === 'gst_udyam' && app.data.gst_udyam?.udyam_verified?.via && (
+                    <div className="flex justify-between gap-3 text-xs">
+                      <span className="text-muted-foreground">Verified by</span>
+                      <span className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${app.data.gst_udyam.udyam_verified.via === 'otp' ? 'bg-green-100 text-green-800 dark:bg-green-950/40 dark:text-green-200' : 'bg-amber-100 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200'}`}>
+                        {app.data.gst_udyam.udyam_verified.via === 'otp' ? 'api-otp' : 'api-otpless'}
+                      </span>
+                    </div>
+                  )}
                   {s === 'gst_udyam' && (app.data.gst_udyam?.gst || app.data.gst_udyam?.udyam) && (
                     <details className="pt-1 text-xs">
                       <summary className="cursor-pointer font-medium text-primary">
