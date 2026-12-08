@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Plus, Trash2, Save, Edit, Check, Upload, Download, MapPin } from 'lucide-react';
 import BranchServiceAreaDialog from '@/components/BranchServiceAreaDialog';
-import * as XLSX from 'xlsx';
+import { downloadWorkbook, parseSpreadsheetFile } from '@/lib/spreadsheet';
 import { toast } from 'sonner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Input } from '@/components/ui/input';
@@ -572,10 +572,10 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
       ];
     }
 
-    const ws = XLSX.utils.aoa_to_sheet([headers, sampleRow]);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Branch Template');
-    XLSX.writeFile(wb, `branch_template_${selectedSubcategory ? selectedSubcategory.replace(/[^a-zA-Z0-9]/g, '_') : 'import'}.xlsx`);
+    void downloadWorkbook(
+      { name: 'Branch Template', aoa: [headers, sampleRow], headerBold: true },
+      `branch_template_${selectedSubcategory ? selectedSubcategory.replace(/[^a-zA-Z0-9]/g, '_') : 'import'}.xlsx`
+    );
     toast.success('Import template downloaded');
   };
 
@@ -613,26 +613,17 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
       return baseObj;
     });
 
-    const ws = XLSX.utils.json_to_sheet(exportRows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Branches');
     const fileName = `branches_${selectedSubcategory ? selectedSubcategory.replace(/[^a-zA-Z0-9]/g, '_') : 'list'}_${new Date().toISOString().split('T')[0]}.xlsx`;
-    XLSX.writeFile(wb, fileName);
+    void downloadWorkbook({ name: 'Branches', objects: exportRows }, fileName);
     toast.success('Branches exported to Excel successfully!');
   };
 
-  const handleImportExcel = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      try {
-        const bstr = evt.target?.result;
-        const wb = XLSX.read(bstr, { type: 'binary' });
-        const wsname = wb.SheetNames[0];
-        const ws = wb.Sheets[wsname];
-        const rows = XLSX.utils.sheet_to_json<any>(ws);
+    try {
+      const rows = await parseSpreadsheetFile(file);
 
         if (!rows || rows.length === 0) {
           toast.error('No data found in Excel file');
@@ -743,14 +734,12 @@ export function BranchFormTable({ branch, banks, onClose, onSuccess, selectedSub
         } else {
           toast.error('Failed to import branches from Excel');
         }
-      } catch (err: any) {
-        console.error('Import error:', err);
-        toast.error('Error parsing Excel file');
-      } finally {
-        if (e.target) e.target.value = '';
-      }
-    };
-    reader.readAsBinaryString(file);
+    } catch (err: any) {
+      console.error('Import error:', err);
+      toast.error('Error parsing Excel file');
+    } finally {
+      if (e.target) e.target.value = '';
+    }
   };
 
   const getStateName = (b: any) => {

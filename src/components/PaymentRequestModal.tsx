@@ -443,7 +443,7 @@ export default function PaymentRequestModal({ loanId: propLoanId, folio, initial
                     </div>
                   )}
                   {finonestTab === 'upi' && (
-                    <FloatingLabelInput label="Payment Link *" type="text" required value={upiLink} onChange={e => setUpiLink(e.target.value)} placeholder="upi@paytm / upi@googlepay" />
+                    <FloatingLabelInput label="Payment Link *" type="text" required value={upiLink} onChange={e => setUpiLink(e.target.value)} placeholder="name@upi / name@okaxis" />
                   )}
                 </div>
               )}
@@ -531,7 +531,7 @@ export default function PaymentRequestModal({ loanId: propLoanId, folio, initial
                           </div>
                         )}
                         {finonestTab === 'upi' && (
-                          <FloatingLabelInput label="Payment Link *" type="text" required value={upiLink} onChange={e => setUpiLink(e.target.value)} placeholder="upi@paytm / upi@googlepay" />
+                          <FloatingLabelInput label="Payment Link *" type="text" required value={upiLink} onChange={e => setUpiLink(e.target.value)} placeholder="name@upi / name@okaxis" />
                         )}
                       </div>
                     </div>
@@ -600,7 +600,7 @@ export default function PaymentRequestModal({ loanId: propLoanId, folio, initial
                         </div>
                       )}
                       {finonestTab === 'upi' && (
-                        <FloatingLabelInput label="Payment Link *" type="text" required value={upiLink} onChange={e => setUpiLink(e.target.value)} placeholder="upi@paytm / upi@googlepay" />
+                        <FloatingLabelInput label="Payment Link *" type="text" required value={upiLink} onChange={e => setUpiLink(e.target.value)} placeholder="name@upi / name@okaxis" />
                       )}
                     </div>
                   )}

@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Calendar as CalendarIcon, Phone, Clock, Users, TrendingUp, Calendar, Target, BarChart3, Plus, CheckCircle, UserMinus, AlertCircle, Download, Upload, FileSpreadsheet, Trash2, UserX, FileText, Check, ChevronsUpDown, Search } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { downloadWorkbook, parseSpreadsheetFile } from '@/lib/spreadsheet';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { api } from '@/lib/api';
@@ -739,7 +739,7 @@ toast({ title: "Export Failed", description: "Could not generate PDF file.", var
     }
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     try {
       const dataToExport = filterUser === 'all' ? statistics : detailedRecords;
       if (dataToExport.length === 0) {
@@ -780,10 +780,7 @@ toast({ title: "Export Failed", description: "Could not generate PDF file.", var
         }
       });
 
-      const ws = XLSX.utils.json_to_sheet(worksheetData);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Calling Records");
-      XLSX.writeFile(wb, fileName);
+      await downloadWorkbook({ name: "Calling Records", objects: worksheetData }, fileName);
     } catch (error) {
       toast({ title: "Export Failed", description: "Could not generate Excel file.", variant: "destructive" });
     }
@@ -796,76 +793,65 @@ toast({ title: "Export Failed", description: "Could not generate PDF file.", var
     setImporting(true);
     setImportStatus({ message: 'Reading file...' });
 
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      try {
-        const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: 'array' });
-        const sheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[sheetName];
-        const json = XLSX.utils.sheet_to_json(worksheet) as any[];
+    try {
+      const json = await parseSpreadsheetFile(file);
 
-        if (json.length === 0) {
-          throw new Error('Excel file is empty');
-        }
-
-        setImportStatus({ message: `Processing ${json.length} records...` });
-
-        // Map English headers to backend fields
-        const records = json.map(row => {
-          const userId = row['User ID'] || row['userId'] || row['user_id'];
-          const dateStr = row['Date'] || row['date'];
-          const member = teamMembers.find(m => m.user_id === userId);
-
-          return {
-            user_id: member ? member.id : userId,
-            date: dateStr,
-            calls_dialed: parseInt(row['Dialed'] || row['calls_dialed']) || 0,
-            calls_connected: parseInt(row['Connected'] || row['calls_connected']) || 0,
-            total_calling_time: parseInt(row['Time'] || row['Time (Min)'] || row['total_calling_time']) || 0,
-            leads_created: parseInt(row['Leads'] || row['leads_created']) || 0
-          };
-        });
-
-        const response = await api.post('/calling/records/bulk', { records });
-
-        toast({
-          title: "Import Complete",
-          description: response.data.message
-        });
-
-        if (response.data.errors) {
-          setImportStatus({
-            success: true,
-            message: `Imported ${response.data.count} records.`,
-            errors: response.data.errors
-          });
-        } else {
-          setImportStatus(null);
-          setShowImportDialog(false);
-        }
-
-        fetchStatistics();
-        fetchTodayRecords();
-      } catch (error: any) {
-        setImportStatus({ error: true, message: error.response?.data?.error || error.message });
-        toast({ title: "Import Failed", description: error.response?.data?.error || error.message, variant: "destructive" });
-      } finally {
-        setImporting(false);
-        event.target.value = ''; // Reset file input
+      if (json.length === 0) {
+        throw new Error('Excel file is empty');
       }
-    };
-    reader.readAsArrayBuffer(file);
+
+      setImportStatus({ message: `Processing ${json.length} records...` });
+
+      // Map English headers to backend fields
+      const records = json.map(row => {
+        const userId = row['User ID'] || row['userId'] || row['user_id'];
+        const dateStr = row['Date'] || row['date'];
+        const member = teamMembers.find(m => m.user_id === userId);
+
+        return {
+          user_id: member ? member.id : userId,
+          date: dateStr,
+          calls_dialed: parseInt(row['Dialed'] || row['calls_dialed']) || 0,
+          calls_connected: parseInt(row['Connected'] || row['calls_connected']) || 0,
+          total_calling_time: parseInt(row['Time'] || row['Time (Min)'] || row['total_calling_time']) || 0,
+          leads_created: parseInt(row['Leads'] || row['leads_created']) || 0
+        };
+      });
+
+      const response = await api.post('/calling/records/bulk', { records });
+
+      toast({
+        title: "Import Complete",
+        description: response.data.message
+      });
+
+      if (response.data.errors) {
+        setImportStatus({
+          success: true,
+          message: `Imported ${response.data.count} records.`,
+          errors: response.data.errors
+        });
+      } else {
+        setImportStatus(null);
+        setShowImportDialog(false);
+      }
+
+      fetchStatistics();
+      fetchTodayRecords();
+    } catch (error: any) {
+      setImportStatus({ error: true, message: error.response?.data?.error || error.message });
+      toast({ title: "Import Failed", description: error.response?.data?.error || error.message, variant: "destructive" });
+    } finally {
+      setImporting(false);
+      event.target.value = ''; // Reset file input
+    }
   };
 
-  const downloadTemplate = () => {
+  const downloadTemplate = async () => {
     const template = [
       { 'User ID': 'FIN001', 'Date': new Date().toISOString().split('T')[0], 'Dialed': 100, 'Connected': 50, 'Time (Min)': 180, 'Leads': 2 }
     ];
-    const ws = XLSX.utils.json_to_sheet(template);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Template");
-    XLSX.writeFile(wb, "Calling_Upload_Template.xlsx");
+    await downloadWorkbook({ name: "Template", objects: template }, "Calling_Upload_Template.xlsx");
   };
 
   const getPerformanceColor = (rate) => {

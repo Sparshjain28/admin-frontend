@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, Download, Eye, FileText, Filter, Loader2, Search, X, Zap } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { downloadWorkbook } from '@/lib/spreadsheet';
 import { toast } from 'sonner';
 import { api, API_URL, getAuthHeaders } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -548,10 +548,10 @@ export default function PDDTracking() {
       'RC Checked On': rtoById.get(loan.id)?.rc_checked_at ? istDateTime(rtoById.get(loan.id).rc_checked_at) : '',
       'RTO Last Checked': rtoById.get(loan.id)?.last_checked_at ? istDateTime(rtoById.get(loan.id).last_checked_at) : '',
     }));
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'PDD Management');
-    XLSX.writeFile(wb, `PDD_Management_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    await downloadWorkbook(
+      { name: 'PDD Management', objects: rows },
+      `PDD_Management_${new Date().toISOString().slice(0, 10)}.xlsx`
+    );
     } catch {
       toast.error('Failed to export PDD records. Please try again.');
     } finally {

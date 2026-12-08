@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Search, Plus, X, Upload, Trash2, ChevronDown, PackageSearch, CheckCircle, AlertCircle, Shield, Lock, Download, Eye, EyeOff, Gift, Building2, Pencil, LayoutList, LayoutGrid } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { downloadWorkbook, parseSpreadsheetFile } from '@/lib/spreadsheet';
 import { toast } from 'sonner';
 import { BranchFormTable } from '@/components/BranchFormTable';
 import { API_URL, API_BASE_URL, getAuthHeaders, resolveImageUrl } from '@/lib/api';
@@ -517,53 +517,42 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
     const data = [
       { 'CAT SA': 'TCS', 'CAT A': 'Infosys', 'CAT B': 'Wipro', 'CAT C': 'HCL', 'CAT D': 'Tech Mahindra', 'CAT G': 'Government' }
     ];
-    const worksheet = XLSX.utils.json_to_sheet(data);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'CompanyCategories');
-    XLSX.writeFile(workbook, 'Company_Category_Template.xlsx');
+    void downloadWorkbook({ name: 'CompanyCategories', objects: data }, 'Company_Category_Template.xlsx');
   };
 
-  const handleCompanyExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCompanyExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = evt => {
-      try {
-        const bstr = evt.target?.result;
-        const wb = XLSX.read(bstr, { type: 'binary' });
-        const wsname = wb.SheetNames[0];
-        const ws = wb.Sheets[wsname];
-        const data = XLSX.utils.sheet_to_json<any>(ws);
-        const categories: string[] = [];
-        data.forEach(row => {
-          Object.entries(row).forEach(([key, val]) => {
-            if (val !== undefined && val !== null) {
-              const strVal = String(val).trim();
-              if (strVal) {
-                const headerKey = key.trim();
-                if (headerKey.toUpperCase().startsWith('CAT') || headerKey.toLowerCase().includes('category') || headerKey.toLowerCase().includes('company')) {
-                  categories.push(`${headerKey}: ${strVal}`);
-                } else {
-                  categories.push(strVal);
-                }
+    try {
+      const data = await parseSpreadsheetFile(file);
+      const categories: string[] = [];
+      data.forEach(row => {
+        Object.entries(row).forEach(([key, val]) => {
+          if (val !== undefined && val !== null) {
+            const strVal = String(val).trim();
+            if (strVal) {
+              const headerKey = key.trim();
+              if (headerKey.toUpperCase().startsWith('CAT') || headerKey.toLowerCase().includes('category') || headerKey.toLowerCase().includes('company')) {
+                categories.push(`${headerKey}: ${strVal}`);
+              } else {
+                categories.push(strVal);
               }
             }
-          });
+          }
         });
-        if (categories.length > 0) {
-          setForm(prev => ({
-            ...prev,
-            companyCategories: Array.from(new Set([...prev.companyCategories, ...categories])),
-          }));
-          toast.success(`Loaded ${categories.length} company categories from Excel.`);
-        } else {
-          toast.error('No company categories found in the uploaded file.');
-        }
-      } catch {
-        toast.error('Failed to parse Excel file.');
+      });
+      if (categories.length > 0) {
+        setForm(prev => ({
+          ...prev,
+          companyCategories: Array.from(new Set([...prev.companyCategories, ...categories])),
+        }));
+        toast.success(`Loaded ${categories.length} company categories from Excel.`);
+      } else {
+        toast.error('No company categories found in the uploaded file.');
       }
-    };
-    reader.readAsBinaryString(file);
+    } catch {
+      toast.error('Failed to parse Excel file.');
+    }
     if (companyExcelRef.current) companyExcelRef.current.value = '';
   };
 

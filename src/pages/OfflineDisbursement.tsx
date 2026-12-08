@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Save, Car, FileText, User, AlertTriangle, Loader2, Download } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { downloadWorkbook } from '@/lib/spreadsheet';
 import { toast } from 'sonner';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -129,7 +129,7 @@ export default function OfflineDisbursement() {
       const usersData = await usersRes.json();
       const usersList = Array.isArray(usersData) ? usersData : (usersData.data || []);
 
-      const ws = XLSX.utils.aoa_to_sheet([
+      const mainRows = [
         [
           'Disbursed Date',
           'Channel Code',
@@ -146,9 +146,7 @@ export default function OfflineDisbursement() {
           'Channel Number',
           'PDD Status'
         ]
-      ]);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Template");
+      ];
 
       // Prepare Reference Data Sheet
       const referenceData = [
@@ -184,21 +182,24 @@ export default function OfflineDisbursement() {
         ]);
       }
 
-      const wsRef = XLSX.utils.aoa_to_sheet(referenceData);
-
-      // Adjust column widths for reference sheet
-      wsRef['!cols'] = [
-        { wch: 30 }, // Name
-        { wch: 20 }, // Channel Code
-        { wch: 25 }, // Case Type
-        { wch: 5 },  // Gap
-        { wch: 30 }  // Lender Name
-      ];
-
-      XLSX.utils.book_append_sheet(wb, wsRef, "Reference Data");
-
-      // Generate buffer and trigger download
-      XLSX.writeFile(wb, "offline_disbursement_template.xlsx");
+      // Generate and trigger download
+      await downloadWorkbook(
+        [
+          { name: "Template", aoa: mainRows, headerBold: true },
+          {
+            name: "Reference Data",
+            aoa: referenceData,
+            columns: [
+              { width: 30 },
+              { width: 20 },
+              { width: 25 },
+              { width: 5 },
+              { width: 30 }
+            ]
+          }
+        ],
+        "offline_disbursement_template.xlsx"
+      );
       toast.success('Template downloaded with reference data!');
     } catch (error: any) {
       toast.error('Failed to download template: ' + error.message);

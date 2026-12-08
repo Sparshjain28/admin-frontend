@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
-import * as XLSX from 'xlsx';
+import { downloadWorkbook } from '@/lib/spreadsheet';
 import { API_URL, API_BASE_URL, getAuthHeaders } from '@/lib/api';
 import { collectBankFilterSubcategories } from '@/lib/bankSubcategories';
 
@@ -468,29 +468,30 @@ export default function BankManagement() {
       ]
     ];
 
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...sampleRows]);
-
-    // Column widths
-    ws['!cols'] = [
-      { wch: 7 },  // Sr No.
-      { wch: 22 }, // Branch Name
-      { wch: 22 }, // Location
-      { wch: 10 }, // Geo Limit
-      { wch: 18 }, // SM Name
-      { wch: 14 }, // SM Number
-      { wch: 18 }, // ASM Name
-      { wch: 14 }, // ASM Number
-      { wch: 16 }, // New Car Purchase
-      { wch: 16 }, // Used Car Purchase
-      { wch: 20 }, // Used Car Refinance Up
-      { wch: 18 }, // Used Car BT/Top Up
-      { wch: 18 }, // Bank Name
-      { wch: 10 }  // Status
-    ];
-
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Branch Import Template');
-    XLSX.writeFile(wb, 'bank_branch_import_template.xlsx');
+    void downloadWorkbook(
+      {
+        name: 'Branch Import Template',
+        aoa: [headers, ...sampleRows],
+        headerBold: true,
+        columns: [
+          { width: 7 },  // Sr No.
+          { width: 22 }, // Branch Name
+          { width: 22 }, // Location
+          { width: 10 }, // Geo Limit
+          { width: 18 }, // SM Name
+          { width: 14 }, // SM Number
+          { width: 18 }, // ASM Name
+          { width: 14 }, // ASM Number
+          { width: 16 }, // New Car Purchase
+          { width: 16 }, // Used Car Purchase
+          { width: 20 }, // Used Car Refinance Up
+          { width: 18 }, // Used Car BT/Top Up
+          { width: 18 }, // Bank Name
+          { width: 10 }  // Status
+        ],
+      },
+      'bank_branch_import_template.xlsx'
+    );
     toast.success('Template downloaded successfully');
   };
 
@@ -513,10 +514,10 @@ export default function BankManagement() {
       'Status': branch.status
     }));
 
-    const ws = XLSX.utils.json_to_sheet(exportData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Bank Branches');
-    XLSX.writeFile(wb, `bank_branches_${new Date().toISOString().split('T')[0]}.xlsx`);
+    void downloadWorkbook(
+      { name: 'Bank Branches', objects: exportData },
+      `bank_branches_${new Date().toISOString().split('T')[0]}.xlsx`
+    );
 
     toast.success('Excel file exported successfully');
   };

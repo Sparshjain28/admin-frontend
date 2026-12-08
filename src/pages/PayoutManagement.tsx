@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import * as XLSX from 'xlsx';
+import { downloadWorkbook } from '@/lib/spreadsheet';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { 
     Gift, CreditCard, TrendingUp, Clock, CheckCircle2, XCircle, RefreshCw, Send, X, Calculator, HelpCircle, Info, Plus, Edit2, Calendar, ChevronLeft, ChevronRight, Download, Save, Upload, Search,
@@ -886,10 +886,10 @@ export default function PayoutManagement() {
                             'Advisor New Base Payout (%)': parseFloat(d.advisorTotal ?? d.advisorBase) || 0,
                         };
                     });
-                    const worksheet = XLSX.utils.json_to_sheet(rows);
-                    const workbook = XLSX.utils.book_new();
-                    XLSX.utils.book_append_sheet(workbook, worksheet, 'Bonus');
-                    XLSX.writeFile(workbook, `bonus_filtered_${new Date().toISOString().split('T')[0]}.xlsx`);
+                    await downloadWorkbook(
+                        { name: 'Bonus', objects: rows },
+                        `bonus_filtered_${new Date().toISOString().split('T')[0]}.xlsx`
+                    );
                 }
                 toast.success('Filtered Excel exported successfully!');
             } catch { toast.error('Export failed.'); }
@@ -1703,7 +1703,7 @@ toast.error(error.message || "Failed to submit payout request. Please try again.
         toast.success("CSV download started!");
     };
 
-    const handleDownloadExcel = () => {
+    const handleDownloadExcel = async () => {
         try {
             const activeLenders = lendersRewardsList.filter(l => selectedLenders.includes(l.id));
             if (activeLenders.length === 0) {
@@ -1736,13 +1736,9 @@ toast.error(error.message || "Failed to submit payout request. Please try again.
                 };
             });
 
-            const worksheet = XLSX.utils.json_to_sheet(excelRows);
-            const workbook = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(workbook, worksheet, 'Lender Payout Rates');
-
             // Save the file
             const fileName = `lender_payout_rates_${activeRewardCategory}_${new Date().toISOString().split('T')[0]}.xlsx`;
-            XLSX.writeFile(workbook, fileName);
+            await downloadWorkbook({ name: 'Lender Payout Rates', objects: excelRows }, fileName);
             toast.success("Excel sheet downloaded successfully!");
         } catch (error) {
 toast.error("Failed to export data to Excel.");
