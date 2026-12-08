@@ -30,7 +30,7 @@ const FILE_KIND_LABELS: Record<string, string> = {
   aadhaar_front: 'Aadhaar front', aadhaar_back: 'Aadhaar back', pan_front: 'PAN front', pan_back: 'PAN back',
   office_photo: 'Office photo', registration: 'Registration document', authority: 'Authority proof',
   gst_udyam_doc: 'GST / Udyam document', signed_agreement: 'Signed agreement',
-  aadhaar_digilocker: 'Aadhaar (DigiLocker)', pan_digilocker: 'PAN (DigiLocker)', udyam_certificate: 'Udyam certificate (from the Udyam portal)',
+  aadhaar_digilocker: 'Aadhaar (DigiLocker)', pan_digilocker: 'PAN (DigiLocker)', udyam_certificate: 'Udyam certificate (from the Udyam portal)', business_pan_card: 'Business PAN card',
 };
 // How the KYC was done, for the note when no Aadhaar document image is stored.
 const KYC_SOURCE_LABELS: Record<string, string> = { digilocker: 'DigiLocker', aadhaar_otp: 'Aadhaar OTP', existing: 'the applicant\'s profile', new: 'typed details' };
@@ -513,6 +513,20 @@ function Detail({ id }: { id: string }) {
                         ))}
                       </div>
                     </details>
+                  )}
+                  {((s === 'pan' && app.data.pan?.manual) || (s === 'business_details' && app.data.business_details?.entity_pan_verified?.manual)) && (
+                    <div className="flex justify-between gap-3 text-xs">
+                      <span className="text-muted-foreground">Verified by</span>
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">api-manual</span>
+                    </div>
+                  )}
+                  {s === 'business_details' && app.data.business_details?.entity_pan_verified?.card_file_id && (
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      <button type="button" className="inline-flex items-center gap-1 text-xs text-primary"
+                        onClick={() => openDsaFile(app.data.business_details.entity_pan_verified.card_file_id, FILE_KIND_LABELS.business_pan_card).catch((e) => toast.error(e.message))}>
+                        <ExternalLink size={12} />View the business PAN card
+                      </button>
+                    </div>
                   )}
                   {s === 'gst_udyam' && app.data.gst_udyam?.udyam_verified?.via && (
                     <div className="flex justify-between gap-3 text-xs">

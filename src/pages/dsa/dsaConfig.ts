@@ -177,7 +177,7 @@ export function summaryRows(step: string, d: any): [string, string][] {
   switch (step) {
     case 'display_name': rows.push(['Display name', d.display_name]); break;
     case 'pan':
-      rows.push(['PAN', d.pan_number], ['Name (from PAN, locked)', d.legal_name], ['Verified', verifiedText(d)]);
+      rows.push(['PAN', d.pan_number], [d.manual ? 'Name (from Aadhaar)' : 'Name (from PAN, locked)', d.legal_name], ['Verified', verifiedText(d)]);
       break;
     case 'kyc':
       rows.push([d.name_locked ? 'Name (from PAN, locked)' : 'Name (as per Aadhaar)', d.full_name], ['Date of birth', d.dob], ['Gender', d.gender],
@@ -201,7 +201,7 @@ export function summaryRows(step: string, d: any): [string, string][] {
     // ── Firm steps ──────────────────────────────────────────────
     case 'business_details':
       rows.push(['Business type', d.business_type]);
-      if (d.entity_pan) rows.push(['Legal name (from PAN, locked)', d.legal_name], ['Business PAN', d.entity_pan], ['Business PAN verified', verifiedText(d.entity_pan_verified)]);
+      if (d.entity_pan) rows.push([d.entity_pan_verified?.manual ? 'Legal name (typed by the applicant)' : 'Legal name (from PAN, locked)', d.legal_name], ['Business PAN', d.entity_pan], ['Business PAN verified', verifiedText(d.entity_pan_verified)]);
       break;
     case 'gst_udyam': {
       rows.push(['GST', d.gst_choice === 'Has GST' ? 'Yes' : d.gst_choice ? 'No (Udyam)' : '']);
@@ -255,6 +255,7 @@ function verifiedText(d: any): string {
   if (d.verified_by === 'not_checked') return 'Not checked. Reviewer: check the Udyam registration';
   if (d.verified_by === 'reviewer_pending') return 'Not verified: saved by a reviewer without the bank check (not the payout account yet)';
   if (d.source === 'upload' && !d.verified) return 'Not verified: read from uploaded photos (reviewer to check the photos)';
+  if (d.manual) return 'api-manual: PAN services were down, not checked. Reviewer: check the PAN card';
   if (!d.verified) return 'No';
   if (d.verified_by === 'existing') return 'Yes (already verified on your profile)';
   if (d.source === 'aadhaar_otp' && d.verified_by !== 'mock') return 'Yes (Aadhaar OTP, tied to the PAN)';

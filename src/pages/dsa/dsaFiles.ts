@@ -37,7 +37,7 @@ export async function openDsaFile(fileId: number | string, label?: string): Prom
   }
 }
 
-export type DsaFileKind = 'registration' | 'authority' | 'office_photo' | 'gst_udyam_doc' | 'aadhaar_front' | 'aadhaar_back' | 'pan_front' | 'pan_back';
+export type DsaFileKind = 'registration' | 'authority' | 'office_photo' | 'gst_udyam_doc' | 'business_pan_card' | 'aadhaar_front' | 'aadhaar_back' | 'pan_front' | 'pan_back';
 // extra: more form fields sent with the file, such as the place an office photo was taken.
 export async function uploadDsaFile(path: string, kind: DsaFileKind, file: File, extra: Record<string, string | number> = {}): Promise<{ id: number; name: string; size: number }> {
   const base = API_URL;
