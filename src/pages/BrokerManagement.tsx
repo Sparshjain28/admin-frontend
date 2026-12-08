@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface DsaUser {
   id: number;
@@ -55,6 +56,7 @@ interface AssignableStaff {
 
 export default function BrokerManagement() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'assigned' | 'unassigned'>('all');
@@ -233,14 +235,16 @@ export default function BrokerManagement() {
               Bulk Assign ({selectedDsaIds.size})
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => navigate('/dsa-applications')}
-            className="inline-flex items-center gap-2 px-4 py-2 border border-border bg-card text-foreground font-semibold rounded-xl text-sm hover:bg-muted transition-colors"
-          >
-            <FileText size={15} />
-            DSA Applications
-          </button>
+          {user?.can_review_dsa_applications && (
+            <button
+              type="button"
+              onClick={() => navigate('/dsa-applications')}
+              className="inline-flex items-center gap-2 px-4 py-2 border border-border bg-card text-foreground font-semibold rounded-xl text-sm hover:bg-muted transition-colors"
+            >
+              <FileText size={15} />
+              DSA Applications
+            </button>
+          )}
         </div>
       </div>
 

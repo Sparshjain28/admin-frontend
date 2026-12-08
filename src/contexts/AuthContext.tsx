@@ -40,6 +40,8 @@ export interface AppUser {
   refer_code?: string;
   photo_path?: string | null;
   must_change_mpin?: boolean;
+  /** Admin, or a user the server names as a DSA application reviewer. */
+  can_review_dsa_applications?: boolean;
 }
 
 interface AuthContextType {

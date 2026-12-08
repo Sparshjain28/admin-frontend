@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import React, { Suspense, lazy, useEffect } from "react";
 import { cleanupDigilocker } from "@/lib/digilockerCleanup";
-import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth, type AppUser } from "@/contexts/AuthContext";
 import { WEB_COOKIE_AUTH_ENABLED } from "@/lib/api";
 import { useScreenshotProtection } from "@/hooks/useScreenshotProtection";
 import DashboardLayout from "@/components/DashboardLayout";
@@ -108,7 +108,10 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <DashboardLayout>{children}</DashboardLayout>;
 }
 
-function RoleProtectedRoute({ children, allowedRoles }: { children: React.ReactNode; allowedRoles: string[] }) {
+// DSA applications: admin, or a user the server names as a reviewer (the server checks every request too).
+const canReviewDsaApps = (user: AppUser) => user.role === 'admin' || Boolean(user.can_review_dsa_applications);
+
+function RoleProtectedRoute({ children, allowedRoles, allowUser }: { children: React.ReactNode; allowedRoles: string[]; allowUser?: (user: AppUser) => boolean }) {
   const { user, isLoading } = useAuth();
 
   if (isLoading) return (
@@ -122,7 +125,7 @@ function RoleProtectedRoute({ children, allowedRoles }: { children: React.ReactN
 
   if (!user) return <Navigate to="/login" replace />;
   const normalizedRole = user.role?.toLowerCase() || '';
-  if (!allowedRoles.includes(normalizedRole)) {
+  if (!allowedRoles.includes(normalizedRole) && !allowUser?.(user)) {
     if (normalizedRole === 'loan_operations') return <Navigate to="/loan-ops/dashboard" replace />;
     if (normalizedRole === 'operation_team' || normalizedRole === 'ops_team') return <Navigate to="/ops/dashboard" replace />;
     if (normalizedRole === 'accountant') return <Navigate to="/accountant/dashboard" replace />;
@@ -335,7 +338,7 @@ function AppRoutes() {
 
         <Route path="/users" element={<RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}><UserManagement /></RoleProtectedRoute>} />
         <Route path="/banks" element={<RoleProtectedRoute allowedRoles={['admin']}><BankManagement /></RoleProtectedRoute>} />
-        <Route path="/brokers" element={<RoleProtectedRoute allowedRoles={['admin']}><BrokerManagement /></RoleProtectedRoute>} />
+        <Route path="/brokers" element={<RoleProtectedRoute allowedRoles={['admin', 'sales_manager']}><BrokerManagement /></RoleProtectedRoute>} />
         <Route path="/brokers/:id/performance" element={<RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}><DsaPerformance /></RoleProtectedRoute>} />
         <Route path="/brokers/:id/profile" element={<RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}><DsaProfile /></RoleProtectedRoute>} />
         <Route path="/branches" element={<RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}><BranchManagement /></RoleProtectedRoute>} />
@@ -425,14 +428,14 @@ function AppRoutes() {
             <ProfileSetup />
           </RoleProtectedRoute>
         } />
-        {/* The list is open to everyone who can start an application (non reviewers see status only). Details are admin / sales manager only. */}
+        {/* Reviewers (admin and the users the server names) see every application; the ops roles see the status of their invites only. */}
         <Route path="/dsa-applications" element={
-          <RoleProtectedRoute allowedRoles={['admin', 'sales_manager', 'operation_team', 'ops_team', 'loan_operations']}>
+          <RoleProtectedRoute allowedRoles={['operation_team', 'ops_team', 'loan_operations']} allowUser={canReviewDsaApps}>
             <DsaApplications />
           </RoleProtectedRoute>
         } />
         <Route path="/dsa-applications/:id" element={
-          <RoleProtectedRoute allowedRoles={['admin', 'sales_manager']}>
+          <RoleProtectedRoute allowedRoles={[]} allowUser={canReviewDsaApps}>
             <DsaApplications />
           </RoleProtectedRoute>
         } />
