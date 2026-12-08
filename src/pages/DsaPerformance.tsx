@@ -693,7 +693,7 @@ export default function DsaPerformance() {
               </p>
               <div className="flex items-center justify-between text-[11px] text-muted-foreground mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 border-t border-border/60">
                 <span className="truncate">
-                  {selectedCategory === 'Credit Card' ? 'Cards sourced by DSA' : 'Cases sourced by DSA'}
+                  {selectedCategory === 'Credit Card' ? 'Cards sourced by DSA' : 'Cases by DSA & team'}
                 </span>
                 <span className="text-primary font-semibold flex items-center gap-0.5 shrink-0 group-hover:translate-x-0.5 transition-transform">
                   View all <ChevronRight size={11} />
