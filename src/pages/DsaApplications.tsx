@@ -30,7 +30,7 @@ const FILE_KIND_LABELS: Record<string, string> = {
   aadhaar_front: 'Aadhaar front', aadhaar_back: 'Aadhaar back', pan_front: 'PAN front', pan_back: 'PAN back',
   office_photo: 'Office photo', registration: 'Registration document', authority: 'Authority proof',
   gst_udyam_doc: 'GST / Udyam document', signed_agreement: 'Signed agreement',
-  aadhaar_digilocker: 'Aadhaar (DigiLocker)', pan_digilocker: 'PAN (DigiLocker)',
+  aadhaar_digilocker: 'Aadhaar (DigiLocker)', pan_digilocker: 'PAN (DigiLocker)', udyam_certificate: 'Udyam certificate (from the Udyam portal)',
 };
 // How the KYC was done, for the note when no Aadhaar document image is stored.
 const KYC_SOURCE_LABELS: Record<string, string> = { digilocker: 'DigiLocker', aadhaar_otp: 'Aadhaar OTP', existing: 'the applicant\'s profile', new: 'typed details' };
@@ -501,6 +501,19 @@ function Detail({ id }: { id: string }) {
                   {summaryRows(s, app.data[s]).map(([k, v]) => (
                     <div key={k} className="flex justify-between gap-3 text-xs"><span className="text-muted-foreground">{k}</span><span className="text-right text-foreground">{v}</span></div>
                   ))}
+                  {s === 'bank' && (app.data.bank?.ifsc_details || app.data.bank?.verification_status) && (
+                    <details className="pt-1 text-xs">
+                      <summary className="cursor-pointer font-medium text-primary">Everything the bank check returned</summary>
+                      <div className="mt-2 space-y-1 rounded-lg bg-muted/40 p-3">
+                        {recordRows({
+                          verification_status: app.data.bank.verification_status, bank_remark: app.data.bank.bank_response, bank_reference_no: app.data.bank.bank_rrn,
+                          name_match: app.data.bank.name_match, penny_drop: app.data.bank.is_penny_drop, ifsc_details: app.data.bank.ifsc_details, verified_at: app.data.bank.verified_at,
+                        }).map(([k, v]) => (
+                          <div key={k} className="flex justify-between gap-3"><span className="text-muted-foreground">{k}</span><span className="max-w-[60%] break-words text-right text-foreground">{v}</span></div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
                   {s === 'gst_udyam' && (app.data.gst_udyam?.gst || app.data.gst_udyam?.udyam) && (
                     <details className="pt-1 text-xs">
                       <summary className="cursor-pointer font-medium text-primary">
@@ -518,6 +531,14 @@ function Detail({ id }: { id: string }) {
                       <button type="button" className="inline-flex items-center gap-1 text-xs text-primary"
                         onClick={() => openDsaFile(app.data.gst_udyam.document_file_id, app.data.gst_udyam.gst_choice === 'Has GST' ? 'GST document' : 'Udyam document').catch((e) => toast.error(e.message))}>
                         <ExternalLink size={12} />View the {app.data.gst_udyam.gst_choice === 'Has GST' ? 'GST' : 'Udyam'} document
+                      </button>
+                    </div>
+                  )}
+                  {s === 'gst_udyam' && app.data.gst_udyam?.udyam_certificate_file_id && (
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      <button type="button" className="inline-flex items-center gap-1 text-xs text-primary"
+                        onClick={() => openDsaFile(app.data.gst_udyam.udyam_certificate_file_id, FILE_KIND_LABELS.udyam_certificate).catch((e) => toast.error(e.message))}>
+                        <ExternalLink size={12} />View the Udyam certificate (from the Udyam portal)
                       </button>
                     </div>
                   )}

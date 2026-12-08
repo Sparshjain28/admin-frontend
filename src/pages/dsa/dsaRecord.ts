@@ -3,7 +3,8 @@ export const recordRows = (obj: any, prefix = ''): [string, string][] => {
   const out: [string, string][] = [];
   const label = (k: string) => `${prefix}${k.replace(/_/g, ' ')}`.replace(/^./, (ch) => ch.toUpperCase());
   Object.entries(obj || {}).forEach(([k, v]) => {
-    if (v === null || v === undefined || v === '') return;
+    // Which outside service answered is never shown (older records keep it in `provider`).
+    if (k === 'provider' || v === null || v === undefined || v === '') return;
     if (Array.isArray(v)) {
       if (v.length === 0) return;
       if (v.every((x) => typeof x !== 'object')) out.push([label(k), v.join(', ')]);

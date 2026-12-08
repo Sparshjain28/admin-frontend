@@ -235,11 +235,18 @@ export function summaryRows(step: string, d: any): [string, string][] {
     case 'bank':
       // The full number only comes in the reviewer's response; the applicant's own view only has the last 4.
       rows.push(['Account', d.account_number || (d.account_last4 ? `XXXXXX${d.account_last4}` : '')], ['IFSC', d.ifsc], ['Holder', d.holder_name],
-        ['Bank', [d.bank_name, d.branch].filter(Boolean).join(' · ')], ['Verified', verifiedText(d)]);
+        ['Bank', [d.bank_name, d.branch].filter(Boolean).join(' · ')], ['Verified', verifiedText(d)], ['Name match', nameMatchText(d.name_match)]);
       break;
     default: break;
   }
   return rows.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)]);
+}
+
+// The bank's match of the account holder name against the name we expected (PAN name, or the business name).
+function nameMatchText(m: any): string {
+  if (!m || typeof m.is_name_match !== 'boolean') return '';
+  const score = m.score ? ` (score ${m.score})` : '';
+  return m.is_name_match ? `Matches ${m.expected_name || 'the expected name'}${score}` : `Does not match ${m.expected_name || 'the expected name'}${score}. Reviewer: check`;
 }
 
 function verifiedText(d: any): string {

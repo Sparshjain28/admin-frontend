@@ -8,7 +8,8 @@ import { toast } from 'sonner';
 import { CardFront, CardBack } from '@/components/IDCard';
 import { PhoneChangeDialog } from '@/components/PhoneChangeDialog';
 import html2canvas from 'html2canvas';
-import { cleanupDigilocker } from '@/lib/digilockerCleanup';
+import { useSigncareDigilocker } from '@/hooks/useSigncareDigilocker';
+import DigiLockerButton from '@/components/DigiLockerButton';
 
 
 function formatDisplayDate(dateStr?: any) {
@@ -70,10 +71,72 @@ export default function UserProfile() {
   // (PAN via /kyc/verify-pan, Aadhaar via a separate OTP flow). Added the
   // same widget so an existing user can (re-)verify via DigiLocker too,
   // without removing the manual paths.
-  const [digilockerStatus, setDigilockerStatus] = useState<string>('Initializing DigiLocker...');
   const [digilockerVerified, setDigilockerVerified] = useState(false);
   const { url: resolvedPhotoUrl } = useProtectedUploadUrl(profile?.photo_path);
   const needsReKycRef = useRef(false);
+
+  // DigiLocker (SignCare): opened on the button, for the user's mobile number. A user whose KYC method was never recorded
+  // verifies again (the server records it from DigiLocker itself); everyone else fills the Aadhaar and PAN from it.
+  const digilocker = useSigncareDigilocker({
+    initPath: '/auth/digilocker/web/init',
+    fetchPath: () => (needsReKycRef.current ? '/auth/digilocker/web/re-verify' : '/auth/digilocker/web/fetch'),
+    initBody: () => (profile?.phone ? { mobile: profile.phone } : {}),
+    onError: (msg) => toast.error(msg),
+    onResult: async (fetchRes: any) => {
+      try {
+        if (needsReKycRef.current) {
+          toast.success('KYC verified again via DigiLocker!');
+          setDigilockerVerified(true);
+          setProfile(await api.get('/auth/profile?t=' + Date.now()));
+          return;
+        }
+        if (!(fetchRes?.success && (fetchRes.aadhaarData || fetchRes.panData))) {
+          throw new Error(fetchRes?.error || 'Failed to fetch details from DigiLocker');
+        }
+        let anyVerified = false;
+
+        if (fetchRes.aadhaarData) {
+          const aadhaar = fetchRes.aadhaarData;
+          const effectiveAadhaarNum = aadhaar.masked_aadhaar || undefined;
+          try {
+            await api.put('/auth/profile', {
+              full_name: aadhaar.full_name || undefined,
+              aadhaar_number: effectiveAadhaarNum,
+              aadhaar_data: { ...aadhaar, source: 'digilocker' },
+              aadhaar_verified: true,
+              date_of_birth: aadhaar.dob || undefined,
+              gender: aadhaar.gender === 'M' ? 'Male' : aadhaar.gender === 'F' ? 'Female' : aadhaar.gender || undefined,
+              address_line1: aadhaar.full_address || undefined,
+              state: aadhaar.address?.state || undefined,
+              city: aadhaar.address?.dist || undefined,
+              pincode: aadhaar.zip || undefined,
+            });
+            setAadhaarNumber(effectiveAadhaarNum || '');
+            anyVerified = true;
+          } catch (e: any) {
+            toast.error(e.message || 'Failed to save Aadhaar details');
+          }
+        }
+
+        const pan = fetchRes.panData?.pan_number;
+        if (pan) {
+          const verified = await handleVerifyPan(pan);
+          anyVerified = anyVerified || !!verified;
+        }
+
+        if (!anyVerified) throw new Error('Failed to verify PAN/Aadhaar via DigiLocker');
+        toast.success('KYC details verified via DigiLocker!');
+        setDigilockerVerified(true);
+        setTimeout(() => {
+          api.get('/auth/profile?t=' + Date.now())
+            .then((data) => setProfile(data))
+            .catch(console.error);
+        }, 1000);
+      } catch (err: any) {
+        toast.error(err.message || 'Error fetching KYC details');
+      }
+    },
+  });
 
   useEffect(() => {
     api.get('/auth/profile?t=' + Date.now())
@@ -86,149 +149,6 @@ export default function UserProfile() {
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => {
-    let isMounted = true;
-    cleanupDigilocker('#userprofile-digilocker-btn-container');
-
-    const initSdk = async () => {
-      try {
-        setDigilockerStatus('Loading SDK script...');
-        const loadScript = () => new Promise((resolve) => {
-          if ((window as any).DigiboostSdk) return resolve(true);
-          const script = document.createElement('script');
-          script.src = 'https://cdn.jsdelivr.net/gh/surepassio/surepass-digiboost-web-sdk@latest/index.min.js';
-          script.onload = () => resolve(true);
-          script.onerror = () => resolve(false);
-          document.head.appendChild(script);
-        });
-
-        const scriptLoaded = await loadScript();
-        if (!isMounted) return;
-        if (!scriptLoaded) {
-          setDigilockerStatus('Error: Failed to load SDK from network.');
-          return;
-        }
-
-        setDigilockerStatus('Fetching secure token...');
-        const response = await api.post('/auth/digilocker/init', {});
-        if (!isMounted) return;
-
-        if (response.success && response.token) {
-          if (typeof (window as any).DigiboostSdk !== 'undefined') {
-            setDigilockerStatus('Ready!');
-
-            setTimeout(() => {
-              if (!isMounted) return;
-              const container = document.querySelector('#userprofile-digilocker-btn-container');
-              if (!container) return;
-
-              cleanupDigilocker('#userprofile-digilocker-btn-container');
-
-              (window as any).DigiboostSdk({
-                gateway: 'production',
-                token: response.token,
-                selector: '#userprofile-digilocker-btn-container',
-                style: {
-                  backgroundColor: "#2563EB",
-                  color: "white",
-                  padding: "10px 20px",
-                  borderRadius: "10px",
-                  fontSize: "13px",
-                  fontWeight: "600",
-                  width: "100%",
-                },
-                onSuccess: async (data: any) => {
-                  const fetchId = toast.loading('Fetching KYC details from DigiLocker...');
-                  try {
-                    if (needsReKycRef.current) {
-                      await api.post('/auth/digilocker/re-verify', { client_id: data.client_id });
-                      toast.success('KYC verified again via DigiLocker!', { id: fetchId });
-                      setDigilockerStatus('DigiLocker Verification Complete');
-                      setDigilockerVerified(true);
-                      setProfile(await api.get('/auth/profile?t=' + Date.now()));
-                      return;
-                    }
-                    const fetchRes = await api.post('/auth/digilocker/fetch', { client_id: data.client_id });
-                    if (fetchRes.success && (fetchRes.aadhaarData || fetchRes.panData)) {
-                      let anyVerified = false;
-
-                      if (fetchRes.aadhaarData) {
-                        const aadhaar = fetchRes.aadhaarData;
-                        const effectiveAadhaarNum = aadhaar.masked_aadhaar || aadhaar.aadhaar_number || undefined;
-                        try {
-                          await api.put('/auth/profile', {
-                            full_name: aadhaar.full_name || undefined,
-                            aadhaar_number: effectiveAadhaarNum,
-                            aadhaar_data: { ...aadhaar, source: 'digilocker' },
-                            aadhaar_verified: true,
-                            date_of_birth: aadhaar.dob || undefined,
-                            gender: aadhaar.gender === 'M' ? 'Male' : aadhaar.gender === 'F' ? 'Female' : aadhaar.gender || undefined,
-                            address_line1: aadhaar.full_address || undefined,
-                            state: aadhaar.state || aadhaar.address?.state || undefined,
-                            city: aadhaar.district || aadhaar.address?.dist || undefined,
-                            pincode: aadhaar.pin || aadhaar.address?.pc || aadhaar.zip || undefined,
-                          });
-                          setAadhaarNumber(effectiveAadhaarNum || '');
-                          anyVerified = true;
-                        } catch (e: any) {
-                          toast.error(e.message || 'Failed to save Aadhaar details');
-                        }
-                      }
-
-                      if (fetchRes.panData) {
-                        const pan = fetchRes.panData.pan_number || fetchRes.panData.pan || fetchRes.panData.id_number;
-                        if (pan) {
-                          const verified = await handleVerifyPan(pan);
-                          anyVerified = anyVerified || !!verified;
-                        }
-                      }
-
-                      if (anyVerified) {
-                        toast.success('KYC details verified via DigiLocker!', { id: fetchId });
-                        setDigilockerStatus('DigiLocker Verification Complete');
-                        setDigilockerVerified(true);
-                        setTimeout(() => {
-                          api.get('/auth/profile?t=' + Date.now())
-                            .then((data) => setProfile(data))
-                            .catch(console.error);
-                        }, 1000);
-                      } else {
-                        throw new Error(fetchRes.error || 'Failed to verify PAN/Aadhaar via DigiLocker');
-                      }
-                    } else {
-                      throw new Error(fetchRes.error || 'Failed to fetch details from DigiLocker');
-                    }
-                  } catch (err: any) {
-                    setDigilockerStatus(`Error: ${err.message || 'Failed to fetch KYC details'}`);
-                    toast.error(err.message || 'Error fetching KYC details', { id: fetchId });
-                  }
-                },
-                onFailure: (error: any) => {
-                  console.error("DigiLocker verification failed:", error);
-                  setDigilockerStatus(`Verification failed: ${error?.message || error || 'cancelled'}`);
-                  toast.error("DigiLocker verification failed or was cancelled.");
-                }
-              });
-            }, 100);
-          } else {
-            setDigilockerStatus("Error: DigiboostSdk is not defined on window.");
-          }
-        } else {
-          setDigilockerStatus(`Error: ${response.error || "Failed to init session"}`);
-        }
-      } catch (err: any) {
-        setDigilockerStatus(`Error: ${err.message || "Failed to start DigiLocker"}`);
-      }
-    };
-
-    initSdk();
-
-    return () => {
-      isMounted = false;
-      cleanupDigilocker('#userprofile-digilocker-btn-container');
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -534,11 +454,7 @@ export default function UserProfile() {
 
               {(!(kyc.pan_verified && kyc.aadhaar_verified) || needsReKycRef.current) && (
                 <>
-                  {/* Status text in its own div, never inside the SDK's
-                      mount container below — see Signup.tsx/ProfileSetup.tsx
-                      for why sharing that node with React was a problem. */}
-                  <div className="text-xs text-blue-600 font-medium text-center">{digilockerStatus}</div>
-                  <div id="userprofile-digilocker-btn-container" className="min-h-[44px] w-full border border-dashed border-blue-300 rounded-xl bg-blue-50/50" />
+                  <DigiLockerButton dl={digilocker} />
                   {digilockerVerified && (
                     <div className="w-full flex items-center justify-center gap-2 border border-green-300 rounded-xl py-2.5 bg-green-50 text-green-700 text-sm font-semibold">
                       <span>✅ Verified via DigiLocker</span>

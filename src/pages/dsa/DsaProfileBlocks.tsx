@@ -208,7 +208,7 @@ export function FirmBlock({ info }: { info: any }) {
       <Group title="Business proof" rows={summaryRows('business_proof', bp)}>
         {(bp.office_photo_file_ids || []).length > 0 && <div className="mt-2 flex flex-wrap gap-2">{(bp.office_photo_file_ids as number[]).map((id, i) => <Thumb key={id} id={id} label={`${photoSlotTitle((bp.office_photos || []).find((x: any) => x.id === id), i)} (${officePhotoNote((bp.office_photos || []).find((x: any) => x.id === id), fa)})`} />)}</div>}
       </Group>
-      <FileLinks items={[['GST / Udyam certificate', g.document_file_id], ...regDocsOf(bp).map((r): [string, number] => [r.type, r.file_id]), ['Authority proof', bp.authority_doc_file_id]]} />
+      <FileLinks items={[['GST / Udyam certificate', g.document_file_id], ['Udyam certificate (from the Udyam portal)', g.udyam_certificate_file_id], ...regDocsOf(bp).map((r): [string, number] => [r.type, r.file_id]), ['Authority proof', bp.authority_doc_file_id]]} />
 
       <ReadMore sections={[
         { title: 'Business details (all fields)', rows: recordRows(bd) },

@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { ArrowLeft } from 'lucide-react';
-import { cleanupDigilocker } from '@/lib/digilockerCleanup';
+import { useSigncareDigilocker } from '@/hooks/useSigncareDigilocker';
+import DigiLockerButton from '@/components/DigiLockerButton';
 
 export default function ProfileSetup() {
   const navigate = useNavigate();
@@ -39,11 +40,52 @@ export default function ProfileSetup() {
   const [aadhaarFilePath, setAadhaarFilePath] = useState('');
   
   const [loading, setLoading] = useState(false);
-  const [digilockerStatus, setDigilockerStatus] = useState<string>('Initializing DigiLocker...');
   // A persistent, unmissable confirmation that DigiLocker verification
   // actually completed — separate from the transient success toast and the
   // small status line, both easy to miss.
   const [digilockerVerified, setDigilockerVerified] = useState(false);
+  const phoneRef = useRef('');
+
+  // DigiLocker (SignCare): opened on the button, for the user's mobile number.
+  const digilocker = useSigncareDigilocker({
+    initPath: '/auth/digilocker/web/init',
+    fetchPath: '/auth/digilocker/web/fetch',
+    initBody: () => (phoneRef.current ? { mobile: phoneRef.current } : {}),
+    onError: (msg) => toast.error(msg),
+    onResult: async (fetchRes: any) => {
+      if (!fetchRes?.success) {
+        toast.error(fetchRes?.error || 'Failed to fetch Aadhaar details');
+        return;
+      }
+      if (fetchRes.aadhaarData) {
+        const aadhaar = fetchRes.aadhaarData;
+        setAadhaarData({ ...aadhaar, source: 'digilocker' });
+        if (aadhaar.full_name) {
+          const parts = aadhaar.full_name.split(' ');
+          setFirstName(parts[0] || '');
+          setLastName(parts.slice(1).join(' ') || '');
+        }
+        if (aadhaar.dob) setDob(aadhaar.dob);
+        if (aadhaar.gender) setGender(aadhaar.gender === 'M' ? 'Male' : aadhaar.gender === 'F' ? 'Female' : 'Other');
+        if (aadhaar.full_address) setFullAddress(aadhaar.full_address);
+        if (aadhaar.address?.state) setState(aadhaar.address.state);
+        if (aadhaar.address?.dist) setCity(aadhaar.address.dist);
+        if (aadhaar.zip) setPinCode(aadhaar.zip);
+      }
+
+      const pan = fetchRes.panData?.pan_number;
+      if (pan) {
+        const verified = await handlePANChange(pan);
+        setPanLockedByDigilocker(verified);
+      }
+
+      if (fetchRes.panFilePath) setPanFilePath(fetchRes.panFilePath);
+      if (fetchRes.aadhaarFilePath) setAadhaarFilePath(fetchRes.aadhaarFilePath);
+
+      toast.success('KYC details fetched successfully!');
+      setDigilockerVerified(true);
+    },
+  });
   const logo = '/Finonest%20logo.png';
 
   useEffect(() => {
@@ -62,6 +104,7 @@ export default function ProfileSetup() {
             setLastName(parts.slice(1).join(' ') || '');
           }
           setEmail(profile.email || '');
+          phoneRef.current = profile.phone || '';
           setDob(profile.kyc?.date_of_birth || '');
           setGender(profile.kyc?.gender || 'Male');
           setState(profile.kyc?.address?.state || '');
@@ -72,134 +115,6 @@ export default function ProfileSetup() {
         }
       })
       .catch(console.error);
-
-    let isMounted = true;
-    cleanupDigilocker('#digilocker-btn-container');
-
-    const initSdk = async () => {
-      try {
-        setDigilockerStatus('Loading SDK script...');
-        const loadScript = () => new Promise((resolve) => {
-          if ((window as any).DigiboostSdk) return resolve(true);
-          const script = document.createElement('script');
-          script.src = 'https://cdn.jsdelivr.net/gh/surepassio/surepass-digiboost-web-sdk@latest/index.min.js';
-          script.onload = () => resolve(true);
-          script.onerror = () => resolve(false);
-          document.head.appendChild(script);
-        });
-
-        const scriptLoaded = await loadScript();
-        if (!isMounted) return;
-        if (!scriptLoaded) {
-          setDigilockerStatus('Error: Failed to load SDK from network.');
-          return;
-        }
-
-        setDigilockerStatus('Fetching secure token...');
-        const response = await api.post('/auth/digilocker/init', {});
-        if (!isMounted) return;
-
-        if (response.success && response.token) {
-          if (typeof (window as any).DigiboostSdk !== 'undefined') {
-            setDigilockerStatus('Ready!');
-
-            setTimeout(() => {
-              if (!isMounted) return;
-              const container = document.querySelector('#digilocker-btn-container');
-              if (!container) return;
-
-              cleanupDigilocker('#digilocker-btn-container');
-
-              (window as any).DigiboostSdk({
-                gateway: 'production', 
-                token: response.token,
-                selector: '#digilocker-btn-container',
-                style: {
-                  backgroundColor: "#2563EB",
-                  color: "white",
-                  padding: "12px 24px",
-                  borderRadius: "12px",
-                  fontSize: "14px",
-                  fontWeight: "600",
-                  width: "100%",
-                  boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)",
-                  marginBottom: "16px"
-                },
-                onSuccess: async (data: any) => {
-                  const fetchId = toast.loading('Fetching Aadhaar details...');
-                  try {
-                    const fetchRes = await api.post('/auth/digilocker/fetch', { client_id: data.client_id });
-                    if (fetchRes.success) {
-                      if (fetchRes.aadhaarData) {
-                        const aadhaar = fetchRes.aadhaarData;
-                        setAadhaarData({ ...aadhaar, source: 'digilocker' });
-                        if (aadhaar.full_name) {
-                          const parts = aadhaar.full_name.split(' ');
-                          setFirstName(parts[0] || '');
-                          setLastName(parts.slice(1).join(' ') || '');
-                        }
-                        if (aadhaar.dob) setDob(aadhaar.dob);
-                        if (aadhaar.gender) setGender(aadhaar.gender === 'M' ? 'Male' : aadhaar.gender === 'F' ? 'Female' : 'Other');
-                        if (aadhaar.full_address) setFullAddress(aadhaar.full_address);
-                        
-                        const stateStr = aadhaar.state || aadhaar.address?.state;
-                        const distStr = aadhaar.district || aadhaar.address?.dist;
-                        const pcStr = aadhaar.pin || aadhaar.address?.pc || aadhaar.zip;
-                        if (stateStr) setState(stateStr);
-                        if (distStr) setCity(distStr);
-                        if (pcStr) setPinCode(pcStr);
-                      }
-                      
-                      if (fetchRes.panData) {
-                        const pan = fetchRes.panData.pan_number || fetchRes.panData.pan || fetchRes.panData.id_number;
-                        if (pan) {
-                          const verified = await handlePANChange(pan);
-                          setPanLockedByDigilocker(verified);
-                        }
-                      }
-
-                      if (fetchRes.panFilePath) setPanFilePath(fetchRes.panFilePath);
-                      if (fetchRes.aadhaarFilePath) setAadhaarFilePath(fetchRes.aadhaarFilePath);
-
-                      toast.success('KYC details fetched successfully!', { id: fetchId });
-                      setDigilockerStatus('DigiLocker Verification Complete');
-                      setDigilockerVerified(true);
-                    } else {
-                      throw new Error(fetchRes.error || 'Failed to fetch Aadhaar details');
-                    }
-                  } catch (err: any) {
-                    setDigilockerStatus(`Error: ${err.message || 'Failed to fetch KYC details'}`);
-                    toast.error(err.message || 'Error fetching Aadhaar details', { id: fetchId });
-                  }
-                },
-                onFailure: (error: any) => {
-                  console.error("Verification failed:", error);
-                  setDigilockerStatus(`Verification failed: ${error?.message || error || 'cancelled'}`);
-                  toast.error("DigiLocker verification failed or was cancelled.");
-                }
-              });
-            }, 100);
-          } else {
-            setDigilockerStatus("Error: DigiboostSdk is not defined on window.");
-            toast.error("Failed to load Digilocker SDK.");
-          }
-        } else {
-          setDigilockerStatus(`Error: ${response.error || "Failed to init session"}`);
-          toast.error(response.error || "Failed to initialize Digilocker session.");
-        }
-      } catch (err: any) {
-        console.error("Failed to init digilocker:", err);
-        setDigilockerStatus(`Error: ${err.message || "Failed to start Digilocker"}`);
-        toast.error(err.message || "Error starting Digilocker.");
-      }
-    };
-    
-    initSdk();
-
-    return () => {
-      isMounted = false;
-      cleanupDigilocker('#digilocker-btn-container');
-    };
   }, []);
   // Typing a PAN only edits the field and drops the verified state: it is verified when the user presses "Verify"
   // (handlePANChange below does the real verification; it is also what the DigiLocker callback calls).
@@ -336,24 +251,7 @@ export default function ProfileSetup() {
             </p>
           </div>
 
-          {/* digilockerStatus was being set throughout the flow (Loading,
-              Ready, Verification Complete, every error message) but this
-              container rendered a hardcoded "Initializing DigiLocker..."
-              string instead of the actual state — so none of those updates
-              were ever visible, and the user had no way to tell what was
-              happening or whether it had finished.
-              Also: the status text used to live INSIDE the same div the SDK
-              injects its button into, and that div's innerHTML was wiped
-              with a raw DOM call to make room for the SDK's button — this
-              silently fights with React the moment digilockerStatus changes
-              again (React still thinks a <span> lives in there and tries to
-              update it, while the real DOM now holds the SDK's own button),
-              which could make the button flicker, vanish, or never actually
-              settle. Status text now lives in its own sibling div that React
-              fully owns; the button container below is left completely
-              empty for the SDK to own outright. */}
-          <div className="text-xs text-blue-600 font-medium text-center mb-1">{digilockerStatus}</div>
-          <div id="digilocker-btn-container" className="min-h-[48px] w-full border border-dashed border-blue-300 rounded-xl mb-4 bg-blue-50/50" />
+          <DigiLockerButton dl={digilocker} className="mb-4" />
 
           {/* A status line inside the SDK's own button container is easy to
               miss (and that container's DOM is partly taken over by the
