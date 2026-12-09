@@ -1,7 +1,30 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { X, FileText, CheckCircle2, ShieldCheck, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { api } from '@/lib/api';
 import type { PaymentsHubItem } from './paymentsHubTypes';
+
+// Request statuses that still lock the bill limit (same list as the backend RC ledger).
+const OPEN_STATUSES = new Set([
+  'pending',
+  'bm_dsa_pending',
+  'bm_dsa_sm_pending',
+  'sales_manager_approval',
+  'accountant_approval',
+  'admin_approval',
+  'approved',
+]);
+
+const inr = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+interface RealBillBalance {
+  credit: number;
+  creditDate: string | null;
+  paidSoFar: number; // excluding this request
+  otherOpen: number; // excluding this request
+  otherOpenCount: number;
+  availableAfter: number; // credit − paid − other open − this request (negative = over the limit)
+}
 
 interface RcPaymentReviewModalProps {
   item: PaymentsHubItem | null;
@@ -23,6 +46,57 @@ export default function RcPaymentReviewModal({
   onOpenLedger,
 }: RcPaymentReviewModalProps) {
   if (!item) return null;
+
+  // Real bill balance from the loan's RC ledger (the same numbers as the RC Ledger page).
+  const [balance, setBalance] = useState<RealBillBalance | null>(null);
+  const [balanceState, setBalanceState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+
+  useEffect(() => {
+    let cancelled = false;
+    const loanId = item.loanId;
+    if (!loanId) {
+      setBalanceState('unavailable');
+      return;
+    }
+    setBalanceState('loading');
+    (async () => {
+      try {
+        const res: any = await api.get(`/accountant/loans/${loanId}/rc-ledger`);
+        const s = res?.summary;
+        if (cancelled) return;
+        if (!s || typeof s.creditsMapped !== 'number') {
+          setBalanceState('unavailable');
+          return;
+        }
+        const amt = Number(item.amount) || 0;
+        const thisRow = (Array.isArray(res.paymentRequests) ? res.paymentRequests : []).find(
+          (p: any) => Number(p?.id) === Number(item.rawId)
+        );
+        const thisStatus = String(thisRow?.status || '').toLowerCase();
+        // The ledger counts this request in "locked" (open) or "paid" (completed); take it out of those totals.
+        const thisIsOpen = Boolean(thisRow) && OPEN_STATUSES.has(thisStatus);
+        const thisIsPaid = Boolean(thisRow) && thisStatus === 'completed';
+        const paidSoFar = Math.max(0, Number(s.paidOut || 0) - (thisIsPaid ? amt : 0));
+        const otherOpen = Math.max(0, Number(s.lockedInRequests || 0) - (thisIsOpen ? amt : 0));
+        const otherOpenCount = Math.max(0, Number(s.openRequestsCount || 0) - (thisIsOpen ? 1 : 0));
+        const creditRow = (Array.isArray(res.ledgerRows) ? res.ledgerRows : []).find((r: any) => r?.rowType === 'credit');
+        setBalance({
+          credit: Number(s.creditsMapped || 0),
+          creditDate: creditRow?.date || null,
+          paidSoFar,
+          otherOpen,
+          otherOpenCount,
+          availableAfter: Number((Number(s.creditsMapped || 0) - paidSoFar - otherOpen - amt).toFixed(2)),
+        });
+        setBalanceState('ready');
+      } catch {
+        if (!cancelled) setBalanceState('unavailable');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [item.loanId, item.rawId, item.amount]);
 
   const rc = item.rcDetails || {
     billNumber: item.billNumber || '—',
@@ -58,11 +132,11 @@ export default function RcPaymentReviewModal({
   };
 
   const [checklist, setChecklist] = useState<Record<string, boolean>>({
-    amount_equals_fc: true,
-    financer_matches: true,
-    penny_drop_ok: true,
-    no_duplicate: true,
-    tally_ledger_ok: true,
+    amount_equals_fc: false,
+    financer_matches: false,
+    penny_drop_ok: false,
+    no_duplicate: false,
+    tally_ledger_ok: false,
   });
 
   const isAlreadyApproved =
@@ -221,32 +295,71 @@ export default function RcPaymentReviewModal({
                   <span className="font-bold text-slate-900 text-xs">
                     Bill {rc.billNumber} balance
                   </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Within limit
-                  </span>
+                  {balanceState === 'loading' ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Checking
+                    </span>
+                  ) : balanceState === 'ready' && balance ? (
+                    balance.availableAfter >= 0 ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Within limit
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                        Over limit
+                      </span>
+                    )
+                  ) : (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                      Balance unavailable
+                    </span>
+                  )}
                 </div>
-                <div className="space-y-1 text-xs">
-                  <div className="flex justify-between items-center text-slate-600">
-                    <span>Credit (mapped 05 Nov)</span>
-                    <span className="font-mono font-semibold text-slate-900">₹{rc.billTotalCredit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                {balanceState === 'ready' && balance ? (
+                  <div className="space-y-1 text-xs">
+                    <div className="flex justify-between items-center text-slate-600">
+                      <span>
+                        Credit
+                        {balance.creditDate
+                          ? ` (mapped ${new Date(balance.creditDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })})`
+                          : ''}
+                      </span>
+                      <span className="font-mono font-semibold text-slate-900">{inr(balance.credit)}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-slate-600">
+                      <span>Paid so far</span>
+                      <span className="font-mono font-semibold text-slate-900">{inr(balance.paidSoFar)}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-slate-600">
+                      <span>
+                        Other open{balance.otherOpenCount > 0 ? ` (${balance.otherOpenCount})` : ' - None'}
+                      </span>
+                      <span className="font-mono font-semibold text-slate-900">{inr(balance.otherOpen)}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-blue-700 font-semibold">
+                      <span>This request</span>
+                      <span className="font-mono">{inr(item.amount)}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-slate-900 pt-1.5 border-t border-slate-200 font-bold">
+                      <span>Available after</span>
+                      <span className={`font-mono font-bold ${balance.availableAfter < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                        {inr(balance.availableAfter)}
+                      </span>
+                    </div>
+                    {balance.availableAfter < 0 && (
+                      <p className="text-[11px] font-semibold text-rose-700">
+                        This request is over the bill limit by {inr(Math.abs(balance.availableAfter))}.
+                      </p>
+                    )}
                   </div>
-                  <div className="flex justify-between items-center text-slate-600">
-                    <span>Paid so far</span>
-                    <span className="font-mono font-semibold text-slate-900">₹{rc.paidSoFar.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-slate-600">
-                    <span>Other open - {rc.otherOpenCode}</span>
-                    <span className="font-mono font-semibold text-slate-900">₹{rc.otherOpenAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-blue-700 font-semibold">
-                    <span>This request</span>
-                    <span className="font-mono">₹{item.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-slate-900 pt-1.5 border-t border-slate-200 font-bold">
-                    <span>Available after</span>
-                    <span className="font-mono text-emerald-700 font-bold">₹{rc.availableAfter.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                  </div>
-                </div>
+                ) : balanceState === 'loading' ? (
+                  <p className="text-[11px] text-slate-500">Loading the bill balance from the RC ledger…</p>
+                ) : (
+                  <p className="text-[11px] text-slate-600">
+                    Bill balance could not be loaded{item.loanId ? '' : ' (no loan linked to this request)'}. Open the RC Ledger
+                    to check it before approving.
+                  </p>
+                )}
               </div>
 
               {/* 2. Documents */}

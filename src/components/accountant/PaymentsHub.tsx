@@ -312,11 +312,11 @@ export default function PaymentsHub() {
             ],
           },
           checklist: [
-            { key: 'amount_equals', label: 'Amount matches bill balance and documentation', checked: true },
-            { key: 'financer_matches', label: 'Financer matches RC hypothecation and CIBIL', checked: true },
-            { key: 'payee_verified', label: 'Payee penny-drop ≥ 85%', checked: true },
-            { key: 'no_duplicate', label: 'No duplicate payee + amount in 24 h', checked: true },
-            { key: 'tally_ledger', label: `Tally ledger: Customer Escrow – ${p.customer_name || 'Borrower'}`, checked: true },
+            { key: 'amount_equals', label: 'Amount matches bill balance and documentation', checked: false },
+            { key: 'financer_matches', label: 'Financer matches RC hypothecation and CIBIL', checked: false },
+            { key: 'payee_verified', label: 'Payee penny-drop ≥ 85%', checked: false },
+            { key: 'no_duplicate', label: 'No duplicate payee + amount in 24 h', checked: false },
+            { key: 'tally_ledger', label: `Tally ledger: Customer Escrow – ${p.customer_name || 'Borrower'}`, checked: false },
           ],
           defaultRemark: '',
         });
@@ -378,10 +378,10 @@ export default function PaymentsHub() {
             voucherAccount: 'Payment · Yes Bank CA **0021',
           },
           checklist: [
-            { key: 'sm_verified', label: 'Earning linked and verified by SM', checked: true },
-            { key: 'ledger_reconciles', label: 'Wallet ledger reconciles to the request', checked: true },
-            { key: 'beneficiary_verified', label: 'Beneficiary verified, no recent bank change', checked: true },
-            { key: 'tds_posted', label: 'TDS posted · GST not applicable', checked: true },
+            { key: 'sm_verified', label: 'Earning linked and verified by SM', checked: false },
+            { key: 'ledger_reconciles', label: 'Wallet ledger reconciles to the request', checked: false },
+            { key: 'beneficiary_verified', label: 'Beneficiary verified, no recent bank change', checked: false },
+            { key: 'tds_posted', label: 'TDS posted · GST not applicable', checked: false },
           ],
           defaultRemark: '',
         });

@@ -40,10 +40,10 @@ export default function WalletPayoutReviewModal({
   };
 
   const [checklist, setChecklist] = useState<Record<string, boolean>>({
-    sm_verified: true,
-    ledger_reconciles: true,
-    beneficiary_verified: true,
-    tds_posted: true,
+    sm_verified: false,
+    ledger_reconciles: false,
+    beneficiary_verified: false,
+    tds_posted: false,
   });
 
   const isAlreadyApproved =

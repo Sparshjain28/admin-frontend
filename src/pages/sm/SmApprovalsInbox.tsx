@@ -41,6 +41,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import DraggableDocumentViewer from '@/components/DraggableDocumentViewer';
 import AccountPayments from '@/pages/AccountPayments';
 
+// Money as ₹x,xx,xxx.xx, or "—" when the backend has no real value (never a made-up number).
+const money = (n?: number | null) =>
+  n == null || !Number.isFinite(Number(n))
+    ? '—'
+    : `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 interface QueueItem {
   id: number;
   loanId?: number;
@@ -57,16 +63,19 @@ interface QueueItem {
   accountMask: string;
   accountNumber?: string;
   ifscCode: string;
-  nameMatchScore: number;
+  nameMatchScore: number | null;
   amount: number;
-  billCredit: number;
-  billBalance: number;
+  // Bill balance from the loan's RC ledger (null = not available, shown as "—")
+  billCredit: number | null;
+  paidOut?: number | null;
+  billBalance: number | null; // available before this request
+  isOverLimit?: boolean;
   billNumber: string;
   lenderName: string;
   vehicleDetails: string;
   pddStatus: string;
-  otherOpenRequests: number;
-  availableAfter: number;
+  otherOpenRequests: number | null;
+  availableAfter: number | null;
   createdDateFormatted: string;
   documents: Array<{ id?: number; name: string; path?: string; type: string }>;
   checklist: Array<{ key: string; label: string; checked: boolean }>;
@@ -76,6 +85,7 @@ interface QueueItem {
 
 interface DsaBill {
   id: number;
+  loanId?: number | null;
   billNumber: string;
   requestCode: string;
   dsaName: string;
@@ -155,16 +165,17 @@ export default function SmApprovalsInbox() {
   const [selectedItem, setSelectedItem] = useState<QueueItem | null>(null);
 
   // KPIs
+  // Real values come from /sm-approvals/inbox; start empty (no sample numbers).
   const [kpis, setKpis] = useState({
-    waitingAmount: 194800.0,
-    waitingCount: 3,
-    oldestHours: 25,
-    slaBreachedCount: 1,
-    slaBreachedCode: 'RCP-1000019',
-    approvedTodayAmount: 62000.0,
-    approvedTodayCount: 4,
-    sentBackWeekCount: 2,
-    sentBackReasons: 'Missing FC letter · wrong IFSC',
+    waitingAmount: 0,
+    waitingCount: 0,
+    oldestHours: 0,
+    slaBreachedCount: 0,
+    slaBreachedCode: '',
+    approvedTodayAmount: 0,
+    approvedTodayCount: 0,
+    sentBackWeekCount: 0,
+    sentBackReasons: '',
   });
 
   // Review Drawer State
@@ -176,25 +187,75 @@ export default function SmApprovalsInbox() {
   // Document preview modal
   const [previewDoc, setPreviewDoc] = useState<{ url: string; fileName: string } | null>(null);
 
-  // Modals for Send Back & Reject
-  const [sendBackModalOpen, setSendBackModalOpen] = useState(false);
+  // Modal for Reject
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [dialogReason, setDialogReason] = useState('');
-
-  // Image 3 (S3) Raise Payment Request Modal state
-  const [showRaiseModal, setShowRaiseModal] = useState(false);
-  const [raisePurpose, setRaisePurpose] = useState('RTO charges');
-  const [raiseAmount, setRaiseAmount] = useState('12,500.00');
-  const [raisePaidToRole, setRaisePaidToRole] = useState('RTO Agent');
-  const [raisePayeeName, setRaisePayeeName] = useState('Rajesh RTO Consultants');
-  const [raiseMethod, setRaiseMethod] = useState<'bank' | 'qr' | 'link'>('qr');
-  const [isSubmittingRaise, setIsSubmittingRaise] = useState(false);
 
   // Bill Mapping Status - Bills under their DSA
   const [dsaBills, setDsaBills] = useState<DsaBill[]>([]);
   const [billFilter, setBillFilter] = useState<'all' | 'mapped' | 'pending' | 'sent_back'>('all');
   const [billSearchQuery, setBillSearchQuery] = useState('');
   const [selectedLedgerBill, setSelectedLedgerBill] = useState<DsaBill | null>(null);
+
+  // Real RC ledger of the selected bill's loan (same data as the RC Ledger page): summary + ledger rows.
+  const [billLedger, setBillLedger] = useState<{ summary: any; ledgerRows: any[] } | null>(null);
+  const [billLedgerState, setBillLedgerState] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
+  useEffect(() => {
+    const loanId = selectedLedgerBill?.loanId;
+    setBillLedger(null);
+    if (!selectedLedgerBill) {
+      setBillLedgerState('idle');
+      return;
+    }
+    if (!loanId) {
+      setBillLedgerState('unavailable');
+      return;
+    }
+    let cancelled = false;
+    setBillLedgerState('loading');
+    (async () => {
+      try {
+        const res: any = await api.get(`/accountant/loans/${loanId}/rc-ledger`);
+        if (cancelled) return;
+        if (res?.summary && typeof res.summary.creditsMapped === 'number') {
+          setBillLedger({ summary: res.summary, ledgerRows: Array.isArray(res.ledgerRows) ? res.ledgerRows : [] });
+          setBillLedgerState('ready');
+        } else {
+          setBillLedgerState('unavailable');
+        }
+      } catch {
+        if (!cancelled) setBillLedgerState('unavailable');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedLedgerBill]);
+
+  // Requests this Sales Manager decided on (approved, rejected or sent back), from real payment rows.
+  const [decidedRows, setDecidedRows] = useState<any[]>([]);
+
+  // Real "available for new request" per loan (RC ledger), for the bill list. Missing key = not loaded yet.
+  const [availByLoan, setAvailByLoan] = useState<Record<string, number | null>>({});
+  const loadAvailableForLoans = async (loanIds: Array<number | string>) => {
+    const unique = [...new Set(loanIds.map(String))];
+    const results: Record<string, number | null> = {};
+    // A few at a time so a long bill list does not flood the server.
+    for (let i = 0; i < unique.length; i += 4) {
+      await Promise.all(
+        unique.slice(i, i + 4).map(async (id) => {
+          try {
+            const res: any = await api.get(`/accountant/loans/${id}/rc-ledger`);
+            const v = res?.summary?.availableForNewRequest;
+            results[id] = typeof v === 'number' ? v : null;
+          } catch {
+            results[id] = null;
+          }
+        })
+      );
+      setAvailByLoan((prev) => ({ ...prev, ...results }));
+    }
+  };
 
   // Fetch queue & KPIs
   const fetchData = async () => {
@@ -223,10 +284,26 @@ export default function SmApprovalsInbox() {
       try {
         const res = await api.get('/accountant/payments?status=all');
         const rows = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+        // Requests decided by this SM (approve / reject stamp sales_manager_approved_by; send back stamps sent_back_by)
+        const myId = Number(user?.id);
+        setDecidedRows(
+          rows
+            .filter(
+              (p: any) =>
+                Number.isFinite(myId) &&
+                (Number(p.sales_manager_approved_by) === myId || Number(p.sent_back_by) === myId)
+            )
+            .sort((a: any, b: any) => {
+              const ta = new Date(a.sent_back_at || a.sales_manager_approved_at || a.created_at || 0).getTime();
+              const tb = new Date(b.sent_back_at || b.sales_manager_approved_at || b.created_at || 0).getTime();
+              return tb - ta;
+            })
+        );
         const mapped = rows
           .filter((p: any) => p.bill_number)
           .map((p: any) => ({
             id: p.id,
+            loanId: p.loan_id || p.linked_loan_id || null,
             billNumber: p.bill_number,
             requestCode: p.request_id || `MAP-${p.id}`,
             dsaName: p.dsa_name || p.user_name || 'DSA Partner',
@@ -242,24 +319,29 @@ export default function SmApprovalsInbox() {
             status: p.status === 'completed' ? 'mapped' : p.status === 'rejected' ? 'sent_back' : 'pending_approval',
             statusLabel: p.status === 'completed' ? 'Mapped · Folio Active' : p.status === 'rejected' ? 'Sent Back' : 'Pending Review',
             statusSubtext: p.accountant_remarks || (p.status === 'completed' ? 'Approved & Mapped' : 'Under Review'),
-            availableBalance: parseFloat(p.bill_balance || p.current_balance || 0),
-            lockedAmount: parseFloat(p.locked_amount || 0),
+            // Real available amount comes from the RC ledger (availByLoan); these stay unset.
+            availableBalance: undefined,
+            lockedAmount: undefined,
             dmFileName: p.dm_file_name || undefined,
           }));
         setDsaBills(mapped);
+        void loadAvailableForLoans(
+          mapped.filter((b: any) => b.status === 'mapped' && b.loanId).map((b: any) => b.loanId)
+        );
       } catch {
         setDsaBills([]);
       }
     };
     void fetchDsaBills();
-  }, []);
+    // Re-run once the logged-in user is known, so "Decided by me" can match this SM's id.
+  }, [user?.id]);
 
   const selectItem = (item: QueueItem) => {
     setSelectedItem(item);
     setShowFullAccount(false);
     const initialChecklist: Record<string, boolean> = {};
     item.checklist?.forEach((chk) => {
-      initialChecklist[chk.key] = chk.checked;
+      initialChecklist[chk.key] = false;
     });
     setChecklistState(initialChecklist);
     setRemarks('');
@@ -275,6 +357,13 @@ export default function SmApprovalsInbox() {
   // Decisions
   const handleApprove = async () => {
     if (!selectedItem) return;
+    const hasUncheckedRequired = selectedItem.checklist?.some(
+      (chk) => !/optional/i.test(chk.label) && !checklistState[chk.key]
+    );
+    if (hasUncheckedRequired) {
+      toast.error('Please verify and check all required L1 checklist items before approving.');
+      return;
+    }
     if (!remarks.trim() || remarks.trim().length < 5) {
       toast.error('Please enter a remark before approving (min 5 characters).');
       return;
@@ -295,34 +384,6 @@ export default function SmApprovalsInbox() {
       setChecklistState({});
     } catch (err: any) {
       toast.error(err.message || "Failed to approve request");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleSendBack = async () => {
-    if (!selectedItem) return;
-    if (!dialogReason.trim() || dialogReason.trim().length < 5) {
-      toast.error('Please enter the send-back reason (min 5 characters).');
-      return;
-    }
-    setIsSubmitting(true);
-    try {
-      await api.post('/sm-approvals/decision', {
-        requestId: selectedItem.id,
-        action: 'send_back',
-        remarks: dialogReason.trim(),
-      });
-      toast.success(`${selectedItem.requestCode} sent back to DSA. Amount remains locked.`);
-      setSendBackModalOpen(false);
-      setDialogReason('');
-      const updated = queue.filter((q) => q.id !== selectedItem.id);
-      setQueue(updated);
-      setSelectedItem(null);
-      setRemarks('');
-      setChecklistState({});
-    } catch (err: any) {
-      toast.error(err.message || "Failed to send back request");
     } finally {
       setIsSubmitting(false);
     }
@@ -377,17 +438,6 @@ export default function SmApprovalsInbox() {
     toast.success('Queue exported as CSV');
   };
 
-  const handleRaiseSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSubmittingRaise(true);
-    setTimeout(() => {
-      setIsSubmittingRaise(false);
-      setShowRaiseModal(false);
-      toast.success(
-        `Payment request of ₹${raiseAmount} for ${raisePurpose} submitted directly to Accountant! (L1 auto-skipped)`
-      );
-    }, 600);
-  };
 
   // Filtered DSA Bills
   const filteredDsaBills = dsaBills.filter((b) => {
@@ -534,7 +584,12 @@ export default function SmApprovalsInbox() {
                 {kpis.slaBreachedCount}
               </div>
               <div className="mt-0.5 text-[11px] text-slate-500 truncate" title={kpis.slaBreachedCode}>
-                {kpis.slaBreachedCode} · over by 1 h
+                {kpis.slaBreachedCount > 0 && kpis.slaBreachedCode
+                  ? `${kpis.slaBreachedCode} · ${
+                      queue.find((q) => q.requestCode === kpis.slaBreachedCode)?.slaText?.replace(/^SLA breached · /, '') ||
+                      'SLA breached'
+                    }`
+                  : 'None breached'}
               </div>
             </div>
 
@@ -561,7 +616,7 @@ export default function SmApprovalsInbox() {
                 {kpis.sentBackWeekCount}
               </div>
               <div className="mt-0.5 text-[11px] text-slate-500 truncate" title={kpis.sentBackReasons}>
-                {kpis.sentBackReasons}
+                {kpis.sentBackReasons || (kpis.sentBackWeekCount > 0 ? 'No reason recorded' : 'None in the last 7 days')}
               </div>
             </div>
           </div>
@@ -670,7 +725,7 @@ export default function SmApprovalsInbox() {
                               ₹{item.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                             </span>
                             <span className="text-[10px] text-slate-400 block mt-0.5 leading-tight">
-                              bal ₹{item.billBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              bal {money(item.billBalance)}
                             </span>
                           </td>
                         </tr>
@@ -717,14 +772,16 @@ export default function SmApprovalsInbox() {
                   <div className="bg-emerald-50/50 border border-emerald-200/90 rounded-xl p-3 space-y-1.5 shadow-2xs">
                     <div className="flex justify-between text-slate-600">
                       <span>Bill credit</span>
-                      <span className="font-semibold text-slate-800">
-                        ₹{selectedItem.billCredit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                      </span>
+                      <span className="font-semibold text-slate-800">{money(selectedItem.billCredit)}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-500">
+                      <span>Paid so far</span>
+                      <span>{selectedItem.paidOut == null ? '—' : `- ${money(selectedItem.paidOut)}`}</span>
                     </div>
                     <div className="flex justify-between text-slate-500">
                       <span>Other open requests</span>
                       <span>
-                        - ₹{selectedItem.otherOpenRequests.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        {selectedItem.otherOpenRequests == null ? '—' : `- ${money(selectedItem.otherOpenRequests)}`}
                       </span>
                     </div>
 
@@ -741,10 +798,28 @@ export default function SmApprovalsInbox() {
 
                     <div className="flex justify-between text-slate-900 font-bold pt-1 border-t border-emerald-200/70">
                       <span>Available after</span>
-                      <span className={selectedItem.availableAfter < 0 ? 'text-rose-600 font-bold' : 'text-emerald-700 font-black'}>
-                        ₹{selectedItem.availableAfter.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      <span
+                        className={
+                          selectedItem.availableAfter == null
+                            ? 'text-slate-400'
+                            : selectedItem.availableAfter < 0
+                            ? 'text-rose-600 font-bold'
+                            : 'text-emerald-700 font-black'
+                        }
+                      >
+                        {money(selectedItem.availableAfter)}
                       </span>
                     </div>
+                    {selectedItem.availableAfter != null && selectedItem.availableAfter < 0 && (
+                      <p className="text-[11px] font-semibold text-rose-700">
+                        Over the bill limit by {money(Math.abs(selectedItem.availableAfter))}.
+                      </p>
+                    )}
+                    {selectedItem.billCredit == null && (
+                      <p className="text-[11px] text-slate-500">
+                        Bill balance not available: this request is not linked to a loan with a mapped bill.
+                      </p>
+                    )}
                   </div>
 
                   {/* Customer & Vehicle Info Grid */}
@@ -866,7 +941,7 @@ export default function SmApprovalsInbox() {
                   {/* L1 Mandatory Checklist */}
                   <div className="space-y-1 pt-1 border-t border-slate-100">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 block">
-                      L1 Checklist
+                      L1 Checklist <span className="text-rose-600">*</span>
                     </span>
                     <div className="space-y-1">
                       {selectedItem.checklist.map((chk) => (
@@ -933,18 +1008,7 @@ export default function SmApprovalsInbox() {
                   </div>
 
                   {/* Decision Action Buttons */}
-                  <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-100">
-                    <button
-                      type="button"
-                      disabled={isSubmitting}
-                      onClick={() => {
-                        setDialogReason(remarks);
-                        setSendBackModalOpen(true);
-                      }}
-                      className="px-2.5 py-1.5 rounded-lg border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 text-xs font-semibold transition text-center"
-                    >
-                      Send back
-                    </button>
+                  <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100">
                     <button
                       type="button"
                       disabled={isSubmitting}
@@ -1057,8 +1121,8 @@ export default function SmApprovalsInbox() {
                   <button
                     type="button"
                     onClick={() => {
-                      const targetId = selectedLedgerBill.leadNumber?.replace(/\D/g, '');
-                      if (targetId) navigate(`/loans/${targetId}/payments`);
+                      if (selectedLedgerBill.loanId) navigate(`/loans/${selectedLedgerBill.loanId}/payments`);
+                      else toast.error('This bill is not linked to a loan.');
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-[#0d7489] text-xs font-bold shadow-2xs transition"
                   >
@@ -1068,7 +1132,11 @@ export default function SmApprovalsInbox() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowRaiseModal(true)}
+                    // The full raise form (bill-limit check, payee bank, IFSC verify, documents) is on the RC Ledger page.
+                    onClick={() => {
+                      if (selectedLedgerBill.loanId) navigate(`/loans/${selectedLedgerBill.loanId}/payments`);
+                      else toast.error('This bill is not linked to a loan.');
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0d7489] hover:bg-[#0b6173] text-white text-xs font-bold shadow-2xs transition"
                   >
                     <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -1155,56 +1223,81 @@ export default function SmApprovalsInbox() {
                 </div>
               </div>
 
-              {/* 5 KPI Metric Strip */}
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-2 sm:gap-2.5">
-                <div className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs">
-                  <span className="text-[10px] text-slate-500 block leading-tight">Credits (mapped)</span>
-                  <span className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 block leading-tight">
-                    ₹{selectedLedgerBill.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                  <span className="text-[10px] text-slate-400 truncate block mt-0.5 leading-tight">
-                    Bill {selectedLedgerBill.billNumber}
-                  </span>
-                </div>
+              {/* 5 KPI Metric Strip: real numbers from the loan's RC ledger (same as the RC Ledger page) */}
+              {(() => {
+                const s = billLedgerState === 'ready' ? billLedger?.summary : null;
+                const val = (n: any) =>
+                  billLedgerState === 'loading' ? '…' : s && n != null ? money(Number(n)) : '—';
+                return (
+                  <div className="grid grid-cols-2 md:grid-cols-5 gap-2 sm:gap-2.5">
+                    <div className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs">
+                      <span className="text-[10px] text-slate-500 block leading-tight">Credits (mapped)</span>
+                      <span className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 block leading-tight">
+                        {val(s?.creditsMapped)}
+                      </span>
+                      <span className="text-[10px] text-slate-400 truncate block mt-0.5 leading-tight">
+                        Bill {s?.billNumber || selectedLedgerBill.billNumber}
+                      </span>
+                    </div>
 
-                <div className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs">
-                  <span className="text-[10px] text-slate-500 block leading-tight">Paid out (Dr)</span>
-                  <span className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 block leading-tight">
-                    ₹0.00
-                  </span>
-                  <span className="text-[10px] text-slate-400 block mt-0.5 leading-tight">No payment released</span>
-                </div>
+                    <div className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs">
+                      <span className="text-[10px] text-slate-500 block leading-tight">Paid out (Dr)</span>
+                      <span className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 block leading-tight">
+                        {val(s?.paidOut)}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block mt-0.5 leading-tight">
+                        {s ? `${s.paidCount || 0} settled payment${Number(s.paidCount) === 1 ? '' : 's'}` : '—'}
+                      </span>
+                    </div>
 
-                <div className="bg-white border border-teal-200 rounded-xl p-2.5 shadow-2xs">
-                  <span className="text-[10px] text-[#0d7489] font-semibold flex items-center gap-1 leading-tight">
-                    ● Locked in requests
-                  </span>
-                  <span className="text-sm sm:text-base font-bold text-[#0d7489] mt-0.5 block leading-tight">
-                    ₹{(selectedLedgerBill.lockedAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                  <span className="text-[10px] text-slate-400 block mt-0.5 leading-tight">Open request</span>
-                </div>
+                    <div className="bg-white border border-teal-200 rounded-xl p-2.5 shadow-2xs">
+                      <span className="text-[10px] text-[#0d7489] font-semibold flex items-center gap-1 leading-tight">
+                        ● Locked in requests
+                      </span>
+                      <span className="text-sm sm:text-base font-bold text-[#0d7489] mt-0.5 block leading-tight">
+                        {val(s?.lockedInRequests)}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block mt-0.5 leading-tight">
+                        {s ? `${s.openRequestsCount || 0} open request${Number(s.openRequestsCount) === 1 ? '' : 's'}` : '—'}
+                      </span>
+                    </div>
 
-                <div className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs">
-                  <span className="text-[10px] text-slate-500 block leading-tight">Reserved holdback</span>
-                  <span className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 block leading-tight">
-                    ₹0.00
-                  </span>
-                  <span className="text-[10px] text-slate-400 block mt-0.5 leading-tight">PDD done · 20% released</span>
-                </div>
+                    <div className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs">
+                      <span className="text-[10px] text-slate-500 block leading-tight">Reserved holdback</span>
+                      <span className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 block leading-tight">
+                        {val(s?.reservedHoldback)}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block mt-0.5 leading-tight">
+                        {s ? `PDD ${s.pddStatusLabel || 'Pending'}` : '—'}
+                      </span>
+                    </div>
 
-                <div className="bg-white border border-emerald-300 rounded-xl p-2.5 shadow-2xs col-span-2 md:col-span-1">
-                  <span className="text-[10px] text-emerald-700 font-bold flex items-center gap-1 leading-tight">
-                    ● Available for request
-                  </span>
-                  <span className="text-sm sm:text-base font-bold text-emerald-700 mt-0.5 block leading-tight">
-                    ₹{(selectedLedgerBill.availableBalance || selectedLedgerBill.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </span>
-                  <span className="text-[10px] text-slate-400 block mt-0.5 leading-tight">Credits - Paid - Locked</span>
-                </div>
-              </div>
+                    <div
+                      className={`bg-white rounded-xl p-2.5 shadow-2xs col-span-2 md:col-span-1 border ${
+                        s && Number(s.availableForNewRequest) < 0 ? 'border-rose-300' : 'border-emerald-300'
+                      }`}
+                    >
+                      <span
+                        className={`text-[10px] font-bold flex items-center gap-1 leading-tight ${
+                          s && Number(s.availableForNewRequest) < 0 ? 'text-rose-700' : 'text-emerald-700'
+                        }`}
+                      >
+                        ● Available for request
+                      </span>
+                      <span
+                        className={`text-sm sm:text-base font-bold mt-0.5 block leading-tight ${
+                          s && Number(s.availableForNewRequest) < 0 ? 'text-rose-600' : 'text-emerald-700'
+                        }`}
+                      >
+                        {val(s?.availableForNewRequest)}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block mt-0.5 leading-tight">Credits - Paid - Locked</span>
+                    </div>
+                  </div>
+                );
+              })()}
 
-              {/* Bill Ledger Table */}
+              {/* Bill Ledger Table: real rows from the RC ledger */}
               <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
                 <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
                   <div>
@@ -1213,6 +1306,9 @@ export default function SmApprovalsInbox() {
                       Locked amounts stay in brackets until Admin pays them
                     </p>
                   </div>
+                  {billLedgerState === 'ready' && (
+                    <span className="text-[11px] text-slate-500">{billLedger?.ledgerRows.length || 0} entries</span>
+                  )}
                 </div>
 
                 <div className="overflow-x-auto">
@@ -1229,34 +1325,82 @@ export default function SmApprovalsInbox() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      <tr className="hover:bg-slate-50/60">
-                        <td className="py-2 px-3 whitespace-nowrap font-medium text-slate-800">
-                          {selectedLedgerBill.valueDate}
-                        </td>
-                        <td className="py-2 px-3">
-                          <span className="font-bold text-slate-900 block leading-tight">
-                            Disbursement credit - {selectedLedgerBill.lenderName}
-                          </span>
-                          <span className="text-[11px] text-slate-500 leading-tight">
-                            Disbursement memo matched &amp; credited to folio
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 text-slate-600 font-mono text-[11px]">
-                          Bill {selectedLedgerBill.billNumber}<br />UTR {selectedLedgerBill.utrReference}
-                        </td>
-                        <td className="py-2 px-3 text-right text-slate-400">—</td>
-                        <td className="py-2 px-3 text-right font-bold text-emerald-700">
-                          ₹{selectedLedgerBill.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="py-2 px-3 text-right font-bold text-slate-900">
-                          ₹{selectedLedgerBill.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="py-2 px-3 text-center whitespace-nowrap">
-                          <span className="inline-flex items-center px-2 py-0.2 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                            Mapped
-                          </span>
-                        </td>
-                      </tr>
+                      {billLedgerState === 'loading' ? (
+                        <tr>
+                          <td colSpan={7} className="py-6 text-center text-slate-500">
+                            Loading the bill ledger…
+                          </td>
+                        </tr>
+                      ) : billLedgerState !== 'ready' || !billLedger ? (
+                        <tr>
+                          <td colSpan={7} className="py-6 text-center text-slate-500">
+                            {selectedLedgerBill.loanId
+                              ? 'The bill ledger could not be loaded. Use "Open RC Ledger" to view it.'
+                              : 'This bill is not linked to a loan, so there is no ledger to show.'}
+                          </td>
+                        </tr>
+                      ) : billLedger.ledgerRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-6 text-center text-slate-500">
+                            No ledger entries yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        billLedger.ledgerRows.map((r: any) => {
+                          const locked = Boolean(r.isLocked);
+                          const withdrawn = Boolean(r.isWithdrawn);
+                          const tone =
+                            r.statusTone === 'emerald'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : r.statusTone === 'amber'
+                              ? 'bg-amber-100 text-amber-800'
+                              : r.statusTone === 'rose'
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-teal-50 text-[#0d7489]';
+                          return (
+                            <tr key={r.id} className="hover:bg-slate-50/60">
+                              <td className="py-2 px-3 whitespace-nowrap font-medium text-slate-800">
+                                {r.date
+                                  ? new Date(r.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                                  : '—'}
+                              </td>
+                              <td className="py-2 px-3">
+                                <span className="font-bold text-slate-900 block leading-tight">{r.particularTitle}</span>
+                                {r.particularSubtitle && (
+                                  <span className="text-[11px] text-slate-500 leading-tight">{r.particularSubtitle}</span>
+                                )}
+                              </td>
+                              <td className="py-2 px-3 text-slate-600 font-mono text-[11px]">
+                                {r.referenceTitle}
+                                {r.referenceSubtitle ? (
+                                  <>
+                                    <br />
+                                    {r.referenceSubtitle}
+                                  </>
+                                ) : null}
+                              </td>
+                              <td
+                                className={`py-2 px-3 text-right whitespace-nowrap ${
+                                  withdrawn ? 'text-slate-400 line-through' : 'text-rose-600 font-semibold'
+                                }`}
+                              >
+                                {r.dr != null ? (locked ? `(${money(Number(r.dr))})` : money(Number(r.dr))) : '—'}
+                              </td>
+                              <td className="py-2 px-3 text-right whitespace-nowrap font-bold text-emerald-700">
+                                {r.cr != null ? money(Number(r.cr)) : '—'}
+                              </td>
+                              <td className="py-2 px-3 text-right whitespace-nowrap font-bold text-slate-900">
+                                {r.runningBalance != null ? money(Number(r.runningBalance)) : '—'}
+                              </td>
+                              <td className="py-2 px-3 text-center whitespace-nowrap">
+                                <span className={`inline-flex items-center px-2 py-0.2 rounded text-[10px] font-bold ${tone}`}>
+                                  {r.statusLabel || '—'}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -1462,10 +1606,22 @@ export default function SmApprovalsInbox() {
                               <span className="font-bold text-slate-900 block leading-tight">
                                 ₹{b.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                               </span>
-                              {b.status === 'mapped' && (
-                                <span className="text-[10px] text-emerald-700 font-medium block">
-                                  avail ₹{(b.availableBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                                </span>
+                              {b.status === 'mapped' && b.loanId != null && (
+                                (() => {
+                                  const key = String(b.loanId);
+                                  const v = availByLoan[key];
+                                  if (!(key in availByLoan)) {
+                                    return <span className="text-[10px] text-slate-400 font-medium block">avail …</span>;
+                                  }
+                                  if (v == null) {
+                                    return <span className="text-[10px] text-slate-400 font-medium block">avail —</span>;
+                                  }
+                                  return (
+                                    <span className={`text-[10px] font-medium block ${v < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                                      avail {money(v)}
+                                    </span>
+                                  );
+                                })()
                               )}
                             </td>
 
@@ -1569,313 +1725,61 @@ export default function SmApprovalsInbox() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                <tr className="hover:bg-slate-50/50">
-                  <td className="py-2 px-3 font-bold text-slate-900">RCP-1000018</td>
-                  <td className="py-2 px-3">Dharmendra Saini · #4560</td>
-                  <td className="py-2 px-3">HDFC Bank Ltd (**9910)</td>
-                  <td className="py-2 px-3 text-right font-bold text-slate-800">₹62,000.00</td>
-                  <td className="py-2 px-3">
-                    <span className="px-2 py-0.2 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                      Approved &amp; Forwarded
-                    </span>
-                  </td>
-                  <td className="py-2 px-3 text-slate-500">14 Nov 2026</td>
-                </tr>
-                <tr className="hover:bg-slate-50/50">
-                  <td className="py-2 px-3 font-bold text-slate-900">RCP-1000015</td>
-                  <td className="py-2 px-3">Kavita Sharma · #4542</td>
-                  <td className="py-2 px-3">Shree Ram RTO</td>
-                  <td className="py-2 px-3 text-right font-bold text-slate-800">₹7,500.00</td>
-                  <td className="py-2 px-3">
-                    <span className="px-2 py-0.2 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
-                      Sent back (Missing FC)
-                    </span>
-                  </td>
-                  <td className="py-2 px-3 text-slate-500">12 Nov 2026</td>
-                </tr>
+                {decidedRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-6 text-center text-slate-500">
+                      You have not decided any request yet.
+                    </td>
+                  </tr>
+                ) : (
+                  decidedRows.map((p: any) => {
+                    const myId = Number(user?.id);
+                    const sentBack = Number(p.sent_back_by) === myId && Boolean(p.sent_back_at);
+                    const rejected = !sentBack && String(p.status || '').toLowerCase() === 'rejected';
+                    const label = sentBack
+                      ? `Sent back${p.sent_back_reason ? ` (${String(p.sent_back_reason).slice(0, 40)})` : ''}`
+                      : rejected
+                      ? 'Rejected'
+                      : 'Approved & Forwarded';
+                    const tone = sentBack
+                      ? 'bg-amber-100 text-amber-800'
+                      : rejected
+                      ? 'bg-rose-100 text-rose-800'
+                      : 'bg-emerald-100 text-emerald-800';
+                    const when = p.sent_back_at && sentBack ? p.sent_back_at : p.sales_manager_approved_at;
+                    const code = p.request_id
+                      ? String(p.request_id).startsWith('RCP-') ? String(p.request_id) : `RCP-${p.request_id}`
+                      : `RCP-${p.id}`;
+                    return (
+                      <tr key={p.id} className="hover:bg-slate-50/50">
+                        <td className="py-2 px-3 font-bold text-slate-900">{code}</td>
+                        <td className="py-2 px-3">
+                          {p.customer_name || '—'}
+                          {p.loan_id || p.linked_loan_id ? ` · #${p.loan_id || p.linked_loan_id}` : ''}
+                        </td>
+                        <td className="py-2 px-3">{p.payee_name || p.account_holder_name || '—'}</td>
+                        <td className="py-2 px-3 text-right font-bold text-slate-800">
+                          {money(parseFloat(p.payout_amount || p.amount || 0))}
+                        </td>
+                        <td className="py-2 px-3">
+                          <span className={`px-2 py-0.2 rounded text-[10px] font-bold ${tone}`}>{label}</span>
+                        </td>
+                        <td className="py-2 px-3 text-slate-500">
+                          {when
+                            ? new Date(when).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                            : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {/* IMAGE 3 (S3): RAISE PAYMENT REQUEST MODAL */}
-      {showRaiseModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/60 backdrop-blur-2xs p-3">
-          <div className="relative w-full max-w-lg max-h-[92vh] bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50 shrink-0">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">Raise payment request</h2>
-                <p className="text-[11px] text-slate-500">
-                  {selectedLedgerBill?.billNumber ? `Bill ${selectedLedgerBill.billNumber}` : 'Payment Request'}{selectedLedgerBill?.leadNumber ? ` · Loan #${selectedLedgerBill.leadNumber}` : ''} · raised by you (Sales Manager)
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowRaiseModal(false)}
-                className="rounded-lg p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Form Body */}
-            <form onSubmit={handleRaiseSubmit} className="p-4 space-y-3 overflow-y-auto flex-1 text-xs">
-              {/* Purpose Chips */}
-              <div>
-                <label className="block text-slate-800 font-bold mb-1">Purpose</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    'Loan closure',
-                    'Customer payment',
-                    'RTO charges',
-                    'Seller payment',
-                    'Insurance',
-                    'Other',
-                  ].map((p) => {
-                    const isSelected = raisePurpose === p;
-                    return (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => setRaisePurpose(p)}
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold transition ${
-                          isSelected
-                            ? 'bg-[#0d7489] text-white shadow-2xs'
-                            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {p}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Balance Calculation Box */}
-              {selectedLedgerBill && (
-                <div className="bg-slate-50/80 border border-slate-200 rounded-lg p-2.5 space-y-1 text-xs">
-                  <div className="flex justify-between text-slate-600">
-                    <span>Available on bill</span>
-                    <span className="font-bold text-slate-900">
-                      ₹{Number(selectedLedgerBill.availableBalance ?? selectedLedgerBill.billBalance ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-rose-600 font-medium">
-                    <span>This request</span>
-                    <span>- ₹{(parseFloat(raiseAmount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-900 font-bold pt-1 border-t border-slate-200">
-                    <span>Available after</span>
-                    <span className="text-emerald-700 font-bold">
-                      ₹{Math.max(0, Number(selectedLedgerBill.availableBalance ?? selectedLedgerBill.billBalance ?? 0) - (parseFloat(raiseAmount) || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Amount & Paid to (Role) */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-slate-800 font-bold mb-1">
-                    Amount <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={raiseAmount}
-                    onChange={(e) => setRaiseAmount(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0d7489]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-800 font-bold mb-1">
-                    Paid to (role) <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={raisePaidToRole}
-                    onChange={(e) => setRaisePaidToRole(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0d7489]"
-                  />
-                </div>
-              </div>
-
-              {/* Payee Name */}
-              <div>
-                <label className="block text-slate-800 font-bold mb-1">
-                  Payee name <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={raisePayeeName}
-                  onChange={(e) => setRaisePayeeName(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0d7489]"
-                />
-              </div>
-
-              {/* Payment Method Tabs */}
-              <div>
-                <div className="flex items-center rounded-lg border border-slate-200 p-0.5 bg-slate-50 gap-1 mb-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setRaiseMethod('bank')}
-                    className={`flex-1 py-1 rounded text-xs font-semibold text-center transition ${
-                      raiseMethod === 'bank'
-                        ? 'bg-[#0d7489] text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Bank A/c
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRaiseMethod('qr')}
-                    className={`flex-1 py-1 rounded text-xs font-semibold text-center transition ${
-                      raiseMethod === 'qr'
-                        ? 'bg-[#0d7489] text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    QR upload
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRaiseMethod('link')}
-                    className={`flex-1 py-1 rounded text-xs font-semibold text-center transition ${
-                      raiseMethod === 'link'
-                        ? 'bg-[#0d7489] text-white shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    Payment link
-                  </button>
-                </div>
-
-                {/* QR Upload Card */}
-                {raiseMethod === 'qr' && (
-                  <div className="border border-slate-200 rounded-lg p-2.5 bg-slate-50 flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-teal-100 border border-teal-200 flex items-center justify-center text-[#0d7489] font-bold text-xs">
-                        QR
-                      </div>
-                      <div>
-                        <span className="font-bold text-slate-900 block leading-tight">
-                          rajesh_rto_upi_qr.png
-                        </span>
-                        <span className="text-[10px] text-slate-500 leading-tight">
-                          UPI ID rajeshrtx@okaxis · 100% match
-                        </span>
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.2 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                      Verified
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Uploaded Documents */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between p-1.5 px-2 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-3.5 h-3.5 text-slate-500" />
-                    <span className="text-slate-700">RTO_fee_receipt_RJ45CG1364.pdf</span>
-                  </div>
-                  <span className="text-[10px] font-bold text-emerald-700">Uploaded</span>
-                </div>
-                <div className="flex items-center justify-between p-1.5 px-2 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-3.5 h-3.5 text-slate-500" />
-                    <span className="text-slate-700">form35_HPN_termination.pdf</span>
-                  </div>
-                  <span className="text-[10px] font-bold text-emerald-700">Uploaded</span>
-                </div>
-              </div>
-
-              {/* Approval Route with Hierarchy Skip */}
-              <div className="space-y-1.5 pt-1.5 border-t border-slate-100">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                  Approval route
-                </span>
-                <div className="py-1.5 px-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between text-[10px] font-semibold text-slate-500">
-                  <span className="text-emerald-700 font-bold flex items-center gap-1">
-                    ● You (SM)
-                  </span>
-                  <span>→</span>
-                  <span className="text-[#0d7489] font-bold flex items-center gap-1">
-                    ● L1 auto-skipped
-                  </span>
-                  <span>→</span>
-                  <span>○ Accountant</span>
-                  <span>→</span>
-                  <span>○ Admin</span>
-                </div>
-              </div>
-
-              {/* Footer Buttons */}
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowRaiseModal(false)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingRaise}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0d7489] hover:bg-[#0b6173] text-white text-xs font-bold shadow-2xs transition"
-                >
-                  {isSubmittingRaise && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>Submit to Accountant</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Send Back Reason Modal */}
-      {sendBackModalOpen && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/60 p-3">
-          <div className="bg-white rounded-xl max-w-sm w-full p-4 space-y-3 shadow-xl border border-slate-200">
-            <h3 className="text-xs sm:text-sm font-bold text-slate-900">
-              Send back request {selectedItem?.requestCode}
-            </h3>
-            <p className="text-xs text-slate-500">
-              The request will be sent back to the initiating DSA with the amount remaining locked.
-            </p>
-            <textarea
-              rows={3}
-              required
-              value={dialogReason}
-              onChange={(e) => setDialogReason(e.target.value)}
-              placeholder="e.g. Missing foreclosure letter, please upload and re-submit"
-              className="w-full text-xs rounded-lg border border-slate-300 p-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0d7489]"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setSendBackModalOpen(false)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleSendBack}
-                className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
-              >
-                Confirm Send Back
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* (The old SM raise form was removed: Raise payment request now opens the RC Ledger page, whose form checks the real bill limit.) */}
 
       {/* Reject Modal */}
       {rejectModalOpen && (
