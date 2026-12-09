@@ -1,6 +1,17 @@
 // Role labels (used across the app)
 export type UserRole = 'admin' | 'ops_team' | 'operation_team' | 'loan_operations' | 'manager' | 'sales_manager' | 'dsa' | 'team_leader' | 'executive' | 'accountant' | 'branch_manager';
 
+export function getDashboardPath(role?: string) {
+  switch (role) {
+    case 'loan_operations': return '/loan-ops/dashboard';
+    case 'accountant': return '/accountant/dashboard';
+    case 'operation_team':
+    case 'ops_team':
+    case 'ops': return '/ops/dashboard';
+    default: return '/dashboard';
+  }
+}
+
 export const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'L1 - Admin',
   ops_team: 'L2 - RTO Ops',

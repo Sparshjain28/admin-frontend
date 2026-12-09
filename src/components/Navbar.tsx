@@ -2,20 +2,25 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useAuth, UserRole } from '@/contexts/AuthContext';
 import { useQuery } from '@tanstack/react-query';
-import { ROLE_LABELS } from '@/lib/auth';
+import { getDashboardPath, ROLE_LABELS } from '@/lib/auth';
 import { API_URL, getAuthHeaders } from '@/lib/api';
-import { Download, LogOut, Eye, Share2, UserCircle, ArrowLeft, ChevronRight } from 'lucide-react';
+import { Download, LogOut, Eye, Share2, UserCircle, ArrowLeft } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import { useDashboardContextSafe } from '@/contexts/DashboardContext';
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 
-
-interface BreadcrumbItem {
+interface RouteCrumb {
   label: string;
   path?: string;
 }
 
-function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
-  const path = pathname.replace(/\/$/, "");
+interface BreadcrumbNavItem extends RouteCrumb {
+  children?: readonly RouteCrumb[];
+}
+
+const rcLimitsCrumb = { label: 'RC Limits', path: '/rc-limits' };
+
+function getPageBreadcrumbs(path: string, userRole?: string): RouteCrumb[] {
   
   if (path === "/dashboard" || path === "/ops/dashboard" || path === "/loan-ops/dashboard") {
     return [{ label: "Dashboard", path: path }];
@@ -24,9 +29,12 @@ function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
     return [{ label: "Profile", path: "/profile" }];
   }
   
-  const leadsLoansPath = userRole === 'loan_operations' ? '/loans' : '/leads-list';
+  const leadsLoansPath = '/loan';
 
   // Leads & Loans
+  if (path === "/loan") {
+    return [{ label: "Leads & Loans", path: leadsLoansPath }];
+  }
   if (path === "/leads-list") {
     return [
       { label: "Leads & Loans", path: leadsLoansPath },
@@ -64,7 +72,7 @@ function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
       ];
     }
     return [
-      { label: "Leads & Loans", path: "/leads-list" },
+      { label: "Leads & Loans", path: leadsLoansPath },
       { label: "Loan Apps", path: "/loans" },
       { label: "New Loan", path: "/loans/new" }
     ];
@@ -77,7 +85,7 @@ function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
       ];
     }
     return [
-      { label: "Leads & Loans", path: "/leads-list" },
+      { label: "Leads & Loans", path: leadsLoansPath },
       { label: "Loan Apps", path: "/loans" },
       { label: "Login Details", path: "/loans/login-details" }
     ];
@@ -90,20 +98,28 @@ function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
       ];
     }
     return [
-      { label: "Leads & Loans", path: "/leads-list" },
+      { label: "Leads & Loans", path: leadsLoansPath },
       { label: "Loan Apps", path: "/loans" },
       { label: "Edit Loan" }
+    ];
+  }
+  if (path.startsWith("/rc-limits/bills/ledger/") || path.startsWith("/rc-limits/ledger/") || path.startsWith("/rc-ledger/")) {
+    return [
+      rcLimitsCrumb,
+      { label: "Bills", path: "/rc-limits/bills" },
+      { label: "Payment Request" }
     ];
   }
   if (path.startsWith("/loans/") && path.endsWith("/payments")) {
     if (userRole === 'loan_operations') {
       return [
-        { label: "Loan Apps", path: "/loans" },
+        rcLimitsCrumb,
+        { label: "Bills", path: "/rc-limits/bills" },
         { label: "Payment Request" }
       ];
     }
     return [
-      { label: "Leads & Loans", path: "/leads-list" },
+      { label: "Leads & Loans", path: leadsLoansPath },
       { label: "Loan Apps", path: "/loans" },
       { label: "Payment Request" }
     ];
@@ -116,7 +132,7 @@ function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
       ];
     }
     return [
-      { label: "Leads & Loans", path: "/leads-list" },
+      { label: "Leads & Loans", path: leadsLoansPath },
       { label: "Loan Apps", path: "/loans" },
       { label: "Loan Details" }
     ];
@@ -146,15 +162,18 @@ function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
       { label: "Credit Report", path: "/credit-reports" }
     ];
   }
-  if (path === "/rc-limits" || path === "/rc-limits/bills") {
+  if (path === "/rc-limits") {
+    return [rcLimitsCrumb];
+  }
+  if (path === "/rc-limits/bills") {
     return [
-      { label: "RC Limits", path: "/rc-limits/bills" },
+      rcLimitsCrumb,
       { label: "Bills", path: "/rc-limits/bills" }
     ];
   }
   if (path === "/rc-limits/payment") {
     return [
-      { label: "RC Limits", path: "/rc-limits/payment" },
+      rcLimitsCrumb,
       { label: "Payment", path: "/rc-limits/payment" }
     ];
   }
@@ -168,6 +187,7 @@ function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
       { label: "Expenses", path: "/expenses" }
     ];
   }
+
   if (path === "/link-loan-finder") {
     return [
       { label: "Operations", path: "/credit-reports" },
@@ -331,18 +351,38 @@ function getBreadcrumbs(pathname: string, userRole?: string): BreadcrumbItem[] {
   }
   if (path.startsWith("/ops/loans/")) {
     return [
-      { label: "Leads", path: "/ops/leads" },
+      userRole === 'loan_operations' ? { label: "Loan Apps", path: "/loans" } : { label: "Leads", path: "/ops/leads" },
       { label: "Loan Details" }
     ];
   }
 
-  // Fallback: parse path segments
-  const segments = path.split("/").filter(Boolean);
-  return segments.map((seg, idx) => {
-    const label = seg.charAt(0).toUpperCase() + seg.slice(1).replace(/[-_]/g, " ");
-    const currentPath = "/" + segments.slice(0, idx + 1).join("/");
-    return { label, path: currentPath };
-  });
+  const segment = path.split("/").pop() || "";
+  const label = segment.replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return [{ label: label || "Dashboard" }];
+}
+
+function getBreadcrumbs(
+  pathname: string,
+  role?: string,
+  navigation?: readonly BreadcrumbNavItem[],
+): RouteCrumb[] {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const dashboard = { label: "Dashboard", path: getDashboardPath(role) };
+  if (path === "/" || path === dashboard.path) return [dashboard];
+
+  // Prefer the role's actual menu structure for pages with a visible menu entry.
+  for (const item of navigation ?? []) {
+    const child = item.children?.find((entry) => entry.path === path);
+    if (child) {
+      const section = item.label === rcLimitsCrumb.label
+        ? rcLimitsCrumb
+        : { label: item.label, path: item.path };
+      return [dashboard, section, child];
+    }
+    if (item.path === path) return [dashboard, item];
+  }
+
+  return [dashboard, ...getPageBreadcrumbs(path, role)];
 }
 
 interface NavbarProps {
@@ -351,6 +391,7 @@ interface NavbarProps {
   showExport?: boolean;
   showNotifications?: boolean;
   showProfile?: boolean;
+  navigation?: readonly BreadcrumbNavItem[];
   selectedManager?: number | null;
   onManagerChange?: (managerId: number | null) => void;
 }
@@ -361,6 +402,7 @@ export default function Navbar({
   showExport = true,
   showNotifications = true,
   showProfile = true,
+  navigation,
   selectedManager,
   onManagerChange
 }: NavbarProps) {
@@ -440,104 +482,12 @@ export default function Navbar({
 
   const isDashboard = location.pathname === '/dashboard';
 
-  const HISTORY_TABS_KEY = "finonest_history_tabs";
-
-  const [historyTabs, setHistoryTabs] = React.useState<any[]>(() => {
-    try {
-      const saved = localStorage.getItem(HISTORY_TABS_KEY);
-      const list = saved ? JSON.parse(saved) : [];
-      if (list.length === 0) {
-        const path = window.location.pathname.replace(/\/$/, "");
-        if (path && !["/login", "/signup", "/forgot-mpin", "/ops-login"].includes(path)) {
-          const crumbs = getBreadcrumbs(window.location.pathname);
-          if (crumbs.length > 0) {
-            const label = crumbs.map(c => c.label).join(" ❯ ");
-            return [{ path: window.location.pathname, label, breadcrumbs: crumbs }];
-          }
-        }
-      }
-      return list;
-    } catch {
-      return [];
-    }
-  });
-
-  React.useEffect(() => {
-    const path = location.pathname.replace(/\/$/, "");
-    if (!path || ["/login", "/signup", "/forgot-mpin", "/ops-login"].includes(path)) {
-      return;
-    }
-
-    if (path === "/dashboard" || path === "/ops/dashboard" || path === "/accountant/dashboard" || path === "/loan-ops/dashboard") {
-      localStorage.removeItem(HISTORY_TABS_KEY);
-      setHistoryTabs([]);
-      return;
-    }
-    
-    const crumbs = getBreadcrumbs(location.pathname, user?.role);
-    if (crumbs.length === 0) return;
-    
-    const label = crumbs.map(c => c.label).join(" ❯ ");
-    
-    setHistoryTabs(prev => {
-      const exists = prev.some(tab => tab.path === location.pathname);
-      let updated = prev;
-      
-      if (exists) {
-        // Just move the active tab to the end of the history array to maintain most-recent active ordering
-        const filtered = prev.filter(tab => tab.path !== location.pathname);
-        updated = [...filtered, { path: location.pathname, label, breadcrumbs: crumbs }];
-      } else {
-        updated = [...prev, { path: location.pathname, label, breadcrumbs: crumbs }];
-      }
-      
-      if (updated.length > 3) {
-        updated = updated.slice(updated.length - 3);
-      }
-      
-      localStorage.setItem(HISTORY_TABS_KEY, JSON.stringify(updated));
-      return updated;
-    });
-  }, [location.pathname, user?.role]);
-
-  React.useEffect(() => {
-    const handleClear = () => {
-      setHistoryTabs([]);
-    };
-    window.addEventListener('clear-history-tabs', handleClear);
-    return () => {
-      window.removeEventListener('clear-history-tabs', handleClear);
-    };
-  }, []);
-
-  const handleLogoClick = () => {
-    localStorage.removeItem(HISTORY_TABS_KEY);
-    window.dispatchEvent(new Event('clear-history-tabs'));
-    
-    let dashPath = '/dashboard';
-    if (user?.role === 'accountant') {
-      dashPath = '/accountant/dashboard';
-    } else if (user?.role === 'loan_operations') {
-      dashPath = '/loan-ops/dashboard';
-    } else if (user?.role === 'ops_team' || user?.role === 'operation_team' || user?.role === 'ops') {
-      dashPath = '/ops/dashboard';
-    }
-    navigate(dashPath);
-  };
-
-  const breadcrumbs = React.useMemo(() => {
-    return getBreadcrumbs(location.pathname, user?.role);
-  }, [location.pathname, user?.role]);
-
-  const isLeadsPage = React.useMemo(() => {
-    const path = location.pathname.toLowerCase();
-    return (
-      path === '/leads-list' ||
-      path === '/ops/leads' ||
-      path === '/add-lead' ||
-      path.startsWith('/leads/')
-    );
-  }, [location.pathname]);
+  const breadcrumbs = getBreadcrumbs(location.pathname, user.role, navigation);
+  const path = location.pathname.toLowerCase();
+  const isLeadsPage = path === '/leads-list' ||
+    path === '/ops/leads' ||
+    path === '/add-lead' ||
+    path.startsWith('/leads/');
 
   return (
     <header className={`sticky top-0 w-full border-b border-white/20 dark:border-white/5 justify-between px-3 lg:px-5 gap-2 lg:gap-4 shrink-0 shadow-sm z-[110] bg-white dark:bg-gray-900 backdrop-blur-sm transition-all duration-300 ${
@@ -615,70 +565,36 @@ export default function Navbar({
 
       {/* DESKTOP HEADER (hidden lg:flex) */}
       <div className="hidden lg:flex flex-1 items-center justify-between w-full min-w-0 gap-2 lg:gap-4">
-        {/* Page Title & Breadcrumbs Tabs */}
+        {/* Dashboard title or current page hierarchy */}
         <div className="flex-1 min-w-0 flex items-center overflow-hidden py-1">
-          {historyTabs.length > 0 ? (
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-foreground overflow-x-auto whitespace-nowrap scrollbar-none py-1 w-full">
-              {historyTabs.map((tab, idx) => {
-                const isActive = location.pathname === tab.path;
-                return (
-                  <React.Fragment key={tab.path}>
-                    {idx > 0 && (
-                      <span className="text-muted-foreground/60 select-none flex items-center shrink-0 text-[11px]">
-                        ❯
-                      </span>
-                    )}
-                    <Link
-                      to={tab.path}
-                      className={`${
-                        isActive 
-                          ? 'text-foreground font-bold hover:text-primary transition-colors hover:underline underline-offset-4' 
-                          : 'text-muted-foreground hover:text-primary transition-colors hover:underline underline-offset-4'
-                      } shrink-0`}
-                    >
-                      {tab.breadcrumbs[tab.breadcrumbs.length - 1]?.label || tab.label}
-                    </Link>
-                  </React.Fragment>
-                );
-              })}
-            </div>
+          {isDashboard && title ? (
+            <h1 className="text-xs sm:text-sm lg:text-base font-bold text-foreground truncate">
+              {title}
+            </h1>
           ) : (
-            isDashboard && title ? (
-              <h1 className="text-xs sm:text-sm lg:text-base font-bold text-foreground truncate">
-                {title}
-              </h1>
-            ) : (
-              <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-foreground overflow-x-auto whitespace-nowrap scrollbar-none py-1">
+            <Breadcrumb className="min-w-0 overflow-x-auto scrollbar-none py-1">
+              <BreadcrumbList className="flex-nowrap whitespace-nowrap font-semibold sm:gap-1.5">
                 {breadcrumbs.map((crumb, idx) => {
                   const isLast = idx === breadcrumbs.length - 1;
                   return (
-                    <React.Fragment key={idx}>
-                      {idx > 0 && (
-                        <span className="text-muted-foreground/60 select-none flex items-center shrink-0">
-                          <ChevronRight size={14} className="stroke-[2.5]" />
-                        </span>
-                      )}
-                      {crumb.path ? (
-                        <Link
-                          to={crumb.path}
-                          className={`${
-                            isLast 
-                              ? 'text-foreground font-bold hover:text-primary transition-colors hover:underline underline-offset-4' 
-                              : 'text-muted-foreground hover:text-primary transition-colors hover:underline underline-offset-4'
-                          } shrink-0`}
-                        >
-                          {crumb.label}
-                        </Link>
-                      ) : (
-                        <span className={`${isLast ? 'text-foreground font-bold' : 'text-muted-foreground'} shrink-0`}>
-                          {crumb.label}
-                        </span>
-                      )}
+                    <React.Fragment key={`${idx}-${crumb.label}`}>
+                      {idx > 0 && <BreadcrumbSeparator className="shrink-0 text-muted-foreground/60" />}
+                      <BreadcrumbItem className="shrink-0">
+                        {isLast ? (
+                          <span aria-current="page" className="font-bold text-foreground">{crumb.label}</span>
+                        ) : crumb.path ? (
+                          <BreadcrumbLink asChild className="hover:text-primary hover:underline underline-offset-4">
+                            <Link to={crumb.path}>{crumb.label}</Link>
+                          </BreadcrumbLink>
+                        ) : (
+                          <span>{crumb.label}</span>
+                        )}
+                      </BreadcrumbItem>
                     </React.Fragment>
                   );
                 })}
-              </div>
-            )
+              </BreadcrumbList>
+            </Breadcrumb>
           )}
         </div>
 

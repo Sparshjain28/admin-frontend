@@ -1,7 +1,7 @@
 import React, { ReactNode, useState, useRef, useMemo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth, UserRole } from "@/contexts/AuthContext";
-import { ROLE_LABELS } from "@/lib/auth";
+import { getDashboardPath, ROLE_LABELS } from "@/lib/auth";
 import { useQuery } from "@tanstack/react-query";
 import {
   LayoutDashboard, FileText, Users, Building2, UserCheck, BarChart3,
@@ -383,18 +383,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   };
 
   const handleLogoClick = () => {
-    localStorage.removeItem("finonest_history_tabs");
-    window.dispatchEvent(new Event("clear-history-tabs"));
-
-    let dashPath = "/dashboard";
-    if (user?.role === "accountant") {
-      dashPath = "/accountant/dashboard";
-    } else if (user?.role === "loan_operations") {
-      dashPath = "/loan-ops/dashboard";
-    } else if (user?.role === "ops_team" || user?.role === "operation_team") {
-      dashPath = "/ops/dashboard";
-    }
-    navigate(dashPath);
+    navigate(getDashboardPath(user?.role));
   };
 
   const initials = user.name
@@ -793,7 +782,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           />
         )}
         <div className="hidden lg:block">
-          <Navbar title={navTitle} showTimeline={true} showExport={true} />
+          <Navbar title={navTitle} showTimeline={true} showExport={true} navigation={filteredNav} />
         </div>
 
         <main

@@ -97,7 +97,7 @@ export default function PDDTracking() {
   const isLoanOps = user?.role === 'loan_operations';
   const isOps = user?.role === 'operation_team' || user?.role === 'ops_team' || isLoanOps;
   const isBranchManagerOrDsa = user?.role === 'branch_manager' || user?.role === 'dsa';
-  const canUpdatePdd = user?.role === 'admin' || isOps;
+  const canUseBulkActions = isAdmin || (isOps && !isLoanOps);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [isProcessingRc, setIsProcessingRc] = useState(false);
 
@@ -584,7 +584,7 @@ export default function PDDTracking() {
         <button type="button" aria-label="Open filters" onClick={() => setMobileFiltersOpen(true)} className="h-11 w-11 shrink-0 rounded-xl border border-border bg-primary/10 text-primary flex items-center justify-center"><Filter size={19} /></button>
       </div>
 
-      {canUpdatePdd && selectedIds.size > 0 && (
+      {canUseBulkActions && selectedIds.size > 0 && (
         <div className="flex items-center gap-1.5 flex-wrap mb-1">
           <span className="text-xs text-muted-foreground font-medium mr-1">
             {selectedIds.size === 1 ? '1 case selected' : `${selectedIds.size} cases selected`}
@@ -1023,38 +1023,30 @@ export default function PDDTracking() {
           </div>
 
           <div className="hidden md:block stat-card overflow-hidden p-0"><div className="overflow-x-auto"><table className="w-full"><thead><tr className="border-b border-border bg-muted/40">
-            {canUpdatePdd && (
+            {canUseBulkActions && (
               <th className="px-2 py-2 w-8">
-                {!isLoanOps ? (
-                  <input
-                    type="checkbox"
-                    className="accent-emerald-600"
-                    checked={selectedIds.size === visibleLoans.length && visibleLoans.length > 0}
-                    onChange={() => selectedIds.size === visibleLoans.length ? setSelectedIds(new Set()) : setSelectedIds(new Set(visibleLoans.map((l: any) => l.id)))}
-                  />
-                ) : null}
+                <input
+                  type="checkbox"
+                  className="accent-emerald-600"
+                  checked={selectedIds.size === visibleLoans.length && visibleLoans.length > 0}
+                  onChange={() => selectedIds.size === visibleLoans.length ? setSelectedIds(new Set()) : setSelectedIds(new Set(visibleLoans.map((l: any) => l.id)))}
+                />
               </th>
             )}
             <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">Date of Disbursement</th>
             <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">Customer Name</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">RC Number</th>
             <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">Mobile Number</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">Lender Name (Case Type)</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">DSA/BM</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">PDD Days Count</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">PDD Status</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="RTO (VAHAN) status">RTO Flag</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="Hypothecation Termination">HPT<span className="block font-normal">Txn 1</span></th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="Transfer of Ownership">TO<span className="block font-normal">Txn 2</span></th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="Hypothecation Addition">HPA<span className="block font-normal">Txn 3</span></th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="RC financer vs our lender, checked 24h after HPA">RC Lender</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">RTO Checked</th><th className="px-3 py-2 text-right text-[10px] font-semibold text-muted-foreground">Lead View</th>
-          </tr></thead><tbody className="divide-y divide-border/50">{visibleLoans.map((loan: any) => <tr key={loan.id} className={`hover:bg-muted/20 ${selectedIds.has(loan.id) ? 'bg-emerald-50/50' : ''}`}>{canUpdatePdd && (
+          </tr></thead><tbody className="divide-y divide-border/50">{visibleLoans.map((loan: any) => <tr key={loan.id} className={`hover:bg-muted/20 ${canUseBulkActions && selectedIds.has(loan.id) ? 'bg-emerald-50/50' : ''}`}>{canUseBulkActions && (
             <td className="px-2 py-2">
               <input
                 type="checkbox"
                 className="accent-emerald-600 scale-90 cursor-pointer"
                 checked={selectedIds.has(loan.id)}
-                onChange={() => {
-                  if (isLoanOps) {
-                    setSelectedIds(prev => (prev.has(loan.id) ? new Set() : new Set([loan.id])));
-                  } else {
-                    setSelectedIds(prev => {
-                      const next = new Set(prev);
-                      next.has(loan.id) ? next.delete(loan.id) : next.add(loan.id);
-                      return next;
-                    });
-                  }
-                }}
+                onChange={() => setSelectedIds(prev => {
+                  const next = new Set(prev);
+                  next.has(loan.id) ? next.delete(loan.id) : next.add(loan.id);
+                  return next;
+                })}
               />
             </td>
           )}<td className="px-3 py-2 text-xs whitespace-nowrap">{formatDate(loan.disbursement_date)}</td><td className="px-3 py-2 text-xs font-semibold">{loan.applicant_name || '—'}</td><td className="px-3 py-2 text-xs uppercase tracking-wider font-medium">{loan.vehicle_number || '—'}</td><td className="px-3 py-2 text-xs whitespace-nowrap">{loan.mobile ? <MaskedMobile mobile={loan.mobile} /> : '—'}</td><td className="px-3 py-2 text-xs">{renderLender(loan)}</td><td className="px-3 py-2 text-xs font-semibold">{getDsaBmName(loan)}</td><td className="px-3 py-2 text-xs">{getPddDays(loan) ?? '—'}{getPddDays(loan) !== null ? ' days' : ''}</td><td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getStatusClass(getStatusValue(loan))}`}>{getStatusValue(loan)}</span></td><td className="px-2 py-2"><RtoFlagBadge flag={rtoOf(loan)?.flag} reason={rtoOf(loan)?.flag_reason} /></td><td className="px-2 py-2"><TxnCell t={rtoOf(loan)?.txn?.HPT} /></td><td className="px-2 py-2"><TxnCell t={rtoOf(loan)?.txn?.TO} /></td><td className="px-2 py-2"><TxnCell t={rtoOf(loan)?.txn?.HPA} /></td><td className="px-2 py-2"><RcCell match={rtoOf(loan)?.rc_lender_match} financer={rtoOf(loan)?.rc_financer} /></td><td className="px-2 py-2 text-[10px] text-muted-foreground whitespace-nowrap">{istShort(rtoOf(loan)?.last_checked_at)}</td><td className="px-3 py-2 text-right"><button type="button" disabled={!loan.id} onClick={() => leadView(loan)} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/5 disabled:opacity-50"><Eye size={14} /> View</button></td></tr>)}</tbody></table></div></div>
