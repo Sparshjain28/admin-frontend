@@ -40,6 +40,11 @@ export interface AppUser {
   refer_code?: string;
   photo_path?: string | null;
   must_change_mpin?: boolean;
+  kyc_completed?: boolean;
+  pan_verified?: boolean;
+  aadhaar_verified?: boolean;
+  pan_number?: string | null;
+  aadhaar_number?: string | null;
   /** Admin, or a user the server names as a DSA application reviewer. */
   can_review_dsa_applications?: boolean;
 }
@@ -57,6 +62,7 @@ interface AuthContextType {
   changeLoginPhone: (phone: string, proof: string, currentMpin: string) => Promise<void>;
   logout: () => Promise<boolean>;
   signUp: (userData: any) => Promise<{ success: boolean; error?: string }>;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -435,6 +441,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return true;
   };
 
+  const refreshUser = async () => {
+    try {
+      const userData = await authAPI.getProfile();
+      setUser(userData);
+      localStorage.setItem('cached_user', JSON.stringify(sanitizeCachedUser(userData)));
+    } catch {
+      // Keep existing user state if refresh fails
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -450,6 +466,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         changeLoginPhone,
         logout,
         signUp,
+        refreshUser,
       }}
     >
       {children}

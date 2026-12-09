@@ -6,10 +6,11 @@ import { toast } from 'sonner';
 import { ArrowLeft } from 'lucide-react';
 import { useSigncareDigilocker } from '@/hooks/useSigncareDigilocker';
 import DigiLockerButton from '@/components/DigiLockerButton';
+import { KycDocUploadField } from '@/components/KycDocUploadField';
 
 export default function ProfileSetup() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   
   const [panNumber, setPanNumber] = useState('');
   const [isPanVerified, setIsPanVerified] = useState(false);
@@ -38,6 +39,8 @@ export default function ProfileSetup() {
   const [referCode, setReferCode] = useState('');
   const [panFilePath, setPanFilePath] = useState('');
   const [aadhaarFilePath, setAadhaarFilePath] = useState('');
+  const [aadhaarNumber, setAadhaarNumber] = useState('');
+  const [panApiDown, setPanApiDown] = useState(false);
   
   const [loading, setLoading] = useState(false);
   // A persistent, unmissable confirmation that DigiLocker verification
@@ -119,13 +122,19 @@ export default function ProfileSetup() {
   // Typing a PAN only edits the field and drops the verified state: it is verified when the user presses "Verify"
   // (handlePANChange below does the real verification; it is also what the DigiLocker callback calls).
   const onPanTyped = (val: string) => {
-    setPanNumber(val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10));
+    const clean = val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    setPanNumber(clean);
     setIsPanVerified(false);
+    setPanApiDown(false);
+    setPanFilePath('');
+    if (/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(clean)) {
+      handlePANChange(clean);
+    }
   };
   const panFormatOk = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panNumber);
   const verifyTypedPan = async () => {
     const ok = await handlePANChange(panNumber);
-    if (!ok) toast.error('Could not verify this PAN. Check the number and try again.');
+    if (!ok) setPanApiDown(true);
   };
   const handlePANChange = async (val: string): Promise<boolean> => {
     const uppercaseVal = val.toUpperCase().slice(0, 10);
@@ -140,6 +149,7 @@ export default function ProfileSetup() {
           const d = await api.post('/kyc/verify-pan', { pan_number: uppercaseVal, save_to_profile: true });
           if (d.success && d.data) {
             setIsPanVerified(true);
+            setPanApiDown(false);
             setNameLocked(true);
             setServerPan(uppercaseVal);
             const profile = d.data;
@@ -155,7 +165,9 @@ export default function ProfileSetup() {
             if (profile.address?.zip) setPinCode(profile.address.zip);
             return true;
           }
+          setPanApiDown(true);
         } catch (e) {
+          setPanApiDown(true);
         } finally {
           setPanFetching(false);
         }
@@ -184,8 +196,17 @@ export default function ProfileSetup() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (serverPan && panNumber.toUpperCase() !== serverPan && !isPanVerified) {
-      toast.error('Verify the new PAN first. Your name is fetched from it.');
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panNumber)) {
+      toast.error('Please enter a valid 10-character PAN number.');
+      return;
+    }
+    if (!isPanVerified && !panFilePath) {
+      toast.error('Please verify your PAN or upload your PAN card photo.');
+      return;
+    }
+    const hasAadhaar = Boolean(aadhaarData || user?.aadhaar_verified) || (/^\d{12}$/.test(aadhaarNumber) && Boolean(aadhaarFilePath));
+    if (!hasAadhaar) {
+      toast.error('Please verify with DigiLocker, or enter your 12-digit Aadhaar number and upload your Aadhaar card photo.');
       return;
     }
     setLoading(true);
@@ -193,17 +214,11 @@ export default function ProfileSetup() {
       const payload = {
         full_name: `${firstName} ${lastName}`.trim(),
         pan_number: panNumber,
-        // updateProfile only writes columns that are actually present in
-        // the request body (columns not sent stay untouched) — pan_verified
-        // was never included here, so a PAN that showed "✓ Verified" on
-        // screen (isPanVerified, set after a real /kyc/verify-pan success)
-        // was silently never recorded as verified in the database.
         pan_verified: isPanVerified,
-        pan_file_path: panFilePath,
-        aadhaar_file_path: aadhaarFilePath,
+        pan_file_path: panFilePath || undefined,
+        aadhaar_file_path: aadhaarFilePath || undefined,
         aadhaar_data: aadhaarData || undefined,
-        aadhaar_number: aadhaarData?.aadhaar_number || aadhaarData?.masked_aadhaar || undefined,
-        // Only claim an Aadhaar verification when this page really got one (never send "false": it must not un-verify).
+        aadhaar_number: aadhaarData?.aadhaar_number || aadhaarData?.masked_aadhaar || (aadhaarNumber || undefined),
         aadhaar_verified: aadhaarData ? true : undefined,
         date_of_birth: dob,
         gender: gender,
@@ -217,8 +232,9 @@ export default function ProfileSetup() {
       };
 
       await api.put('/auth/profile', payload);
+      await refreshUser();
       toast.success('Profile completed successfully!');
-      navigate('/profile');
+      navigate('/dashboard');
     } catch (err: any) {
       toast.error(err.message || 'Failed to update profile');
     } finally {
@@ -283,7 +299,7 @@ export default function ProfileSetup() {
                 className="min-w-0 flex-1 px-4 py-3 rounded-2xl border border-slate-200 text-slate-800 text-sm font-semibold focus:outline-none focus:border-[#7D9BFF] transition-all bg-white focus:ring-1 focus:ring-[#7D9BFF] disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
                 required
               />
-              {panFormatOk && !isPanVerified && !panLockedByDigilocker && (
+              {panFormatOk && !isPanVerified && !panLockedByDigilocker && !panApiDown && (
                 <button
                   type="button"
                   onClick={verifyTypedPan}
@@ -295,10 +311,38 @@ export default function ProfileSetup() {
               )}
             </div>
 
-            {panFormatOk && !isPanVerified && !panLockedByDigilocker && (
-              <p className="-mt-3 text-[10px] font-semibold text-amber-600">
-                Press Verify to check this PAN. Your name is fetched from it.
-              </p>
+            {panApiDown && !isPanVerified && !panLockedByDigilocker && (
+              <KycDocUploadField
+                label="Upload PAN Card Photo"
+                hint="Automatic PAN lookup is unavailable right now — upload a clear photo of your PAN card."
+                filePath={panFilePath}
+                onUploaded={setPanFilePath}
+              />
+            )}
+
+            {!aadhaarData && !user?.aadhaar_verified && (
+              <div className="space-y-3 rounded-2xl border border-slate-200 p-3 bg-slate-50/40">
+                <div className="relative">
+                  <label className="absolute -top-2 left-4 px-1.5 bg-white text-[10px] text-slate-400 font-bold tracking-wide z-10">
+                    Aadhaar Number
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={aadhaarNumber}
+                    onChange={(e) => setAadhaarNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                    placeholder="12-digit Aadhaar number"
+                    maxLength={12}
+                    className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-slate-800 text-sm font-semibold focus:outline-none focus:border-[#7D9BFF] transition-all bg-white"
+                  />
+                </div>
+                <KycDocUploadField
+                  label="Upload Aadhaar Card Photo"
+                  hint="Verify via DigiLocker above, or enter your 12-digit Aadhaar and upload a clear photo."
+                  filePath={aadhaarFilePath}
+                  onUploaded={setAadhaarFilePath}
+                />
+              </div>
             )}
 
             {/* First & Last Name */}
@@ -474,22 +518,11 @@ export default function ProfileSetup() {
             {/* Submit Profile Button */}
             <button
               type="submit"
-              disabled={loading || panFetching || (!!serverPan && panNumber.toUpperCase() !== serverPan && !isPanVerified)}
+              disabled={loading || panFetching}
               className="w-full py-4 rounded-2xl text-white text-xs font-bold bg-[#7D9BFF] hover:bg-[#6A8AFF] active:scale-[0.98] transition-all shadow-[0_8px_20px_rgba(125,155,255,0.4)] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center border-none cursor-pointer mt-4"
             >
               {loading ? 'Submitting...' : 'Submit Profile'}
             </button>
-
-            {/* Submit Later */}
-            <div className="text-center mt-3">
-              <button
-                type="button"
-                onClick={() => navigate('/dashboard')}
-                className="text-xs text-[#FF7A00] font-extrabold hover:underline cursor-pointer bg-transparent border-none"
-              >
-                Sumbit Later
-              </button>
-            </div>
           </form>
         </div>
       </div>

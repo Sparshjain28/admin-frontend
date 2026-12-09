@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Calendar, ChevronDown, Eye, EyeOff, Loader2, Lock, UserCheck, AlertTriangle } from 'lucide-react';
 import { useSigncareDigilocker } from '@/hooks/useSigncareDigilocker';
 import DigiLockerButton from '@/components/DigiLockerButton';
+import { KycDocUploadField } from '@/components/KycDocUploadField';
 
 export default function Signup() {
   const { signUp } = useAuth();
@@ -69,6 +70,10 @@ export default function Signup() {
   const [pincode, setPincode] = useState('');
   const [address, setAddress] = useState('');
   const [panData, setPanData] = useState<any>(null);
+  const [panApiDown, setPanApiDown] = useState(false);
+  const [panFilePath, setPanFilePath] = useState('');
+  const [aadhaarNumber, setAadhaarNumber] = useState('');
+  const [aadhaarFilePath, setAadhaarFilePath] = useState('');
   // Locked once a PAN is successfully verified via DigiLocker (the API
   // path) — manual typing stays disabled while that verification call is
   // in flight, and stays locked afterward since it's now a trusted,
@@ -207,6 +212,8 @@ export default function Signup() {
     // Changing the PAN drops the earlier verification, so the name unlocks until the new PAN is verified.
     if (cleanValue !== panNumber) {
       setPanData(null);
+      setPanApiDown(false);
+      setPanFilePath('');
       panVerifiedRef.current = false;
     }
     setPanNumber(cleanValue);
@@ -214,10 +221,11 @@ export default function Signup() {
     if (cleanValue.length === 10 && validatePAN(cleanValue)) {
       setPanFetching(true);
       try {
-        const checkData = await api.post('/auth/check-pan', { pan_number: cleanValue }, { anonymous: WEB_COOKIE_AUTH_ENABLED });
+        await api.post('/auth/check-pan', { pan_number: cleanValue }, { anonymous: WEB_COOKIE_AUTH_ENABLED });
         const data = await api.post('/kyc/verify-pan', { pan_number: cleanValue }, { anonymous: WEB_COOKIE_AUTH_ENABLED });
         if (data.success && data.data) {
           setPanData(data.data);
+          setPanApiDown(false);
           panVerifiedRef.current = true;
           const fetchedName = data.data.full_name || '';
           const parts = fetchedName.trim().split(' ');
@@ -243,11 +251,13 @@ export default function Signup() {
           toast.success('PAN Details verified automatically');
           return true;
         }
+        setPanApiDown(true);
       } catch(e: any) {
-        if (e.message && e.message.includes('already registered')) {
+        if (e.message && e.message.toLowerCase().includes('already registered')) {
           toast.error(e.message);
         } else {
-          toast.error(e.message || 'Failed to verify PAN automatically');
+          // PAN API down or unreachable: smoothly open PAN card upload instead of alarming the user.
+          setPanApiDown(true);
         }
       } finally {
         setPanFetching(false);
@@ -289,6 +299,15 @@ export default function Signup() {
       toast.error('Invalid PAN format');
       return;
     }
+    if (!panVerifiedRef.current && !panFilePath) {
+      toast.error('Please verify your PAN or upload your PAN card photo');
+      return;
+    }
+    const hasAadhaar = Boolean(aadhaarData) || (/^\d{12}$/.test(aadhaarNumber) && Boolean(aadhaarFilePath));
+    if (!hasAadhaar) {
+      toast.error('Please verify with DigiLocker, or enter your 12-digit Aadhaar number and upload your Aadhaar card photo');
+      return;
+    }
     setCurrentStep(5);
   };
 
@@ -313,14 +332,12 @@ export default function Signup() {
         email,
         address: `${address}, ${city}, ${state} - ${pincode}`,
         pan_number: panNumber,
-        pan_data: panData || {
-          dob,
-          gender,
-          address: { line_1: address, city, state, zip: pincode }
-        },
+        pan_data: panData || undefined,
         aadhaar_data: aadhaarData || undefined,
-        aadhaar_number: aadhaarData?.aadhaar_number || aadhaarData?.masked_aadhaar || undefined,
+        aadhaar_number: aadhaarData?.aadhaar_number || aadhaarData?.masked_aadhaar || (aadhaarNumber || undefined),
         aadhaar_verified: Boolean(aadhaarData),
+        pan_file_path: panFilePath || undefined,
+        aadhaar_file_path: aadhaarFilePath || undefined,
         role: 'executive',
         invite_token: inviteToken || undefined,
         refer_code: referCode || undefined,
@@ -632,6 +649,38 @@ export default function Signup() {
                   )}
                 </div>
               </div>
+
+              {panApiDown && !panData && !panLockedByDigilocker && (
+                <KycDocUploadField
+                  label="Upload PAN Card Photo"
+                  hint="Automatic PAN lookup is unavailable right now — upload a clear photo of your PAN card."
+                  filePath={panFilePath}
+                  onUploaded={setPanFilePath}
+                />
+              )}
+
+              {!aadhaarData && (
+                <div className="space-y-3 rounded-xl border border-slate-200 p-3 bg-slate-50/40">
+                  <div className="relative">
+                    <label className="absolute -top-2 left-4 px-1.5 bg-white text-[10px] text-slate-400 font-bold z-10">Aadhaar Number</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={aadhaarNumber}
+                      onChange={(e) => setAadhaarNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                      maxLength={12}
+                      placeholder="12-digit Aadhaar number"
+                      className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-900 text-sm font-bold focus:outline-none focus:border-[#7D9BFF] bg-white"
+                    />
+                  </div>
+                  <KycDocUploadField
+                    label="Upload Aadhaar Card Photo"
+                    hint="Verify via DigiLocker above, or enter your 12-digit Aadhaar and upload a clear photo."
+                    filePath={aadhaarFilePath}
+                    onUploaded={setAadhaarFilePath}
+                  />
+                </div>
+              )}
 
               {/* First & Last Name */}
               <div className="flex gap-3">
