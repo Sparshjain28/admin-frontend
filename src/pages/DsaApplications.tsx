@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { LANE_CORRECTABLE, LANE_EDITABLE, LANE_SECTIONS, STATUS_META, STEP_FIELDS, STEP_LABELS, laneOf, proofRuleOf, regComplete, regDocsOf, officePhotoNote, photoSlotTitle, summaryRows, type Field } from '@/pages/dsa/dsaConfig';
 import { openDsaFile, uploadDsaFile, downloadAgreementPdf } from '@/pages/dsa/dsaFiles';
 import { AgreementPdfViewer } from '@/pages/dsa/AgreementPdfViewer';
+import { CURRENT_AGREEMENT_VERSION, agreementTitle } from '@/pages/dsa/dsaAgreement';
 import { recordRows } from '@/pages/dsa/dsaRecord';
 
 const FILTERS: { key: string; label: string }[] = [
@@ -428,6 +429,9 @@ function Detail({ id }: { id: string }) {
   // The applicant signs only after the team sends the agreement (Send Agreement for eSign), and a DSA is approved only once signed.
   const agreementSigned = !!app.agreement?.accepted_at && app.esign?.state === 'completed';
   const agreementSentAt: string | null = app.data?.agreement_request?.sent_at || null;
+  // The agreement's name in its version: signed or started ones keep theirs (older: v1), a new one is the current version.
+  const docTitle = agreementTitle(app.agreement?.accepted_at ? (app.agreement.version || 'v1')
+    : app.esign?.state === 'pending' ? (app.esign.version || 'v1') : CURRENT_AGREEMENT_VERSION);
   const sendAgreement = () => act(() => api.post(`/dsa-applications/${app.id}/agreement/send`, {}),
     agreementSentAt ? 'Agreement sent to the applicant again' : 'Agreement sent to the applicant for eSign');
 
@@ -680,7 +684,7 @@ function Detail({ id }: { id: string }) {
           </div>
           <div className="rounded-xl border border-border bg-card p-4">
             <div className="flex items-center justify-between">
-              <b className="text-sm text-foreground">Channel Partner Agreement</b>
+              <b className="text-sm text-foreground">{docTitle}</b>
               {app.agreement?.accepted_at ? (
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
                   <CheckCircle2 size={12} />
@@ -748,7 +752,7 @@ function Detail({ id }: { id: string }) {
                   onClick={() => {
                     if (window.confirm(agreementSentAt
                       ? `Send the agreement to ${user.full_name || 'the applicant'} again as a reminder?`
-                      : `Send the Channel Partner Agreement to ${user.full_name || 'the applicant'} for Aadhaar eSign?`)) sendAgreement();
+                      : `Send the ${agreementTitle(CURRENT_AGREEMENT_VERSION)} to ${user.full_name || 'the applicant'} for Aadhaar eSign?`)) sendAgreement();
                   }}
                 >
                   {agreementSentAt ? 'Send Agreement Again' : 'Send Agreement for eSign'}
@@ -769,7 +773,7 @@ function Detail({ id }: { id: string }) {
             </div>
             <AgreementPdfViewer open={showAgreement} onOpenChange={setShowAgreement} appId={app.id}
               fileId={app.agreement?.accepted_at ? app.agreement?.file_id : null}
-              title={app.agreement?.accepted_at ? `Signed Channel Partner Agreement · ${app.application_no || app.id}` : 'Channel Partner Agreement (preview)'}
+              title={app.agreement?.accepted_at ? `Signed ${docTitle} · ${app.application_no || app.id}` : `${docTitle} (preview)`}
               filename={`${app.agreement?.accepted_at ? 'Signed_' : ''}Channel_Partner_Agreement_${app.application_no || app.id}.pdf`} />
           </div>
         </div>
