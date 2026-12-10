@@ -7,7 +7,7 @@ const categoryIcons: Record<string, any> = {
   'n8n Workflow': Globe, 'Surepass KYC': Shield, 'Surepass (Secondary)': Shield,
   'CRIF / KredBharat': CreditCard, 'BotBiz WhatsApp': MessageSquare, 'SMS Gateways': Phone,
   'Google Maps': MapPin, 'Maps & Routing': MapPin, 'Data Lookups': Database,
-  'Neokred KYC': Shield, 'Payments': CreditCard, 'Vehicle Data': Car,
+  'Payments': CreditCard, 'Vehicle Data': Car,
   'Webhooks': Webhook, 'ERP / Internal': Database,
 };
 
