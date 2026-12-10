@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import MultiSelectDropdown from './MultiSelectDropdown';
 
 interface User {
@@ -23,6 +24,8 @@ interface HierarchyCascadingFilterProps {
 }
 
 export default function HierarchyCascadingFilter({ value, onChange, className }: HierarchyCascadingFilterProps) {
+  const { user } = useAuth();
+  const isLoanOps = user?.role === 'loan_operations';
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -30,15 +33,42 @@ export default function HierarchyCascadingFilter({ value, onChange, className }:
     const fetchUsers = async () => {
       setLoading(true);
       try {
-        const res = await api.request('/users/hierarchy');
-        const raw = Array.isArray(res) ? res : (res?.data || []);
-        const normalized: User[] = raw.map((u: any) => ({
-          id: String(u.id),
-          full_name: (u.full_name || '').trim(),
-          role: u.role === 'manager' ? 'sales_manager' : u.role,
-          reporting_to: u.reporting_to != null ? String(u.reporting_to) : undefined,
-        }));
-        setAllUsers(normalized);
+        if (isLoanOps) {
+          const res = await api.request('/users/my-team/hierarchy');
+          const tree = Array.isArray(res) ? res : (res?.data || []);
+          const flat: User[] = [];
+          const seen = new Set<string>();
+          const walk = (nodes: any[], parentId?: string) => {
+            (nodes || []).forEach((u: any) => {
+              const idStr = String(u.id);
+              if (!seen.has(idStr)) {
+                seen.add(idStr);
+                const parentRef = u.reporting_to ?? u.dsa_id ?? parentId;
+                flat.push({
+                  id: idStr,
+                  full_name: (u.full_name || '').trim(),
+                  role: u.role === 'manager' ? 'sales_manager' : u.role,
+                  reporting_to: parentRef != null ? String(parentRef) : undefined,
+                });
+              }
+              if (Array.isArray(u.team_members) && u.team_members.length > 0) {
+                walk(u.team_members, idStr);
+              }
+            });
+          };
+          walk(tree);
+          setAllUsers(flat);
+        } else {
+          const res = await api.request('/users/hierarchy');
+          const raw = Array.isArray(res) ? res : (res?.data || []);
+          const normalized: User[] = raw.map((u: any) => ({
+            id: String(u.id),
+            full_name: (u.full_name || '').trim(),
+            role: u.role === 'manager' ? 'sales_manager' : u.role,
+            reporting_to: u.reporting_to != null ? String(u.reporting_to) : undefined,
+          }));
+          setAllUsers(normalized);
+        }
       } catch (e) {
         console.error('Failed to fetch hierarchy', e);
       } finally {
@@ -46,7 +76,7 @@ export default function HierarchyCascadingFilter({ value, onChange, className }:
       }
     };
     fetchUsers();
-  }, []);
+  }, [isLoanOps]);
 
   const salesManagers = allUsers.filter(u => u.role === 'sales_manager');
 
@@ -139,14 +169,16 @@ export default function HierarchyCascadingFilter({ value, onChange, className }:
   return (
     <>
       {/* Sales Manager */}
-      <div className="w-full sm:w-[220px]">
-        <MultiSelectDropdown
-          options={uniqueSms.map(name => ({ value: name, label: name }))}
-          value={value.salesManager || []}
-          onChange={handleSMChange}
-          placeholder={loading ? 'Loading...' : 'All Sales Managers'}
-        />
-      </div>
+      {!isLoanOps && (
+        <div className="w-full sm:w-[220px]">
+          <MultiSelectDropdown
+            options={uniqueSms.map(name => ({ value: name, label: name }))}
+            value={value.salesManager || []}
+            onChange={handleSMChange}
+            placeholder={loading ? 'Loading...' : 'All Sales Managers'}
+          />
+        </div>
+      )}
 
       {/* Branch Manager */}
       <div className="w-full sm:w-[220px]">

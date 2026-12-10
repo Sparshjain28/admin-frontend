@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { api, API_URL, getAuthHeaders } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatCurrency, APPLICATION_STAGES, ApplicationStage } from '@/lib/mock-data';
@@ -253,13 +253,14 @@ export function DesktopLoansWorkflow() {
     return params;
   }, [currentPage, appliedSearch, appliedStatusFilter, appliedCaseTypeFilter, appliedHierarchyFilter, appliedDateFrom, appliedDateTo, appliedPddStatusFilter, appliedDisbursementMonthFilter, location.search]);
 
-  const { data: loansData = { data: [] as any[], total: 0, page: 1, limit: itemsPerPage, totalPages: 1 }, isLoading, error: loansError } = useQuery({
+  const { data: loansData = { data: [] as any[], total: 0, page: 1, limit: itemsPerPage, totalPages: 1 }, isLoading, isPlaceholderData, error: loansError } = useQuery({
     queryKey: ['loans', user?.branch_id, queryParams],
     queryFn: async () => {
       const qs = new URLSearchParams(queryParams).toString();
       return api.get(`/loans?${qs}`);
     },
     enabled: !!user,
+    placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000, // 5 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
     retry: 3,
@@ -652,10 +653,10 @@ if (error?.name === 'AbortError') {
 
   // If the last item on the current page was deleted/filtered out, fall back to the last valid page
   useEffect(() => {
-    if ((loansData as any)?.totalPages && currentPage > (loansData as any).totalPages) {
+    if (!isLoading && !isPlaceholderData && (loansData as any)?.totalPages && currentPage > (loansData as any).totalPages) {
       setCurrentPage((loansData as any).totalPages);
     }
-  }, [loansData, currentPage]);
+  }, [loansData, currentPage, isLoading, isPlaceholderData]);
 
   return (
     <>

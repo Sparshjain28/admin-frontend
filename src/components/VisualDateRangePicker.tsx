@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 export interface VisualDateRangePickerProps {
@@ -61,6 +61,35 @@ export const VisualDateRangePicker: React.FC<VisualDateRangePickerProps> = ({
   const [viewMonth, setViewMonth] = useState(initialDate.getMonth());
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [leftOffset, setLeftOffset] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setLeftOffset(0);
+      return;
+    }
+    const adjustPosition = () => {
+      const pop = popoverRef.current;
+      const container = containerRef.current;
+      if (!pop || !container) return;
+      const cRect = container.getBoundingClientRect();
+      const popWidth = pop.offsetWidth;
+      const margin = 16;
+      const maxRight = window.innerWidth - margin;
+      let offset = 0;
+      if (cRect.left + popWidth > maxRight) {
+        offset = maxRight - (cRect.left + popWidth);
+      }
+      if (cRect.left + offset < margin) {
+        offset = margin - cRect.left;
+      }
+      setLeftOffset(offset);
+    };
+    adjustPosition();
+    window.addEventListener('resize', adjustPosition);
+    return () => window.removeEventListener('resize', adjustPosition);
+  }, [isOpen]);
 
   // Sync internal state when external props change
   useEffect(() => {
@@ -302,8 +331,9 @@ export const VisualDateRangePicker: React.FC<VisualDateRangePickerProps> = ({
       {/* Goibibo Dual Calendar Popover */}
       {isOpen && (
         <div
-          className="absolute top-full left-0 mt-2 z-50 bg-popover border border-border rounded-2xl p-4 shadow-2xl animate-in fade-in zoom-in-95 duration-150"
-          style={{ width: 'max-content', maxWidth: 'calc(100vw - 2rem)' }}
+          ref={popoverRef}
+          className="absolute top-full left-0 mt-2 z-50 bg-popover border border-border rounded-2xl p-4 shadow-2xl animate-in fade-in zoom-in-95 duration-150 overflow-x-auto"
+          style={{ width: 'max-content', maxWidth: 'calc(100vw - 2rem)', left: `${leftOffset}px` }}
         >
           {/* Navigation & Dual Months Container */}
           <div className="relative pt-1">
