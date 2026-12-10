@@ -425,6 +425,11 @@ function Detail({ id }: { id: string }) {
   const lane = laneOf(app);
   const sections = LANE_SECTIONS[lane];
   const files: any[] = res.files || [];
+  // The applicant signs only after the team sends the agreement (Send Agreement for eSign), and a DSA is approved only once signed.
+  const agreementSigned = !!app.agreement?.accepted_at && app.esign?.state === 'completed';
+  const agreementSentAt: string | null = app.data?.agreement_request?.sent_at || null;
+  const sendAgreement = () => act(() => api.post(`/dsa-applications/${app.id}/agreement/send`, {}),
+    agreementSentAt ? 'Agreement sent to the applicant again' : 'Agreement sent to the applicant for eSign');
 
   return (
     <div className="copyable mx-auto max-w-4xl p-4 sm:p-6">
@@ -684,7 +689,7 @@ function Detail({ id }: { id: string }) {
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
                   <Clock size={12} />
-                  Pending Signature
+                  {agreementSentAt ? 'Sent, pending signature' : 'Not sent'}
                 </span>
               )}
             </div>
@@ -697,7 +702,9 @@ function Detail({ id }: { id: string }) {
                 <span className="font-medium text-foreground">
                   {app.agreement?.accepted_at
                     ? `Signed by ${app.agreement.signed_name} on ${fmt(app.agreement.accepted_at)}`
-                    : 'Pending (applicant has not eSigned yet)'}
+                    : agreementSentAt
+                      ? `Sent for eSign on ${fmt(agreementSentAt)}, applicant has not signed yet`
+                      : status === 'submitted' ? 'Not sent yet. Review the application, then send the agreement.' : 'Not sent yet'}
                 </span>
               </div>
               {app.esign?.estamp && (
@@ -732,6 +739,33 @@ function Detail({ id }: { id: string }) {
                   Download Signed Agreement
                 </Button>
               )}
+              {status === 'submitted' && !agreementSigned && (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1.5"
+                  disabled={busy}
+                  onClick={() => {
+                    if (window.confirm(agreementSentAt
+                      ? `Send the agreement to ${user.full_name || 'the applicant'} again as a reminder?`
+                      : `Send the Channel Partner Agreement to ${user.full_name || 'the applicant'} for Aadhaar eSign?`)) sendAgreement();
+                  }}
+                >
+                  {agreementSentAt ? 'Send Agreement Again' : 'Send Agreement for eSign'}
+                </Button>
+              )}
+              {app.agreement?.accepted_at && app.esign?.mail_status && app.esign.mail_status !== 'sent' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-xs"
+                  disabled={busy}
+                  onClick={() => act(() => api.post(`/dsa-applications/${app.id}/agreement/resend-email`, {}), 'Signed agreement emailed')}
+                >
+                  Resend Email
+                </Button>
+              )}
             </div>
             <AgreementPdfViewer open={showAgreement} onOpenChange={setShowAgreement} appId={app.id}
               fileId={app.agreement?.accepted_at ? app.agreement?.file_id : null}
@@ -749,7 +783,12 @@ function Detail({ id }: { id: string }) {
               {flags.length > 0 && (
                 <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={ack} onChange={(e) => setAck(e.target.checked)} /><span>I have checked the verification flags above.</span></label>
               )}
-              <Button className="w-full" disabled={busy || !managerId || (flags.length > 0 && !ack)}
+              {!agreementSigned && (
+                <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                  {agreementSentAt ? 'Waiting for the applicant to eSign the agreement. A DSA can be approved once it is signed.' : 'Send the agreement for eSign first. A DSA can be approved once it is signed.'}
+                </p>
+              )}
+              <Button className="w-full" disabled={busy || !managerId || (flags.length > 0 && !ack) || !agreementSigned}
                 onClick={() => { if (window.confirm(`Approve ${user.full_name} as a DSA? Their role changes to DSA now.`)) act(() => api.post(`/dsa-applications/${id}/approve`, { ack_checks: ack, note, reporting_to: Number(managerId) }), 'Approved. The user is now a DSA'); }}>
                 Approve and make DSA
               </Button>
@@ -767,7 +806,7 @@ function Detail({ id }: { id: string }) {
                 <>
                   <b className="text-sm text-foreground">Send back for correction</b>
                   {beforeAgreement && (
-                    <p className="text-xs text-muted-foreground">The applicant has not signed the agreement yet. They fix the chosen steps, check the review and then sign.</p>
+                    <p className="text-xs text-muted-foreground">The applicant has not submitted yet. They fix the chosen steps, check the review and submit.</p>
                   )}
                   <div className="flex flex-wrap gap-1.5">
                     {LANE_CORRECTABLE[lane].map((s) => (
