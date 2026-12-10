@@ -532,12 +532,18 @@ if (error?.name === 'AbortError') {
           receiverContact = l.rto_agent_mobile || '';
         }
 
+        // Registered At is stored as "RTO name, State"; some old rows have only the RTO name.
+        const registeredAt = String(l.registered_at || '').trim();
+        const stateComma = registeredAt.lastIndexOf(',');
+
         return {
           'Lead creation date': formatDate(l.created_at),
           'Lead creation month': formatDisbursementMonth(l.created_at),
           'Loan ID': l.loan_number || l.id,
           'Applicant Name': l.applicant_name || '',
           'RC No.': l.vehicle_number || '',
+          'State': stateComma === -1 ? '' : registeredAt.slice(stateComma + 1).trim(),
+          'RTO': stateComma === -1 ? registeredAt : registeredAt.slice(0, stateComma).trim(),
           'Vehicle Variant Name': l.model_variant_name || l.car_variant || l.maker_model || l.car_model || '',
           'Bank Name': l.bank_name || '',
           'Case Type': l.case_type || '',
