@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { User, CreditCard, FileText, MapPin, CheckCircle, XCircle, Eye, EyeOff, Calendar, Users, Pencil, Check, X, Camera, Upload, Shield, ArrowLeft, Phone, Mail, Building, Home, Code, Landmark, Wallet, Activity, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { CardFront, CardBack } from '@/components/IDCard';
+import { PhoneChangeDialog } from '@/components/PhoneChangeDialog';
 import html2canvas from 'html2canvas';
 import { cleanupDigilocker } from '@/lib/digilockerCleanup';
 
@@ -46,9 +47,6 @@ export default function UserProfile() {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [showAadhaar, setShowAadhaar] = useState(false);
-  const [editingPhone, setEditingPhone] = useState(false);
-  const [phoneValue, setPhoneValue] = useState('');
-  const [savingPhone, setSavingPhone] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [verifyingPan, setVerifyingPan] = useState(false);
   const [verifyingAadhaar, setVerifyingAadhaar] = useState(false);
@@ -80,7 +78,6 @@ export default function UserProfile() {
     api.get('/auth/profile?t=' + Date.now())
       .then((data) => {
         setProfile(data);
-        setPhoneValue(data.phone || '');
         setPanNumber(data.kyc?.pan_number || '');
         setAadhaarNumber(data.kyc?.aadhaar_number || '');
       })
@@ -251,24 +248,6 @@ export default function UserProfile() {
     } finally {
       setUploadingPhoto(false);
       if (photoInputRef.current) photoInputRef.current.value = '';
-    }
-  };
-
-  const handleSavePhone = async () => {
-    if (!phoneValue || phoneValue.length !== 10) {
-      toast.error('Please enter a valid 10-digit mobile number');
-      return;
-    }
-    setSavingPhone(true);
-    try {
-      await api.put('/auth/profile/phone', { phone: phoneValue });
-      setProfile((prev: any) => ({ ...prev, phone: phoneValue }));
-      setEditingPhone(false);
-      toast.success('Mobile number updated!');
-    } catch {
-      toast.error('Failed to update mobile number');
-    } finally {
-      setSavingPhone(false);
     }
   };
 
@@ -554,7 +533,12 @@ export default function UserProfile() {
                 </>
               )}
 
-              <ProfileField icon={Phone} label="MOBILE" value={profile.phone || '—'} />
+              <ProfileField icon={Phone} label="MOBILE" value={profile.phone || '—'}
+                action={<PhoneChangeDialog currentPhone={profile.phone || ''} onChanged={phone => {
+                  setProfile((previous: any) => ({ ...previous, phone }));
+                  toast.success('Mobile number updated!');
+                }} />}
+              />
               <ProfileField icon={Mail} label="EMAIL" value={profile.email || '—'} />
 
               <div className="flex flex-col">

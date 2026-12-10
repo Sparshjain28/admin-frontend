@@ -64,10 +64,14 @@ export function enforceStrictProductionBuildConfig(
 // https://vitejs.dev/config/
 export default defineConfig(({ command, mode }) => {
   enforceStrictProductionBuildConfig(command, mode);
+  const localProxyTarget = command === 'serve' && mode === 'development'
+    ? loadEnv(mode, process.cwd(), 'FINONEST_DEV_').FINONEST_DEV_PROXY_TARGET?.trim()
+    : undefined;
+  const proxyTarget = localProxyTarget || 'https://appbackend.finonest.com';
 
   return {
     server: {
-      host: "::",
+      host: localProxyTarget ? '127.0.0.1' : '::',
       port: 3001,
       allowedHosts: true,
       hmr: {
@@ -75,12 +79,12 @@ export default defineConfig(({ command, mode }) => {
       },
       proxy: {
         '/api': {
-          target: 'https://appbackend.finonest.com',
+          target: proxyTarget,
           changeOrigin: true,
           secure: true,
         },
         '/uploads': {
-          target: 'https://appbackend.finonest.com',
+          target: proxyTarget,
           changeOrigin: true,
           secure: true,
         },

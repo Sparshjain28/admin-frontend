@@ -52,6 +52,7 @@ interface AuthContextType {
   login: (phone: string, password: string) => Promise<{ error: string | null }>;
   exchangeSso: (ticket: string) => Promise<void>;
   setPermanentMpin: (mpin: string) => Promise<void>;
+  changeLoginPhone: (phone: string, proof: string, currentMpin: string) => Promise<void>;
   logout: () => Promise<boolean>;
   signUp: (userData: any) => Promise<{ success: boolean; error?: string }>;
 }
@@ -316,6 +317,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const changeLoginPhone = async (phone: string, proof: string, currentMpin: string) => {
+    if (!user) throw new Error('Sign in to change your mobile number.');
+    if (WEB_COOKIE_AUTH_ENABLED) {
+      const confirmed = await withAuthTimeout(async (signal) => {
+        const result = await authAPI.changeLoginPhone(phone, proof, currentMpin, signal);
+        if (!result?.success || result.token) throw new Error('Could not confirm the mobile number change.');
+        setWebCsrfToken(null);
+        const updated = await readCookieSession(signal).catch(() => {
+          throw new Error('Mobile number changed. Refresh the page to confirm your session.');
+        });
+        if (updated.user.id !== user.id || updated.user.phone !== phone) {
+          throw new Error('Mobile number changed. Refresh the page to confirm your session.');
+        }
+        return updated;
+      });
+      applyCookieSession(confirmed);
+      return;
+    }
+
+    const previousToken = getAuthToken();
+    if (!previousToken) throw new Error('Sign in to change your mobile number.');
+    const result = await withAuthTimeout(signal => authAPI.changeLoginPhone(phone, proof, currentMpin, signal));
+    if (!result?.success) throw new Error('Could not update your mobile number.');
+    if (typeof result.token !== 'string' || !result.token || getAuthToken() !== previousToken) {
+      throw new Error('Mobile number changed. Sign in again with your new number.');
+    }
+    api.setToken(result.token);
+    const updatedUser = { ...user, phone };
+    setUser(updatedUser);
+    setSession(previous => previous ? { ...previous, user: updatedUser } : previous);
+    try {
+      localStorage.setItem('cached_user', JSON.stringify(sanitizeCachedUser(updatedUser)));
+    } catch {
+      // The session stays active when the optional profile cache is unavailable.
+    }
+  };
+
   const setPermanentMpin = async (mpin: string) => {
     if (!WEB_COOKIE_AUTH_ENABLED || !user?.must_change_mpin) {
       throw new Error("No MPIN setup session is active.");
@@ -407,6 +445,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         exchangeSso,
         setPermanentMpin,
+        changeLoginPhone,
         logout,
         signUp,
       }}

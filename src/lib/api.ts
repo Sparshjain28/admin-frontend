@@ -379,13 +379,19 @@ export const authAPI = {
       redirectOnUnauthorized: false,
       signal,
     }),
-  verifyMobileOtp: (phone: string, otp: string) => api.request('/auth/verify-mobile-otp', {
-    method: 'POST',
-    headers: webTransportHeaders,
-    body: JSON.stringify({ phone, otp }),
-    anonymous: WEB_COOKIE_AUTH_ENABLED,
-    redirectOnUnauthorized: false,
+  sendMobileOtp: (phone: string) => api.request('/auth/send-mobile-otp', {
+    method: 'POST', headers: webTransportHeaders, body: JSON.stringify({ phone }),
+    anonymous: true, redirectOnUnauthorized: false,
   }),
+  verifyMobileOtp: (phone: string, otp: string) => api.request('/auth/verify-mobile-otp', {
+    method: 'POST', headers: webTransportHeaders, body: JSON.stringify({ phone, otp }),
+    anonymous: true, redirectOnUnauthorized: false,
+  }),
+  changeLoginPhone: (phone: string, proof: string, currentMpin: string, signal?: AbortSignal) =>
+    api.request('/auth/profile/phone', {
+      method: 'PUT', body: JSON.stringify({ phone, otp_proof: proof, currentMpin }),
+      signal, redirectOnUnauthorized: false,
+    }),
   requestMpinReset: (phone: string) => api.request('/auth/forgot-mpin', {
     method: 'POST', body: JSON.stringify({ phone }), anonymous: true, redirectOnUnauthorized: false,
   }),
