@@ -711,6 +711,14 @@ function Detail({ id }: { id: string }) {
                       : status === 'submitted' ? 'Not sent yet. Review the application, then send the agreement.' : 'Not sent yet'}
                 </span>
               </div>
+              {app.esign?.mail_status && (
+                <div>
+                  Email copy:{' '}
+                  <span className={`font-medium ${app.esign.mail_status === 'sent' ? 'text-foreground' : 'text-amber-700 dark:text-amber-300'}`}>
+                    {app.esign.mail_status === 'sent' ? `Sent on ${fmt(app.esign.mail_at)}` : app.esign.mail_status === 'no_email' ? 'Not sent (no email on file)' : 'Not sent'}
+                  </span>
+                </div>
+              )}
               {app.esign?.estamp && (
                 <div>
                   E-stamp:{' '}

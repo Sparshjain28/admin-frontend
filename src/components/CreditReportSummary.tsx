@@ -136,6 +136,7 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
     return '#ef4444'; // red
   };
   const scoreColor = getScoreColor(creditScore);
+  const cibilNotDone = !creditScore && !Object.keys(fullReport || {}).length;
   const scoreRotation = Math.min(Math.max((creditScore - 300) / 600 * 180, 0), 180);
 
   const LoanCard = ({ acc }: { acc: any }) => {
@@ -209,6 +210,9 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
           {/* Credit Score Gauge */}
           <div className="bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700 flex flex-col items-center relative overflow-hidden">
             <h4 className="text-xs font-bold text-slate-500 w-full mb-4">Credit Score</h4>
+            {cibilNotDone ? (
+              <p className="py-10 text-sm font-semibold text-slate-500">CIBIL check not done</p>
+            ) : (<>
             <div className="relative w-48 h-28 mt-2 flex flex-col items-center">
               <svg viewBox="0 -5 100 65" className="w-full h-full overflow-visible">
                 <defs>
@@ -242,6 +246,7 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
               <span>300</span>
               <span>900</span>
             </div>
+            </>)}
           </div>
 
           {/* New Accounts */}

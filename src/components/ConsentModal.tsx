@@ -107,7 +107,7 @@ export default function ConsentModal({ isOpen, onClose, onSuccess, mobile, pan, 
           primaryAttemptId: linkAttemptId || undefined
         })
       });
-      if (!res.ok) throw new Error('Failed to trigger OTP');
+      if (!res.ok) throw new Error('We could not send the OTP. Please try again.');
       const data = await res.json();
       setOtpVerificationId(data.otpVerificationId);
       setConsentMode('OTP');

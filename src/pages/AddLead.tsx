@@ -1509,6 +1509,13 @@ export default function AddLeadWizard() {
 
 
     if (!showDropdowns) {
+      // The customer name comes from the PAN check or the PAN card photo; the server rejects a lead without it.
+      if (!form.customer_name) {
+        setPanLookupFailed(true);
+        toast.error('Please upload a clear photo of the PAN card.');
+        return;
+      }
+
       // Check if report is already cached to bypass OTP
       try {
         const cacheCheckRes = await fetch(`${API_URL}/link-loan/credit-report`, {
@@ -1635,7 +1642,7 @@ export default function AddLeadWizard() {
       </div>
 
       {/* Glassmorphic Form Container Card */}
-      <div className="relative overflow-hidden mx-3.5 sm:mx-4 mt-3.5 md:mt-0 bg-white/75 backdrop-blur-2xl rounded-[32px] md:rounded-[24px] border border-white/80 shadow-[0_8px_32px_rgba(147,171,255,0.18)]">
+      <div className="relative overflow-hidden supports-[overflow:clip]:overflow-clip mx-3.5 sm:mx-4 mt-3.5 md:mt-0 bg-white/75 backdrop-blur-2xl rounded-[32px] md:rounded-[24px] border border-white/80 shadow-[0_8px_32px_rgba(147,171,255,0.18)]">
         {/* Ambient Gradient Blur Orbs */}
         <div className="absolute -top-20 -left-20 w-72 h-72 bg-[#829CF8]/25 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute top-1/3 -right-20 w-72 h-72 bg-[#A5B7F9]/25 rounded-full blur-3xl pointer-events-none" />
@@ -1750,7 +1757,7 @@ export default function AddLeadWizard() {
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1 text-amber-700 text-[10px] font-bold">
                             <AlertTriangle size={11} className="shrink-0" />
-                            {rcData ? 'Re-extract RC' : 'API Fail'}
+                            {rcData ? 'Re-extract RC' : 'Details not found. Please upload a photo of the RC.'}
                           </div>
                           {extractRcOcrMutation.isPending && (
                             <span className="flex items-center gap-1 text-[9px] font-semibold text-amber-700">

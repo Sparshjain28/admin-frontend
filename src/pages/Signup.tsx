@@ -1,3 +1,4 @@
+import { PRIVACY_POLICY_URL, TERMS_URL } from '@/lib/utils';
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -401,7 +402,7 @@ export default function Signup() {
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                placeholder="9983077289"
+                placeholder="Enter mobile number"
                 className="w-full px-4 py-3.5 rounded-xl border border-slate-200 text-slate-900 text-sm font-semibold focus:outline-none focus:border-[#7D9BFF] transition-all bg-white"
               />
             </div>
@@ -421,7 +422,7 @@ export default function Signup() {
                   className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#7D9BFF] focus:ring-[#7D9BFF] accent-[#7D9BFF]"
                 />
                 <p className="text-[9.5px] text-slate-500 font-semibold leading-relaxed">
-                  I hereby agree to the <span className="text-[#FF7A00] hover:underline cursor-pointer">Terms of Finonest</span> & <span className="text-[#FF7A00] hover:underline cursor-pointer">Privacy Policy</span> and to receive communication via SMS, Voice, and Email from Finonest.
+                  I hereby agree to the <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="text-[#FF7A00] hover:underline cursor-pointer">Terms of Finonest</a> & <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="text-[#FF7A00] hover:underline cursor-pointer">Privacy Policy</a> and to receive communication via SMS, Voice, and Email from Finonest.
                 </p>
               </div>
 

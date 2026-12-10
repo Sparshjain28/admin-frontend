@@ -1,4 +1,5 @@
 import NotFound from './NotFound';
+import { PRIVACY_POLICY_URL, TERMS_URL } from '@/lib/utils';
 import { toast } from 'sonner';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
@@ -295,7 +296,7 @@ export default function Login() {
                       const value = e.target.value.replace(/\D/g, '').slice(0, 10);
                       setPhone(value);
                       }}
-                    placeholder="9983077289"
+                    placeholder="Enter mobile number"
                     maxLength={10}
                     className="w-full px-4 py-3.5 rounded-2xl border border-slate-200 text-slate-800 text-sm font-semibold focus:outline-none focus:border-[#7D9BFF] transition-all bg-white focus:ring-1 focus:ring-[#7D9BFF]"
                   />
@@ -318,7 +319,7 @@ export default function Login() {
                     className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#7D9BFF] focus:ring-[#7D9BFF] focus:ring-offset-0 shrink-0 accent-[#7D9BFF]"
                   />
                   <label htmlFor="agreement-mob" className="text-[9.5px] text-slate-500 leading-normal font-semibold">
-                    I hereby agree to the <span className="text-[#FF7A00] font-bold cursor-pointer hover:underline">Terms of Finonest</span> & <span className="text-[#FF7A00] font-bold cursor-pointer hover:underline">Privacy Policy</span> and to receive communication via SMS, Voice, and Email from Finonest.
+                    I hereby agree to the <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="text-[#FF7A00] font-bold cursor-pointer hover:underline">Terms of Finonest</a> & <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="text-[#FF7A00] font-bold cursor-pointer hover:underline">Privacy Policy</a> and to receive communication via SMS, Voice, and Email from Finonest.
                   </label>
                 </div>
 
@@ -366,7 +367,7 @@ export default function Login() {
                     className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#7D9BFF] focus:ring-[#7D9BFF] focus:ring-offset-0 shrink-0 accent-[#7D9BFF]"
                   />
                   <label htmlFor="agreement-mob" className="text-[9.5px] text-slate-500 leading-normal font-semibold">
-                    I hereby agree to the <span className="text-[#FF7A00] font-bold cursor-pointer hover:underline">Terms of Finonest</span> & <span className="text-[#FF7A00] font-bold cursor-pointer hover:underline">Privacy Policy</span> and to receive communication via SMS, Voice, and Email from Finonest.
+                    I hereby agree to the <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="text-[#FF7A00] font-bold cursor-pointer hover:underline">Terms of Finonest</a> & <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="text-[#FF7A00] font-bold cursor-pointer hover:underline">Privacy Policy</a> and to receive communication via SMS, Voice, and Email from Finonest.
                   </label>
                 </div>
 
