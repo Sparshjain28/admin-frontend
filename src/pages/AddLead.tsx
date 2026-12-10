@@ -1026,6 +1026,7 @@ export default function AddLeadWizard() {
         });
         setRcData(data.rcData);
         setRcLookupFailed(false);
+        setShowRcOcrForm(false);
       } else {
         console.log("[RC-SOURCE] step1 response has NO rcData");
         if (form.case_type !== 'new_car_purchase') setRcLookupFailed(true);
@@ -1855,21 +1856,24 @@ export default function AddLeadWizard() {
                       placeholder="Enter Vehicle Number (e.g. MH12AB1234)"
                       required
                       value={form.vehicle_number}
-                      className={(rcLookupFailed || showRcOcrForm) && form.case_type !== 'new_car_purchase' ? '!rounded-b-none !border-b-0' : ''}
+                      className={(showRcOcrForm || (rcLookupFailed && (!rcData || rcData.source === 'ocr_fallback'))) && form.case_type !== 'new_car_purchase' ? '!rounded-b-none !border-b-0' : ''}
                       onChange={e => setForm({ ...form, vehicle_number: e.target.value.toUpperCase() })}
                       onBlur={() => {
-                        if (form.vehicle_number && form.vehicle_number.length >= 6 && form.case_type !== 'new_car_purchase' && (!rcData || rcData.rc_number !== form.vehicle_number)) {
+                        const normalized = form.vehicle_number.trim().toUpperCase();
+                        const existingRc = (rcData?.rc_number || rcData?.full_rc_data?.rc_number || '').toString().trim().toUpperCase();
+                        if (normalized && normalized.length >= 6 && form.case_type !== 'new_car_purchase' && (!rcData || existingRc !== normalized)) {
                           toast.info('Fetching vehicle details...');
                           fetch(`${API_URL}/add-lead/details`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-                            body: JSON.stringify({ rc_number: form.vehicle_number, mobile: form.mobile })
+                            body: JSON.stringify({ rc_number: normalized, mobile: form.mobile })
                           })
                           .then(res => res.json())
                           .then(data => {
                             if (data?.rcData) {
-                              setRcData(data.rcData);
+                              setRcData({ ...data.rcData, rc_number: data.rcData.rc_number || normalized });
                               setRcLookupFailed(false);
+                              setShowRcOcrForm(false);
                               if (data.vehicleAge) setVehicleAge(data.vehicleAge);
                               if (data.financeStatus) setFinanceStatus(data.financeStatus);
                               toast.success('Vehicle details fetched successfully!');
@@ -1887,14 +1891,14 @@ export default function AddLeadWizard() {
                       }}
                     />
                     
-                    {rcData && form.vehicle_number && rcData.rc_number === form.vehicle_number && rcData.source !== 'ocr_fallback' && (
+                    {rcData && form.vehicle_number && (rcData.rc_number || rcData.full_rc_data?.rc_number || '').toString().trim().toUpperCase() === form.vehicle_number.trim().toUpperCase() && rcData.source !== 'ocr_fallback' && (
                       <div className="flex items-center gap-2 text-[11px] font-bold text-green-700 uppercase mt-1 mb-2 tracking-wide px-1">
                         <CheckCircle size={14} className="shrink-0" />
                         {[rcData.owner_name, rcData.model_name].filter(Boolean).join(', ').toUpperCase()}
                       </div>
                     )}
 
-                    {(rcLookupFailed || showRcOcrForm) && form.case_type !== 'new_car_purchase' && (
+                    {(showRcOcrForm || (rcLookupFailed && (!rcData || rcData.source === 'ocr_fallback'))) && form.case_type !== 'new_car_purchase' && (
                       <div className="rounded-b-[16px] border border-t-0 border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 space-y-1 -mt-1 mb-3">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1 text-amber-700 text-[10px] font-bold">
@@ -2001,7 +2005,7 @@ export default function AddLeadWizard() {
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1 text-amber-700 text-[10px] font-bold">
                             <AlertTriangle size={11} className="shrink-0" />
-                            API Fail
+                            Details not found. Please upload a photo of the PAN card.
                           </div>
                           {extractPanOcrMutation.isPending && (
                             <span className="flex items-center gap-1 text-[9px] font-semibold text-amber-700">
