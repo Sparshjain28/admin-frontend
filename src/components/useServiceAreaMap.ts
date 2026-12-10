@@ -28,6 +28,8 @@ interface Options {
   area: ServiceArea;
   bankArea: ServiceArea | null;
   stateOutlines: Point[][];
+  /** Draw the state outlines as selected serviceable areas (green) instead of a faint guide line. */
+  stateOutlinesSelected?: boolean;
   selected: { kind: Kind; index: number } | null;
   mode: Mode;
   drawingKind: Kind | null;
@@ -190,14 +192,20 @@ export function useServiceAreaMap(o: Options) {
     const a = api.current, m = map.current;
     if (!ready || !a || !m) return;
     const shapes: GPolygon[] = [];
-    o.stateOutlines.forEach(points => shapes.push(new a.maps.Polygon({
-      map: m, paths: points.map(ll), strokeColor: '#2563eb', strokeOpacity: 0.8, strokeWeight: 1.5, fillColor: '#3b82f6', fillOpacity: 0.03, clickable: false, zIndex: 1,
-    })));
+    const look = o.stateOutlinesSelected
+      ? { strokeColor: COLORS.include.stroke, strokeOpacity: 0.9, strokeWeight: 2, fillColor: COLORS.include.fill, fillOpacity: 0.12 }
+      : { strokeColor: '#2563eb', strokeOpacity: 0.8, strokeWeight: 1.5, fillColor: '#3b82f6', fillOpacity: 0.03 };
+    o.stateOutlines.forEach(points => shapes.push(new a.maps.Polygon({ map: m, paths: points.map(ll), ...look, clickable: false, zIndex: 1 })));
+    if (o.stateOutlinesSelected && o.stateOutlines.length) {
+      const b = new a.maps.LatLngBounds();
+      o.stateOutlines.forEach(points => points.forEach(pt => b.extend(ll(pt))));
+      m.fitBounds(b, 20);
+    }
     (['include', 'exclude'] as Kind[]).forEach(kind => (o.bankArea?.[kind === 'include' ? 'include_polygons' : 'exclude_polygons'] || []).forEach(z => shapes.push(new a.maps.Polygon({
       map: m, paths: z.points.map(ll), strokeColor: COLORS[kind].stroke, strokeOpacity: 0.5, strokeWeight: 1, fillColor: COLORS[kind].fill, fillOpacity: 0.06, clickable: false, zIndex: 2,
     }))));
     return () => shapes.forEach(s => s.setMap(null));
-  }, [ready, o.stateOutlines, o.bankArea]);
+  }, [ready, o.stateOutlines, o.stateOutlinesSelected, o.bankArea]);
 
   // Own zones. The selected one is editable: drag its corners, or the middle of an edge to add one.
   useEffect(() => {

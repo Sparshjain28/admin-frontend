@@ -1914,6 +1914,19 @@ export default function AddLeadWizard() {
                         <option value="Account Transfer">Account Transfer</option>
                         <option value="Cash">Cash</option>
                       </FloatingSelect>
+                      {form.case_type === 'new_car_purchase' && (
+                        <FloatingSelect
+                          label="Employer Type"
+                          value={form.employerType || ''}
+                          onChange={e => update('employerType', e.target.value)}
+                        >
+                          <option value=""></option>
+                          <option value="Private">Private</option>
+                          <option value="Government">Government</option>
+                          <option value="PSU">PSU</option>
+                          <option value="Defence">Defence</option>
+                        </FloatingSelect>
+                      )}
                     </>
                   )}
 

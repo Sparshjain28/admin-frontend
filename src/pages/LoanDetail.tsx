@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { api, API_URL, getAuthHeaders } from '@/lib/api';
 import { formatCurrency, APPLICATION_STAGES } from '@/lib/mock-data';
 import LoanStatusBadge from '@/components/LoanStatusBadge';
+import LoanMailTrail from '@/components/LoanMailTrail';
 import { ArrowLeft, IndianRupee, FileText, Eye, X, Printer, Share2, Download, RefreshCw, Edit2, Settings, Mail, ChevronDown, CheckCircle2, XCircle, MessageCircle, Plus } from 'lucide-react';
 import { exportLoanPDF, downloadLoanPDF, prepareLoanShareBundle, prepareDocumentShareBundle } from '@/lib/pdf-export';
 import { downloadRCTemplatePDF, exportRCTemplatePDF, shareRCTemplatePDF } from '@/lib/rc-template';
@@ -250,7 +251,7 @@ export default function LoanDetail() {
   });
 
   const [activeTab, setActiveTab] = useState<'loan' | 'vehicle' | 'applicant' | 'credit' | 'rework' | 'rto'>('loan');
-  const [previewDoc, setPreviewDoc] = useState<{ url: string; name: string } | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{ url: string; name: string; type: string } | null>(null);
   const [loadingPreview, setLoadingPreview] = useState<number | string | null>(null);
   const [showReapplyModal, setShowReapplyModal] = useState(false);
   const [editModalState, setEditModalState] = useState<'none' | 'applicant' | 'loan' | 'income'>('none');
@@ -292,18 +293,6 @@ export default function LoanDetail() {
   };
 
   const [showMailTrailModal, setShowMailTrailModal] = useState(false);
-  const [mailTrail, setMailTrail] = useState<{ hasThread: boolean; conversationId: string | null; messages: any[] } | null>(null);
-  const [isLoadingMailTrail, setIsLoadingMailTrail] = useState(false);
-  const [mailTo, setMailTo] = useState('');
-  const [mailCc, setMailCc] = useState('');
-  const [mailSubject, setMailSubject] = useState('');
-  const [mailBody, setMailBody] = useState('');
-  const [replyText, setReplyText] = useState('');
-  const [replyCc, setReplyCc] = useState('');
-  const [replyFiles, setReplyFiles] = useState<File[]>([]);
-  const [replyDocIds, setReplyDocIds] = useState<number[]>([]);
-  const [showReplyDocPicker, setShowReplyDocPicker] = useState(false);
-  const [isSendingMail, setIsSendingMail] = useState(false);
 
   const { data: idvData } = useQuery({
     queryKey: ['loan-idv', loan?.vehicle_number],
@@ -606,93 +595,6 @@ export default function LoanDetail() {
     }
   };
 
-  const fetchMailTrail = async () => {
-    if (!id) return;
-    setIsLoadingMailTrail(true);
-    try {
-      const data = await api.get(`/loans/${id}/mail-trail`);
-      setMailTrail(data);
-    } catch (error: any) {
-      console.error('Mail trail fetch error:', error);
-      toast.error('Failed to load mail trail');
-    } finally {
-      setIsLoadingMailTrail(false);
-    }
-  };
-
-  useEffect(() => {
-    if (isAdmin && id) {
-      fetchMailTrail();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, isAdmin]);
-
-  const handleSendMail = async () => {
-    if (!mailTo || !mailSubject || !mailBody) {
-      toast.error('To, subject and message are all required');
-      return;
-    }
-    setIsSendingMail(true);
-    try {
-      await api.post(`/loans/${id}/mail-trail`, {
-        to: mailTo,
-        cc: mailCc || undefined,
-        subject: mailSubject,
-        html: mailBody,
-      });
-      toast.success('Mail sent successfully!');
-      setMailTo('');
-      setMailCc('');
-      setMailSubject('');
-      setMailBody('');
-      await fetchMailTrail();
-    } catch (error: any) {
-      console.error('Send mail error:', error);
-      toast.error(`Failed to send mail: ${error?.message || error}`);
-    } finally {
-      setIsSendingMail(false);
-    }
-  };
-
-  const handleReplyMail = async () => {
-    if (!replyText.trim()) {
-      toast.error('Reply message is required');
-      return;
-    }
-    setIsSendingMail(true);
-    try {
-      const formData = new FormData();
-      formData.append('text', replyText);
-      formData.append('cc', replyCc);
-      replyFiles.forEach((file) => formData.append('documents', file));
-      formData.append('documentIds', JSON.stringify(replyDocIds));
-
-      const response = await fetch(`${API_URL}/loans/${id}/mail-trail/reply`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: formData
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ error: response.statusText }));
-        throw new Error(errorData.error || errorData.message || 'Failed to send reply');
-      }
-
-      toast.success('Reply sent successfully!');
-      setReplyText('');
-      setReplyCc('');
-      setReplyFiles([]);
-      setReplyDocIds([]);
-      setShowReplyDocPicker(false);
-      await fetchMailTrail();
-    } catch (error: any) {
-      console.error('Reply mail error:', error);
-      toast.error(`Failed to send reply: ${error?.message || error}`);
-    } finally {
-      setIsSendingMail(false);
-    }
-  };
-
   useEffect(() => {
     let cancelled = false;
 
@@ -913,7 +815,7 @@ export default function LoanDetail() {
       if (downloadResponse.ok) {
         const blob = await downloadResponse.blob();
         const url = URL.createObjectURL(blob);
-        setPreviewDoc({ url, name: doc.file_name });
+        setPreviewDoc({ url, name: doc.file_name, type: blob.type || '' });
       } else {
         throw new Error(`Document not found (${downloadResponse.status})`);
       }
@@ -1513,6 +1415,11 @@ export default function LoanDetail() {
                 <Edit2 size={12} /> Edit
               </button>
             )}
+            {isAdmin && (
+              <button onClick={() => setShowMailTrailModal(true)} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-blue-500 text-white rounded-xl text-xs font-bold whitespace-nowrap shadow-sm active:scale-95 transition-all border border-transparent">
+                <Mail size={12} /> Mail
+              </button>
+            )}
             {canDelete && (
               <button onClick={() => { if (confirm('Delete this loan?')) deleteLoan.mutate(); }} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-red-500 text-white rounded-xl text-xs font-bold whitespace-nowrap">
                 Delete
@@ -1819,6 +1726,15 @@ export default function LoanDetail() {
               Edit
             </button>
           )}
+          {isAdmin && (
+            <button
+              onClick={() => setShowMailTrailModal(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-medium text-foreground hover:bg-blue-500/10 hover:border-blue-500 transition-colors"
+            >
+              <Mail size={14} className="text-blue-500" />
+              Mail trail
+            </button>
+          )}
         </div>
       </div>
 
@@ -1999,14 +1915,29 @@ export default function LoanDetail() {
                 <X size={16} />
               </button>
             </div>
-            <iframe
-              src={previewDoc.url}
-              className="w-full border-0"
-              style={{ height: '60vh', minHeight: '300px' }}
-              title={previewDoc.name}
-              sandbox="allow-same-origin allow-scripts"
-              loading="lazy"
-            />
+            {/* Chrome blocks its PDF viewer inside a sandboxed iframe ("blocked by Chrome"),
+                so PDFs render unsandboxed and images use <img>. Anything else stays sandboxed. */}
+            {previewDoc.type.startsWith('image/') ? (
+              <div className="flex items-center justify-center bg-muted/30" style={{ height: '60vh', minHeight: '300px' }}>
+                <img src={previewDoc.url} alt={previewDoc.name} className="max-h-full max-w-full object-contain" />
+              </div>
+            ) : previewDoc.type === 'application/pdf' ? (
+              <iframe
+                src={previewDoc.url}
+                className="w-full border-0"
+                style={{ height: '60vh', minHeight: '300px' }}
+                title={previewDoc.name}
+              />
+            ) : (
+              <iframe
+                src={previewDoc.url}
+                className="w-full border-0"
+                style={{ height: '60vh', minHeight: '300px' }}
+                title={previewDoc.name}
+                sandbox="allow-same-origin"
+                loading="lazy"
+              />
+            )}
           </div>
         )}
 
@@ -2085,6 +2016,10 @@ export default function LoanDetail() {
       </div>}
 
 
+
+      {isAdmin && id && (
+        <LoanMailTrail loanId={id} open={showMailTrailModal} onClose={() => setShowMailTrailModal(false)} documents={documents as any[]} />
+      )}
 
       {/* Loan Application Stage Manager Modal */}
       <LoanApplicationStageManager

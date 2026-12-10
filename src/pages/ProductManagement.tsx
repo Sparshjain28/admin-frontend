@@ -1,22 +1,14 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Search, Plus, X, Upload, Trash2, ChevronDown, PackageSearch, CheckCircle, AlertCircle, Shield, Lock, Download, Eye, EyeOff, Gift, Building2, Pencil, LayoutList, LayoutGrid } from 'lucide-react';
+import { Search, Plus, X, Upload, Trash2, ChevronDown, PackageSearch, CheckCircle, AlertCircle, Shield, Lock, Download, Eye, Building2, Pencil, LayoutList, LayoutGrid, Loader2 } from 'lucide-react';
 import { downloadWorkbook, parseSpreadsheetFile } from '@/lib/spreadsheet';
 import { toast } from 'sonner';
 import { BranchFormTable } from '@/components/BranchFormTable';
-import { API_URL, API_BASE_URL, getAuthHeaders, resolveImageUrl } from '@/lib/api';
-import {
-  buildAllowedProductSubcategoryOptions,
-  isExcludedRetailLoanSubcategory,
-} from '@/lib/bankSubcategories';
+import { API_URL, API_BASE_URL, getAuthHeaders } from '@/lib/api';
 
 const API = API_URL;
 const API_BASE = API_BASE_URL;
 const authHeader = () => getAuthHeaders();
-
-const inputClass =
-  'w-full px-3 py-2 text-sm rounded-lg border border-border bg-background text-foreground focus:outline-none focus:border-accent transition-colors';
-const labelClass = 'block text-xs font-medium text-muted-foreground mb-1';
 
 interface Bank {
   id: number;
@@ -40,27 +32,15 @@ interface AddProductForm {
   subcategory: string;
   bankId: string;
   branchId: string;
-  cardVariantImage: File | null;
-  cardVariantPreview: string;
   productName: string;
   processType: 'digital' | 'offline' | '';
   uclDocuments: { [key: string]: File | boolean };
   bankRedirectUrl: string;
   payoutSource: string;
-  // Serviceable area & product metadata
   pinCodes: string;           // comma-separated pin codes
   pinInputMode: 'excel' | 'paste';
   companyCategories: string[];
   companyCategoryInput: string;
-  features: string[];
-  featureInput: string;
-  tags: string[];
-  tagInput: string;
-  // Fee type
-  feeType: 'paid' | 'lifetime_free' | '';
-  joiningFee: string;
-  annualFee: string;
-  feeWaiverCondition: string;
   // T&C and policy
   rewardTerms: string;
   recommendationPolicy: string;
@@ -81,11 +61,10 @@ interface AddProductForm {
 }
 
 const emptyForm = (): AddProductForm => ({
-  category: 'Loan', subcategory: '',
+  category: '',
+  subcategory: '',
   bankId: '',
   branchId: '',
-  cardVariantImage: null,
-  cardVariantPreview: '',
   productName: '',
   processType: '',
   uclDocuments: {},
@@ -95,14 +74,6 @@ const emptyForm = (): AddProductForm => ({
   pinInputMode: 'paste',
   companyCategories: [],
   companyCategoryInput: '',
-  features: [],
-  featureInput: '',
-  tags: [],
-  tagInput: '',
-  feeType: '',
-  joiningFee: '',
-  annualFee: '',
-  feeWaiverCondition: '',
   rewardTerms: '',
   recommendationPolicy: '',
   loginProcess: '',
@@ -120,65 +91,95 @@ const emptyForm = (): AddProductForm => ({
   territoryBankerContactInput: '',
 });
 
-const fld = 'w-full px-3 py-2 text-sm rounded-md border border-gray-300 bg-white text-foreground focus:outline-none focus:border-blue-500 transition-colors placeholder:text-gray-400';
-const sel = `${fld} appearance-none`;
+// Colours come from the app theme (src/index.css), same as the /banks lender screens:
+// primary (Ocean Blue), foreground, muted-foreground, border, destructive; emerald only for the Active status.
+// Fixed sizes: inputs & main buttons h-11 (44px), small buttons / icon buttons h-9 (36px), chips h-6 (24px).
+const fld = 'h-11 w-full rounded-lg border border-border bg-white px-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15';
+const txtArea = 'w-full resize-none rounded-lg border border-border bg-white px-3 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-primary focus:ring-2 focus:ring-primary/15';
+const btnPrimary = 'inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-primary/40';
+const btnSecondary = 'inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-white px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-50';
+const btnSmall = 'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-3 text-[13px] font-semibold text-primary transition-colors hover:bg-muted/60';
+const btnSmallPrimary = 'inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-semibold text-white transition-colors hover:bg-primary/90';
+const iconBtn = 'inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-white text-muted-foreground transition-colors hover:bg-muted/60 hover:text-primary';
+const iconBtnDanger = 'inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-white text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive';
+const chipBase = 'inline-flex h-6 max-w-full items-center truncate rounded-md px-2.5 text-xs font-semibold';
+const sectionTitle = 'text-[13px] font-semibold uppercase tracking-wide text-muted-foreground';
 
-const parseJson = (val: any, defaultVal: any = []) => {
-  if (!val) return defaultVal;
-  if (typeof val === 'object') return val;
-  try {
-    return JSON.parse(val);
-  } catch {
-    return defaultVal;
-  }
+const isActiveStatus = (status: unknown) => !status || status === 'active';
+
+const toAssetUrl = (url?: string | null) =>
+  url ? (url.startsWith('http') ? url : `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`) : '';
+
+// Credit Card and Personal Loan are no longer managed on this page (UI only; DB rows are untouched).
+const normalizeLabel = (val: unknown) => String(val ?? '').trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+const isPersonalLoanSubcategory = (val: unknown) => {
+  const v = normalizeLabel(val);
+  return v === 'pl' || v.includes('personal loan');
 };
+const isRemovedProductType = (p: any) =>
+  normalizeLabel(p?.category) === 'credit card' || isPersonalLoanSubcategory(p?.subcategory);
 
-const formatFeeWaiverSentence = (amount: string) => {
-  if (!amount || !amount.trim()) return '';
-  const cleanAmount = amount.replace(/[^0-9.]/g, '');
-  if (!cleanAmount) return amount.trim();
-  const num = Number(cleanAmount);
-  const formattedNum = isNaN(num) ? cleanAmount : num.toLocaleString('en-IN');
-  return `ANNUAL FEE WILL BE WAIVED OFF ON SPEND OF ₹${formattedNum} IN A YEAR.`;
-};
+/** Bank logo in a fixed square box; falls back to the bank's initials. */
+// Uploaded logos live on the production server's disk; a local backend usually doesn't have the files,
+// so a logo that fails to load is tried once more from there before falling back to initials.
+const LOGO_FALLBACK_ORIGIN = import.meta.env.VITE_LOGO_FALLBACK_ORIGIN || 'https://appbackend.finonest.com';
 
-const extractFeeWaiverAmount = (sentence: string) => {
-  if (!sentence) return '';
-  const match = sentence.match(/SPEND OF ₹\s*([0-9,.]+)/i);
-  if (match && match[1]) {
-    return match[1].replace(/,/g, '');
-  }
-  return sentence;
-};
-
-const formatFeeDisplay = (amount: number | string | undefined | null, feeType?: string) => {
-  const normalizedFeeType = (feeType || '').toLowerCase().trim();
-  const isLifetimeFree = normalizedFeeType === 'lifetime_free' || normalizedFeeType === 'life_time_free' || normalizedFeeType === 'lifetime free' || normalizedFeeType === 'life time free';
-
-  if (isLifetimeFree) {
-    return 'NIL + GST';
-  }
-
-  if (amount === undefined || amount === null || amount === '' || Number(amount) === 0) {
-    return '₹0 + GST';
-  }
-
-  const numericStr = String(amount).replace(/[^0-9.]/g, '');
-  if (numericStr) {
-    return `₹${numericStr} + GST`;
-  }
-
-  return 'NIL + GST';
-};
-
-// Numbered row layout — defined outside the component to prevent remount on every render
-function Row({ n: _n, label, children, alignTop = false }: { n: number; label: string; children: React.ReactNode; alignTop?: boolean }) {
+function BankLogo({ url, name, size = 'md' }: { url?: string | null; name?: string | null; size?: 'md' | 'lg' }) {
+  const [attempt, setAttempt] = useState(0);
+  const primary = toAssetUrl(url);
+  const fallback = url && !url.startsWith('http') ? `${LOGO_FALLBACK_ORIGIN}${url.startsWith('/') ? '' : '/'}${url}` : '';
+  const src = attempt === 0 ? primary : attempt === 1 && fallback && fallback !== primary ? fallback : '';
+  const box = size === 'lg' ? 'h-12 w-12' : 'h-11 w-11';
   return (
-    <div className={`flex flex-col sm:flex-row gap-1.5 sm:gap-3 ${alignTop ? 'items-start sm:items-start' : 'items-start sm:items-center'}`}>
-      <div className="w-full sm:w-36 flex-shrink-0 pt-0 sm:pt-1">
-        <span className="text-xs sm:text-sm font-semibold text-foreground leading-snug whitespace-pre-line">{label}</span>
+    <div className={`${box} flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-white`}>
+      {src ? (
+        <img src={src} alt={name || 'Bank'} className="h-full w-full object-contain p-1" onError={() => setAttempt(a => a + 1)} />
+      ) : (
+        <span className="text-xs font-bold text-primary">{(name || 'BK').substring(0, 2).toUpperCase()}</span>
+      )}
+    </div>
+  );
+}
+
+/** Active / Inactive pill; clicking it toggles the status. Fixed width so rows line up. */
+function StatusPill({ status, onClick }: { status: unknown; onClick?: () => void }) {
+  const active = isActiveStatus(status);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={active ? 'Active — click to set Inactive' : 'Inactive — click to set Active'}
+      className={`inline-flex h-8 w-[92px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${active
+        ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+        : 'bg-muted text-muted-foreground hover:bg-secondary'
+        }`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-700' : 'bg-muted-foreground/70'}`} />
+      {active ? 'Active' : 'Inactive'}
+    </button>
+  );
+}
+
+/** Category + subcategory chips. */
+function ProductChips({ product }: { product: any }) {
+  const showSub = product.subcategory && product.subcategory.trim().toLowerCase() !== (product.category || '').trim().toLowerCase();
+  return (
+    <>
+      {product.category && <span className={`${chipBase} bg-primary/10 text-primary`}>{product.category}</span>}
+      {showSub && <span className={`${chipBase} bg-muted text-foreground`}>{product.subcategory}</span>}
+    </>
+  );
+}
+
+// Label + field row of the Add / Edit form — defined outside the component to prevent remount on every render
+function Row({ label, hint, children, alignTop = false }: { n?: number; label: string; hint?: string; children: React.ReactNode; alignTop?: boolean }) {
+  return (
+    <div className={`flex flex-col gap-2 sm:flex-row sm:gap-4 ${alignTop ? 'sm:items-start' : 'sm:items-center'}`}>
+      <div className={`w-full shrink-0 sm:w-[168px] ${alignTop ? 'sm:pt-3' : ''}`}>
+        <span className="block whitespace-pre-line text-[13px] font-semibold leading-snug text-foreground">{label}</span>
+        {hint && <span className="mt-0.5 block text-xs text-muted-foreground/70">{hint}</span>}
       </div>
-      <div className="w-full sm:flex-1 min-w-0">{children}</div>
+      <div className="w-full min-w-0 sm:flex-1">{children}</div>
     </div>
   );
 }
@@ -229,56 +230,56 @@ function CustomDropdown({ value, onChange, options, placeholder, disabled = fals
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setOpen(prev => !prev)}
-        className={`w-full px-3 py-2 text-sm rounded-md border text-foreground transition-colors flex items-center justify-between text-left shadow-xs ${disabled
-          ? 'bg-gray-100/90 border-gray-200 cursor-not-allowed opacity-90'
-          : 'bg-white border-gray-300 focus:outline-none focus:border-blue-500 cursor-pointer'
+        className={`flex h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 text-left text-sm outline-none transition-colors ${disabled
+          ? 'cursor-not-allowed border-border bg-muted/40'
+          : `cursor-pointer bg-white hover:bg-muted/30 ${open ? 'border-primary ring-2 ring-primary/15' : 'border-border'}`
           }`}
       >
-        <span className="flex items-center gap-2 font-semibold">
-          <span className={selectedOption ? 'text-foreground' : 'text-gray-400'}>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className={`truncate ${selectedOption ? 'font-medium text-foreground' : 'text-muted-foreground/70'}`}>
             {selectedOption ? selectedOption.label : placeholder}
           </span>
           {disabled && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300/80 shadow-2xs">
-              <Lock size={10} className="text-amber-700" />
+            <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-[11px] font-semibold text-primary">
+              <Lock size={10} />
               Locked
             </span>
           )}
         </span>
-        <ChevronDown size={14} className={`text-gray-400 transition-transform ${open ? 'rotate-180 text-blue-500' : ''}`} />
+        <ChevronDown size={16} className={`shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180 text-primary' : ''}`} />
       </button>
 
       {open && !disabled && (
-        <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-2xl z-50 overflow-hidden flex flex-col max-h-60 animate-in fade-in duration-150">
+        <div className="absolute left-0 right-0 top-full z-50 mt-1 flex max-h-64 flex-col overflow-hidden rounded-lg border border-border bg-white shadow-[0_12px_32px_-12px_hsl(var(--foreground)/0.3)]">
           {searchable && (
-            <div className="p-2 border-b border-gray-100 bg-gray-50/50 sticky top-0 z-10">
+            <div className="sticky top-0 z-10 border-b border-border bg-white p-2">
               <div className="relative">
-                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground/70" />
                 <input
                   ref={searchInputRef}
                   type="text"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   placeholder="Search..."
-                  className="w-full h-8 pl-8 pr-2.5 bg-white border border-gray-200 rounded-lg text-xs text-foreground placeholder:text-gray-400 focus:outline-none focus:border-blue-500 transition-colors"
+                  className="h-9 w-full rounded-md border border-border bg-white pl-8 pr-2.5 text-[13px] text-foreground outline-none placeholder:text-muted-foreground/70 focus:border-primary"
                   onClick={e => e.stopPropagation()}
                 />
               </div>
             </div>
           )}
 
-          <div className="overflow-y-auto max-h-48 divide-y divide-gray-100 py-1 scrollbar-thin">
+          <div className="max-h-52 overflow-y-auto py-1">
             <div
               onClick={() => {
                 onChange('');
                 setOpen(false);
               }}
-              className="px-3.5 py-2 text-xs text-gray-400 cursor-pointer hover:bg-gray-50 transition-colors"
+              className="flex h-9 cursor-pointer items-center px-3 text-[13px] text-muted-foreground/70 transition-colors hover:bg-muted/60"
             >
               {placeholder}
             </div>
             {filteredOptions.length === 0 ? (
-              <div className="px-3.5 py-3 text-xs text-gray-400 text-center italic">
+              <div className="px-3 py-3 text-center text-[13px] text-muted-foreground/70">
                 No matching results
               </div>
             ) : (
@@ -289,9 +290,9 @@ function CustomDropdown({ value, onChange, options, placeholder, disabled = fals
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  className={`px-3.5 py-2 text-xs font-semibold cursor-pointer transition-colors ${value === opt.value
-                    ? 'bg-blue-50 text-blue-600 font-bold'
-                    : 'text-foreground hover:bg-blue-50/60'
+                  className={`flex h-9 cursor-pointer items-center truncate px-3 text-[13px] transition-colors ${value === opt.value
+                    ? 'bg-primary/10 font-semibold text-primary'
+                    : 'font-medium text-foreground hover:bg-muted/60'
                     }`}
                 >
                   {opt.label}
@@ -360,12 +361,6 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
 
       const bankers = parseJson(productToEdit.bankers_data, {});
       const companyCats = parseJson(productToEdit.company_categories, []);
-      const features = parseJson(productToEdit.features, []);
-      const tags = parseJson(productToEdit.tags, []);
-
-      const variantImg = productToEdit.card_variant_image
-        ? (productToEdit.card_variant_image.startsWith('http') ? productToEdit.card_variant_image : `${API_BASE}${productToEdit.card_variant_image.startsWith('/') ? '' : '/'}${productToEdit.card_variant_image}`)
-        : '';
 
       return {
         ...emptyForm(),
@@ -373,18 +368,11 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
         subcategory: productToEdit.subcategory || '',
         bankId: productToEdit.bank_id ? String(productToEdit.bank_id) : (initialBankId ?? ''),
         branchId: productToEdit.branch_id ? String(productToEdit.branch_id) : '',
-        cardVariantPreview: variantImg,
         productName: productToEdit.product_name || '',
         bankRedirectUrl: productToEdit.bank_redirect_url || '',
         payoutSource: productToEdit.payout_source || '',
         pinCodes: productToEdit.pin_codes || '',
         companyCategories: companyCats,
-        features: features,
-        tags: tags,
-        feeType: productToEdit.fee_type || '',
-        joiningFee: productToEdit.joining_fee ? String(productToEdit.joining_fee) : '',
-        annualFee: productToEdit.annual_fee ? String(productToEdit.annual_fee) : '',
-        feeWaiverCondition: extractFeeWaiverAmount(productToEdit.fee_waiver_condition || ''),
         rewardTerms: productToEdit.reward_terms || '',
         recommendationPolicy: productToEdit.current_bre_policy || '',
         loginProcess: productToEdit.login_process || '',
@@ -441,18 +429,6 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
       if (form.companyCategories && form.companyCategories.length > 0) {
         formData.append('company_categories', JSON.stringify(form.companyCategories));
       }
-      if (form.features && form.features.length > 0) {
-        formData.append('features', JSON.stringify(form.features));
-      }
-      if (form.tags && form.tags.length > 0) {
-        formData.append('tags', JSON.stringify(form.tags));
-      }
-      if (form.feeType) formData.append('fee_type', form.feeType);
-      if (form.joiningFee) formData.append('joining_fee', form.joiningFee);
-      if (form.annualFee) formData.append('annual_fee', form.annualFee);
-      if (form.feeWaiverCondition) {
-        formData.append('fee_waiver_condition', formatFeeWaiverSentence(form.feeWaiverCondition));
-      }
       if (form.rewardTerms) formData.append('reward_terms', form.rewardTerms);
       if (form.recommendationPolicy) formData.append('current_bre_policy', form.recommendationPolicy);
       if (form.loginProcess) formData.append('login_process', form.loginProcess);
@@ -464,17 +440,15 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
       };
       formData.append('bankers_data', JSON.stringify(bankersData));
 
-      if (form.cardVariantImage) {
-        formData.append('cardVariantImage', form.cardVariantImage);
-      }
-
       const isEditing = Boolean(productToEdit?.id);
       const url = isEditing ? `${API}/products/${productToEdit.id}` : `${API}/products`;
       const method = isEditing ? 'PUT' : 'POST';
 
       const res = await fetch(url, {
         method,
-        headers: getAuthHeaders(),
+        headers: {
+          Authorization: authHeader().Authorization
+        },
         body: formData
       });
 
@@ -552,8 +526,9 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
       }
     } catch {
       toast.error('Failed to parse Excel file.');
+    } finally {
+      if (companyExcelRef.current) companyExcelRef.current.value = '';
     }
-    if (companyExcelRef.current) companyExcelRef.current.value = '';
   };
 
   const handleBreJsonUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -614,16 +589,57 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
   const availableCategories = useMemo(() => {
     if (!selectedBank) return [];
     const cats = getBankCats(selectedBank);
-    const result: ('Loan')[] = [];
-    if (cats.some(c => c === 'loan') || cats.length === 0) result.push('Loan');
+    const result: 'Loan'[] = [];
+    if (cats.some(c => c === 'loan')) result.push('Loan');
     return result;
   }, [selectedBank]);
+
+  const ALL_LOAN_SUBCATEGORIES = useMemo(() => [
+    { value: 'Business Loan', label: 'Business Loan' },
+    { value: 'New Car Loan', label: 'New Car Loan' },
+  ], []);
 
   // Dynamically compute available subcategories strictly from selected lender data
   const availableSubcategories = useMemo(() => {
     if (!selectedBank || form.category !== 'Loan') return [];
-    return buildAllowedProductSubcategoryOptions(selectedBank.subcategory);
-  }, [selectedBank, form.category]);
+
+    let bankSubs: string[] = [];
+    if (Array.isArray(selectedBank.subcategory)) {
+      bankSubs = selectedBank.subcategory.map(s => String(s).trim().toLowerCase()).filter(Boolean);
+    } else if (selectedBank.subcategory && typeof selectedBank.subcategory === 'string') {
+      bankSubs = [String(selectedBank.subcategory).trim().toLowerCase()].filter(Boolean);
+    }
+
+    if (bankSubs.length === 0) {
+      return [];
+    }
+
+    const result: { value: string; label: string }[] = [];
+
+    for (const bs of bankSubs) {
+      if (isPersonalLoanSubcategory(bs)) continue;
+      const match = ALL_LOAN_SUBCATEGORIES.find(sub => {
+        const valLower = sub.value.toLowerCase();
+        if (bs === valLower) return true;
+        if (valLower === 'used car loan' && (bs === 'ucl' || bs.includes('used car'))) return true;
+        if (valLower === 'loan against property' && (bs === 'lap' || bs.includes('property'))) return true;
+        return bs.includes(valLower) || valLower.includes(bs);
+      });
+
+      if (match) {
+        if (!result.some(r => r.value === match.value)) {
+          result.push(match);
+        }
+      } else {
+        const capitalized = bs.charAt(0).toUpperCase() + bs.slice(1);
+        if (!result.some(r => r.value === capitalized)) {
+          result.push({ value: capitalized, label: capitalized });
+        }
+      }
+    }
+
+    return result;
+  }, [selectedBank, form.category, ALL_LOAN_SUBCATEGORIES]);
 
   const handleBankChange = (val: string) => {
     setForm(prev => {
@@ -631,7 +647,8 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
       return {
         ...prev,
         bankId: val,
-        category: 'Loan', subcategory: '',
+        category: '',
+        subcategory: '',
       };
     });
   };
@@ -689,16 +706,6 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
 
   const removeCompanyCategory = (idx: number) =>
     setForm(prev => ({ ...prev, companyCategories: prev.companyCategories.filter((_, i) => i !== idx) }));
-
-  // Features
-  const addFeature = () => {
-    const val = form.featureInput.trim();
-    if (!val) return;
-    setForm(prev => ({ ...prev, features: [...prev.features, val], featureInput: '' }));
-  };
-
-  const removeFeature = (idx: number) =>
-    setForm(prev => ({ ...prev, features: prev.features.filter((_, i) => i !== idx) }));
 
   const isLoan = form.category === 'Loan';
   const isNewCarLoan = isLoan && form.subcategory === 'New Car Loan';
@@ -799,23 +806,27 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 pb-20 sm:pb-4 bg-black/60 backdrop-blur-sm">
-      <div className="bg-gray-50 border border-gray-200 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh] sm:max-h-[92vh] min-h-0 sm:min-h-[460px]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/50 p-3 pb-20 backdrop-blur-[2px] sm:p-4">
+      <div className="flex max-h-[86vh] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-gray-200 bg-white shrink-0">
-          <h2 className="text-base font-bold text-foreground">{productToEdit ? 'Edit Product' : 'Add Product'}</h2>
-          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors p-1"><X size={18} /></button>
+        <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-border px-5 sm:px-6">
+          <div className="min-w-0">
+            <h2 className="truncate text-lg font-semibold text-foreground">{productToEdit ? 'Edit Product' : 'Add Product'}</h2>
+            <p className="truncate text-xs text-muted-foreground">{productToEdit ? productToEdit.product_name : 'Select a bank, then fill in the product details'}</p>
+          </div>
+          <button type="button" onClick={onClose} className={iconBtn} aria-label="Close"><X size={18} /></button>
         </div>
+
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4 sm:space-y-5">
-          {/* Step 1: Select Lender / Bank — First Field */}
-          <Row n={1} label="Select Bank">
-            <div className="flex items-center gap-2 sm:gap-3 w-full">
-              <div className="flex-1 min-w-0">
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+          {/* Select Bank */}
+          <Row label="Select Bank" hint={isLenderLocked ? 'Locked to this lender' : 'Logo is attached automatically'}>
+            <div className="flex w-full items-center gap-3">
+              <div className="min-w-0 flex-1">
                 {banksLoading ? (
-                  <p className="text-xs text-gray-400">Loading…</p>
+                  <div className={`${fld} flex items-center text-muted-foreground/70`}>Loading banks…</div>
                 ) : banks.length === 0 ? (
-                  <p className="text-xs text-gray-400">No lenders found.</p>
+                  <div className={`${fld} flex items-center text-muted-foreground/70`}>No lenders found</div>
                 ) : (
                   <CustomDropdown
                     value={form.bankId}
@@ -826,19 +837,13 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
                   />
                 )}
               </div>
-              <span className="hidden sm:inline text-xs text-blue-500 font-medium whitespace-nowrap flex-shrink-0">(Logo &amp; Icon Auto)</span>
-              {selectedBank?.logo_url ? (
-                <img src={`${API_BASE}${selectedBank.logo_url.startsWith('/') ? '' : '/'}${selectedBank.logo_url}`} alt={selectedBank.name} className="w-9 h-9 rounded-lg object-contain border border-gray-200 bg-white p-0.5 flex-shrink-0" onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
-              ) : (
-                <div className="w-9 h-9 rounded-lg border-2 border-red-400 flex items-center justify-center bg-white flex-shrink-0"><div className="w-5 h-5 border-2 border-red-400 rounded-sm" /></div>
-              )}
+              <BankLogo url={selectedBank?.logo_url} name={selectedBank?.name} />
             </div>
-            <p className="sm:hidden text-[11px] text-blue-500 font-medium mt-1">Logo &amp; icon auto-attached</p>
           </Row>
 
-          {/* Step 2: Select Category */}
+          {/* Category */}
           {form.bankId !== '' && (
-            <Row n={2} label="Select Category">
+            <Row label="Category">
               {availableCategories.length > 0 ? (
                 <CustomDropdown
                   value={form.category}
@@ -848,17 +853,17 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
                   searchable={false}
                 />
               ) : (
-                <div className="px-3.5 py-2 bg-red-50 border border-red-200 rounded-lg text-xs font-semibold text-red-600 flex items-center gap-2">
-                  <AlertCircle size={14} className="shrink-0 text-red-500" />
-                  <span>No Category Available</span>
+                <div className="flex h-11 items-center gap-2 rounded-lg bg-destructive/10 px-3 text-[13px] font-semibold text-destructive">
+                  <AlertCircle size={15} className="shrink-0" />
+                  No category available for this bank
                 </div>
               )}
             </Row>
           )}
 
-          {/* Step 3: Subcategory — Loan only */}
+          {/* Subcategory — Loan only */}
           {form.bankId !== '' && availableCategories.length > 0 && form.category === 'Loan' && (
-            <Row n={3} label="Subcategory">
+            <Row label="Subcategory">
               {availableSubcategories.length > 0 ? (
                 <CustomDropdown
                   value={form.subcategory}
@@ -868,29 +873,29 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
                   searchable={false}
                 />
               ) : (
-                <div className="px-3.5 py-2 bg-red-50 border border-red-200 rounded-lg text-xs font-semibold text-red-600 flex items-center gap-2">
-                  <AlertCircle size={14} className="shrink-0 text-red-500" />
-                  <span>No Subcategory Available</span>
+                <div className="flex h-11 items-center gap-2 rounded-lg bg-destructive/10 px-3 text-[13px] font-semibold text-destructive">
+                  <AlertCircle size={15} className="shrink-0" />
+                  No subcategory available for this bank
                 </div>
               )}
             </Row>
           )}
 
-          {/* Step 2: Product Name */}
+          {/* Product Name */}
           {showProductName && (
-            <Row n={4} label="Product Name">
+            <Row label="Product Name">
               <input type="text" className={fld} placeholder="Enter Product Name" value={form.productName} onChange={e => setForm(prev => ({ ...prev, productName: e.target.value }))} />
             </Row>
           )}
 
-          {/* Step 5 (Loan): Process Type */}
+          {/* Process Type (Loan) */}
           {showProcessType && (
-            <Row n={5} label="Process Type">
-              <div className="flex items-center gap-6">
+            <Row label="Process Type">
+              <div className="flex h-11 items-center gap-6">
                 {(['digital', 'offline'] as const).map(type => (
-                  <label key={type} className="flex items-center gap-1.5 cursor-pointer text-sm text-foreground select-none">
-                    <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors flex-shrink-0 ${form.processType === type ? 'border-blue-500' : 'border-gray-300'}`}>
-                      {form.processType === type && <span className="w-2 h-2 rounded-full bg-blue-500 block" />}
+                  <label key={type} className="flex cursor-pointer select-none items-center gap-2 text-sm text-foreground">
+                    <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${form.processType === type ? 'border-primary' : 'border-primary/30'}`}>
+                      {form.processType === type && <span className="block h-2 w-2 rounded-full bg-primary" />}
                     </span>
                     <input type="radio" className="sr-only" name="processType" value={type} checked={form.processType === type} onChange={() => setForm(prev => ({ ...prev, processType: type }))} />
                     {type === 'digital' ? 'Digital Process' : 'Offline Process'}
@@ -902,11 +907,8 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
 
           {/* Bank Redirect URL (Digital Process) */}
           {showBankRedirectUrl && (
-            <Row n={6} label="Bank Redirect URL" alignTop>
-              <div className="space-y-1">
-                <input type="url" className={fld} placeholder="https://bank.com/apply?lead_id={LEAD_ID}" value={form.bankRedirectUrl} onChange={e => setForm(prev => ({ ...prev, bankRedirectUrl: e.target.value }))} />
-                <p className="text-xs text-blue-500">(Lead ID placement in link is preset)</p>
-              </div>
+            <Row label="Bank Redirect URL" hint="Lead ID placement is preset" alignTop>
+              <input type="url" className={fld} placeholder="https://bank.com/apply?lead_id={LEAD_ID}" value={form.bankRedirectUrl} onChange={e => setForm(prev => ({ ...prev, bankRedirectUrl: e.target.value }))} />
             </Row>
           )}
 
@@ -917,7 +919,7 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
                 {/* Header status bar */}
                 <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                   <div className="flex items-center gap-2">
-                    <Shield size={16} className="text-blue-600" />
+                    <Shield size={16} className="text-primary" />
                     <span className="text-xs font-bold text-foreground uppercase tracking-wider">
                       UCL Document Checklist
                     </span>
@@ -999,7 +1001,7 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
                             <label
                               className={`cursor-pointer px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all flex items-center gap-1 ${isUploaded
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-300 hover:bg-emerald-100'
-                                : 'bg-white text-blue-600 border-blue-300 hover:bg-blue-50 shadow-xs'
+                                : 'bg-white text-primary border-primary/40 hover:bg-muted/60 shadow-xs'
                                 }`}
                             >
                               <Upload size={11} />
@@ -1109,8 +1111,7 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
           {/* Payout Source, Serviceable PIN Codes & Company Category */}
           {showPayoutAndPincodes && (
             <>
-              {/* Payout Source (DSA Code) */}
-              <Row n={7} label="Payout Source (DSA Code)">
+              <Row label="Payout Source" hint="DSA Code">
                 <input
                   type="text"
                   className={fld}
@@ -1120,15 +1121,14 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
                 />
               </Row>
 
-              {/* Serviceable Pin Code List */}
-              <Row n={8} label={"Serviceable Pin Code\nList (Optional)"} alignTop>
+              <Row label="Serviceable Pin Codes" hint="Optional" alignTop>
                 <div className="space-y-2">
-                  <label htmlFor="pincode-excel-upload" className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-blue-400 text-blue-600 text-xs font-semibold bg-white cursor-pointer hover:bg-blue-50 transition-colors w-fit">
-                    <Upload size={12} /> Import in Excel
+                  <label htmlFor="pincode-excel-upload" className={`${btnSmall} w-fit`}>
+                    <Upload size={14} /> Import Excel
                   </label>
                   <input ref={pinExcelRef} id="pincode-excel-upload" type="file" accept=".xlsx,.xls,.csv" className="hidden" />
                   <textarea
-                    className="w-full px-3 py-2 text-sm rounded-md border border-gray-300 bg-white focus:outline-none focus:border-blue-500 resize-none placeholder:text-gray-400"
+                    className={txtArea}
                     rows={3}
                     placeholder={"Paste or type pincodes here...\n(Pressing Space or typing 6 digits auto adds comma)"}
                     value={form.pinCodes}
@@ -1137,13 +1137,12 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
                 </div>
               </Row>
 
-              {/* Company Category List */}
-              {!(isLoan && isNewCarLoan) && (
-                <Row n={9} label={"Company Category\nList (Optional)"} alignTop>
+              {!(isLoan && (form.subcategory === 'Business Loan' || isNewCarLoan)) && (
+                <Row label="Company Categories" hint="Optional" alignTop>
                   <div className="space-y-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <label htmlFor="company-excel-upload" className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-blue-400 text-blue-600 text-xs font-semibold bg-white cursor-pointer hover:bg-blue-50 transition-colors shadow-2xs">
-                        <Upload size={12} /> Upload Excel
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label htmlFor="company-excel-upload" className={btnSmall}>
+                        <Upload size={14} /> Upload Excel
                       </label>
                       <input
                         ref={companyExcelRef}
@@ -1153,26 +1152,22 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
                         className="hidden"
                         onChange={handleCompanyExcelUpload}
                       />
-                      <button
-                        type="button"
-                        onClick={downloadCompanyCategoryTemplate}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-gray-300 text-gray-700 text-xs font-semibold bg-white hover:bg-gray-50 transition-colors shadow-2xs cursor-pointer"
-                      >
-                        <Download size={12} className="text-gray-500" /> Template
+                      <button type="button" onClick={downloadCompanyCategoryTemplate} className={`${btnSmall} text-muted-foreground`}>
+                        <Download size={14} /> Template
                       </button>
                     </div>
                     {form.companyCategories.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1 max-h-36 overflow-y-auto p-1 border border-gray-100 rounded-md bg-gray-50/50">
+                      <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-border bg-muted/40 p-2">
                         {form.companyCategories.slice(0, 100).map((cat, i) => (
-                          <span key={i} className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-xs text-blue-700 font-medium">
+                          <span key={i} className="inline-flex h-7 items-center gap-1.5 rounded-md bg-primary/10 px-2.5 text-xs font-semibold text-primary">
                             {cat}
-                            <button type="button" onClick={() => removeCompanyCategory(i)} className="hover:text-red-500 ml-0.5 transition-colors cursor-pointer">
-                              <X size={10} />
+                            <button type="button" onClick={() => removeCompanyCategory(i)} className="cursor-pointer transition-colors hover:text-destructive" aria-label={`Remove ${cat}`}>
+                              <X size={12} />
                             </button>
                           </span>
                         ))}
                         {form.companyCategories.length > 100 && (
-                          <span className="flex items-center px-2.5 py-1 rounded-full bg-gray-200 border border-gray-300 text-xs text-gray-700 font-semibold">
+                          <span className="inline-flex h-7 items-center rounded-md bg-muted px-2.5 text-xs font-semibold text-muted-foreground">
                             +{form.companyCategories.length - 100} more
                           </span>
                         )}
@@ -1184,9 +1179,9 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
             </>
           )}
 
-          {/* Loan Login Process Section */}
+          {/* Loan Login Process */}
           {showLoanLoginProcess && (
-            <Row n={10} label="Login Process">
+            <Row label="Login Process">
               <CustomDropdown
                 value={form.loginProcess}
                 onChange={val => setForm(prev => ({ ...prev, loginProcess: val }))}
@@ -1201,67 +1196,51 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
             </Row>
           )}
 
-          {/* Final Fields: Reward Terms & Conditions | BRE Policy side-by-side */}
+          {/* Reward Terms & Conditions | BRE Policy */}
           {showFinalPolicyFields && (
-            <div className="pt-3 border-t border-gray-200">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Left Column: Reward Terms & Conditions */}
-                <div>
-                  <label className="block text-xs font-bold text-foreground mb-1.5">Reward Terms &amp; Conditions</label>
-                  <div className="relative">
-                    <textarea
-                      className="w-full px-3 py-2 pr-8 text-sm rounded-md border border-gray-300 bg-white focus:outline-none focus:border-blue-500 resize-none placeholder:text-gray-400 font-medium"
-                      rows={4}
-                      placeholder={"• Reward terms\n• Rewards conditions"}
-                      value={form.rewardTerms}
-                      onKeyDown={e => handleBulletKeyDown(e, form.rewardTerms, val => setForm(prev => ({ ...prev, rewardTerms: val })))}
-                      onChange={e => {
-                        const formatted = formatBullets(e.target.value);
-                        setForm(prev => ({ ...prev, rewardTerms: formatted }));
-                      }}
-                    />
-                    <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-blue-500 flex items-center justify-center text-white text-[10px] font-bold select-none">i</span>
-                  </div>
+            <div className="grid grid-cols-1 gap-4 border-t border-border pt-5 md:grid-cols-2">
+              <div className="space-y-2">
+                <div className="flex h-9 items-center">
+                  <label className="text-[13px] font-semibold text-foreground">Reward Terms &amp; Conditions</label>
                 </div>
+                <textarea
+                  className={`${txtArea} h-32`}
+                  placeholder={"• Reward terms\n• Rewards conditions"}
+                  value={form.rewardTerms}
+                  onKeyDown={e => handleBulletKeyDown(e, form.rewardTerms, val => setForm(prev => ({ ...prev, rewardTerms: val })))}
+                  onChange={e => {
+                    const formatted = formatBullets(e.target.value);
+                    setForm(prev => ({ ...prev, rewardTerms: formatted }));
+                  }}
+                />
+              </div>
 
-                {/* Right Column: BRE Policy */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-xs font-bold text-foreground">BRE Policy</label>
-                    <label htmlFor="bre-json-upload" className="flex items-center gap-1 px-2.5 py-1 rounded border border-blue-400 text-blue-600 text-xs font-semibold bg-white cursor-pointer hover:bg-blue-50 transition-colors">
-                      <Upload size={11} /> Upload JSON
-                    </label>
-                    <input ref={breJsonRef} id="bre-json-upload" type="file" accept=".json" className="hidden" onChange={handleBreJsonUpload} />
-                  </div>
-                  <div className="relative">
-                    <textarea
-                      className="w-full px-3 py-2 pr-8 text-sm rounded-md border border-gray-300 bg-white font-mono text-xs focus:outline-none focus:border-blue-500 resize-none placeholder:text-gray-400"
-                      rows={4}
-                      placeholder={'{\n  "rule": "value"\n}'}
-                      value={form.recommendationPolicy}
-                      onChange={e => setForm(prev => ({ ...prev, recommendationPolicy: e.target.value }))}
-                    />
-                    <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-blue-500 flex items-center justify-center text-white text-[10px] font-bold select-none">i</span>
-                  </div>
+              <div className="space-y-2">
+                <div className="flex h-9 items-center justify-between gap-2">
+                  <label className="text-[13px] font-semibold text-foreground">BRE Policy</label>
+                  <label htmlFor="bre-json-upload" className={btnSmall}>
+                    <Upload size={14} /> Upload JSON
+                  </label>
+                  <input ref={breJsonRef} id="bre-json-upload" type="file" accept=".json" className="hidden" onChange={handleBreJsonUpload} />
                 </div>
+                <textarea
+                  className={`${txtArea} h-32 font-mono text-xs`}
+                  placeholder={'{\n  "rule": "value"\n}'}
+                  value={form.recommendationPolicy}
+                  onChange={e => setForm(prev => ({ ...prev, recommendationPolicy: e.target.value }))}
+                />
               </div>
             </div>
           )}
-
         </div>
 
         {/* Footer */}
-        <div className="sticky bottom-0 z-20 shrink-0 flex items-center justify-end gap-2.5 sm:gap-3 px-4 sm:px-6 py-3 sm:py-4 border-t border-gray-200 bg-white">
-          <button type="button" onClick={onClose} className="px-4 sm:px-5 py-2 text-sm font-semibold rounded-lg border border-gray-300 bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors cursor-pointer">
+        <div className="flex h-[72px] shrink-0 items-center justify-end gap-3 border-t border-border bg-white px-5 sm:px-6">
+          <button type="button" onClick={onClose} className={`${btnSecondary} w-[120px]`}>
             Cancel
           </button>
-          <button
-            type="button"
-            disabled={savingProduct}
-            onClick={handleSaveProduct}
-            className="px-5 sm:px-6 py-2 text-sm font-bold rounded-lg bg-blue-700 text-white hover:bg-blue-800 disabled:opacity-50 transition-colors shadow-sm cursor-pointer"
-          >
-            {savingProduct ? (productToEdit ? 'Updating...' : 'Saving...') : (productToEdit ? 'Update Product' : 'Save Product')}
+          <button type="button" disabled={savingProduct} onClick={handleSaveProduct} className={`${btnPrimary} w-[160px]`}>
+            {savingProduct ? (productToEdit ? 'Updating…' : 'Saving…') : (productToEdit ? 'Update Product' : 'Save Product')}
           </button>
         </div>
       </div>
@@ -1283,17 +1262,18 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
   );
 }
 
+function InfoItem({ label, children, wide = false }: { label: string; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className={`min-w-0 rounded-lg border border-border bg-muted/40 px-3.5 py-3 ${wide ? 'sm:col-span-2' : ''}`}>
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <div className="mt-1 break-words text-sm font-semibold text-foreground">{children}</div>
+    </div>
+  );
+}
+
 function ViewProductModal({ product, banks, onClose, onToggleStatus, onEditProduct }: { product: any; banks: Bank[]; onClose: () => void; onToggleStatus?: (p: any) => void; onEditProduct?: (p: any) => void }) {
-  if (!product) return null;
-
   const [showBranchTable, setShowBranchTable] = useState(false);
-
-  const bankLogo = product.bank_logo_url
-    ? (product.bank_logo_url.startsWith('http') ? product.bank_logo_url : `${API_BASE}${product.bank_logo_url.startsWith('/') ? '' : '/'}${product.bank_logo_url}`)
-    : '';
-  const variantImg = product.card_variant_image
-    ? (product.card_variant_image.startsWith('http') ? product.card_variant_image : `${API_BASE}${product.card_variant_image.startsWith('/') ? '' : '/'}${product.card_variant_image}`)
-    : '';
+  if (!product) return null;
 
   // Parse JSON fields safely
   const parseJson = (val: any, defaultVal: any = []) => {
@@ -1307,53 +1287,31 @@ function ViewProductModal({ product, banks, onClose, onToggleStatus, onEditProdu
   };
 
   const bankersData = parseJson(product.bankers_data, {});
-  const policyHistory = parseJson(product.bre_policy_history, []);
+  const regionBankers: any[] = Array.isArray(bankersData.regionBankers) ? bankersData.regionBankers : [];
+  const territoryBankers: any[] = Array.isArray(bankersData.territoryBankers) ? bankersData.territoryBankers : [];
+  const hasCentralBanker = Boolean(bankersData.centralBanker && bankersData.centralBanker.name);
+  const hasBankers = hasCentralBanker || regionBankers.length > 0 || territoryBankers.length > 0;
+  const active = isActiveStatus(product.status);
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 pb-20 sm:pb-4 z-[99999]">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl md:max-w-3xl max-h-[82vh] sm:max-h-[90vh] flex flex-col overflow-hidden border border-gray-200 animate-in fade-in zoom-in duration-150">
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-foreground/50 p-3 pb-20 backdrop-blur-[2px] sm:p-4">
+      <div className="flex max-h-[86vh] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:max-h-[90vh]">
         {/* Header */}
-        <div className="px-4 py-3 sm:px-6 sm:py-5 border-b border-gray-200/90 bg-gray-50/80 shrink-0">
-          {/* Top row: Logo + Bank (mobile) or Logo + Title (desktop) and Actions */}
-          <div className="flex items-start justify-between gap-2 sm:gap-4">
-            <div className="flex items-start gap-2.5 sm:gap-3.5 min-w-0 flex-1">
-              {bankLogo ? (
-                <img src={bankLogo} alt={product.bank_name} className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-contain border border-gray-200 bg-white p-1 shrink-0 mt-0.5 shadow-2xs" />
-              ) : (
-                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-sm shrink-0 mt-0.5 shadow-2xs">
-                  {product.bank_name?.substring(0, 2)?.toUpperCase() || 'BK'}
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                {/* Desktop: Title & Status inline */}
-                <div className="hidden sm:flex flex-wrap items-center gap-2">
-                  <h3 className="text-base sm:text-lg font-bold text-gray-900 leading-snug tracking-tight break-words">
-                    {product.product_name}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => onToggleStatus && onToggleStatus(product)}
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase transition-all cursor-pointer inline-flex items-center gap-1 shrink-0 ${product.status === 'active' || !product.status
-                      ? 'bg-green-100 text-green-700 hover:bg-green-200 border border-green-300'
-                      : 'bg-red-100 text-red-700 hover:bg-red-200 border border-red-300'
-                      }`}
-                    title="Click to toggle status (Active / Inactive)"
-                  >
-                    <span className={`w-1.5 h-1.5 rounded-full ${product.status === 'active' || !product.status ? 'bg-green-600' : 'bg-red-600'}`} />
-                    <span>{product.status || 'active'}</span>
-                  </button>
-                </div>
-                <p className="hidden sm:block text-xs font-semibold text-gray-500 mt-1">{product.bank_name}</p>
-
-                {/* Mobile: Bank name directly next to logo */}
-                <div className="sm:hidden min-w-0 pt-0.5">
-                  <p className="text-xs font-bold text-gray-600 truncate">{product.bank_name || 'Bank'}</p>
-                </div>
-              </div>
+        <div className="shrink-0 border-b border-border px-5 py-4 sm:px-6">
+          <div className="flex items-start gap-3">
+            <BankLogo url={product.bank_logo_url} name={product.bank_name} size="lg" />
+            <div className="min-w-0 flex-1">
+              <h3 className="break-words text-lg font-semibold leading-snug text-foreground">{product.product_name}</h3>
+              <p className="truncate text-[13px] text-muted-foreground">{product.bank_name || 'Bank'}</p>
             </div>
-
-            {/* Actions: Edit, View Branch, Close */}
-            <div className="flex items-center gap-1 sm:gap-2 shrink-0 pt-0.5">
+            <button type="button" onClick={onClose} className={iconBtn} aria-label="Close"><X size={18} /></button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusPill status={product.status} onClick={() => onToggleStatus && onToggleStatus(product)} />
+              <ProductChips product={product} />
+            </div>
+            <div className="flex items-center gap-2">
               {onEditProduct && (
                 <button
                   type="button"
@@ -1361,179 +1319,106 @@ function ViewProductModal({ product, banks, onClose, onToggleStatus, onEditProdu
                     onClose();
                     onEditProduct(product);
                   }}
-                  className="flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-300 text-xs font-bold hover:bg-amber-100 transition-colors shadow-2xs cursor-pointer"
+                  className={btnSmall}
                 >
-                  <Pencil size={13} />
-                  <span>Edit</span>
+                  <Pencil size={14} /> Edit
                 </button>
               )}
-
-              <button
-                type="button"
-                onClick={() => setShowBranchTable(true)}
-                className="flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-blue-700 text-white text-xs font-bold hover:bg-blue-800 transition-colors shadow-2xs cursor-pointer"
-              >
-                <Building2 size={13} />
-                <span className="hidden xs:inline sm:inline">View Branch</span>
-                <span className="xs:hidden sm:hidden">Branch</span>
-              </button>
-
-              <button type="button" onClick={onClose} className="p-1 sm:p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-200/60 rounded-lg transition-colors cursor-pointer">
-                <X size={18} />
-              </button>
-            </div>
-          </div>
-
-          {/* Mobile Only: Full width Product Title & Status Row */}
-          <div className="sm:hidden mt-2.5 pt-2 border-t border-gray-200/60">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-gray-900 leading-snug break-words flex-1">
-                {product.product_name}
-              </h3>
-              <button
-                type="button"
-                onClick={() => onToggleStatus && onToggleStatus(product)}
-                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase transition-all cursor-pointer inline-flex items-center gap-1 shrink-0 ${product.status === 'active' || !product.status
-                  ? 'bg-green-100 text-green-700 border border-green-300'
-                  : 'bg-red-100 text-red-700 border border-red-300'
-                  }`}
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${product.status === 'active' || !product.status ? 'bg-green-600' : 'bg-red-600'}`} />
-                <span>{product.status || 'active'}</span>
+              <button type="button" onClick={() => setShowBranchTable(true)} className={btnSmallPrimary}>
+                <Building2 size={14} /> View Branch
               </button>
             </div>
           </div>
         </div>
 
         {/* Content */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 sm:space-y-5 text-sm overscroll-contain">
-          {/* Category & Variant Image */}
-          <div className="flex flex-col sm:flex-row items-start justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl bg-blue-50/40 border border-blue-100/60 w-full overflow-hidden">
-            <div className="min-w-0 w-full flex-1">
-              <div className="flex flex-wrap gap-2 mb-2">
-                <span className="px-2.5 py-1 rounded-md bg-blue-600 text-white text-xs font-bold shadow-2xs">
-                  {product.category}
-                </span>
-                {product.subcategory && product.subcategory.trim().toLowerCase() !== (product.category || '').trim().toLowerCase() && (
-                  <span className="px-2.5 py-1 rounded-md bg-purple-600 text-white text-xs font-bold shadow-2xs">
-                    {product.subcategory}
-                  </span>
-                )}
-              </div>
+        <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
+          <section className="space-y-2.5">
+            <h4 className={sectionTitle}>Details</h4>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <InfoItem label="Category">{product.category || 'N/A'}</InfoItem>
+              <InfoItem label="Subcategory">{product.subcategory || 'N/A'}</InfoItem>
+              <InfoItem label="Payout Source">{product.payout_source || 'N/A'}</InfoItem>
+              <InfoItem label="Version">v{product.version || 1}</InfoItem>
+              {product.category === 'Loan' && product.login_process && (
+                <InfoItem label="Login Process"><span className="capitalize">{product.login_process}</span></InfoItem>
+              )}
               {product.bank_redirect_url && (
-                <p className="text-xs text-gray-600 mt-2 break-all">
-                  <span className="font-bold text-gray-700">Redirect URL: </span>
-                  <a href={product.bank_redirect_url} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline break-all">
+                <InfoItem label="Redirect URL" wide>
+                  <a href={product.bank_redirect_url} target="_blank" rel="noreferrer" className="break-all text-primary hover:underline">
                     {product.bank_redirect_url}
                   </a>
-                </p>
-              )}
-              {product.payout_source && (
-                <p className="text-xs text-gray-600 mt-1 break-words">
-                  <span className="font-bold text-gray-700">Payout Source: </span>{product.payout_source}
-                </p>
+                </InfoItem>
               )}
             </div>
+          </section>
 
-            {variantImg && (
-              <img src={variantImg} alt="Card Variant" className="h-20 sm:h-24 object-contain rounded-lg border border-gray-200 bg-white p-1 shadow-xs shrink-0 self-center sm:self-start" />
-            )}
-          </div>
-
-          {/* Reward Terms & Conditions Section */}
           {product.reward_terms && (
-            <div className="p-3.5 rounded-xl bg-purple-50/70 border border-purple-200/80 text-xs">
-              <span className="font-bold text-purple-900 block mb-1 text-[11px] uppercase tracking-wider flex items-center gap-1.5">
-                <Gift size={15} className="text-purple-700" />
-                Reward Terms & Points Conditions
-              </span>
-              <p className="text-purple-950 font-medium whitespace-pre-wrap leading-relaxed break-words">
+            <section className="space-y-2.5">
+              <h4 className={sectionTitle}>Reward Terms &amp; Conditions</h4>
+              <p className="whitespace-pre-wrap break-words rounded-lg border border-border bg-muted/40 px-3.5 py-3 text-[13px] leading-relaxed text-foreground">
                 {product.reward_terms}
               </p>
-            </div>
+            </section>
           )}
 
-          {/* Loan Login Process & Bankers Info */}
-          {product.category === 'Loan' && (
-            <div className="space-y-3">
-              {product.login_process && (
-                <div className="p-3 rounded-lg bg-indigo-50/50 border border-indigo-100 text-xs">
-                  <span className="font-bold text-indigo-900 block mb-1">Login Process Level</span>
-                  <span className="px-2 py-0.5 rounded bg-indigo-600 text-white font-bold capitalize text-[11px]">
-                    {product.login_process}
-                  </span>
-                </div>
-              )}
-
-              {/* Central Banker */}
-              {bankersData.centralBanker && bankersData.centralBanker.name && (
-                <div className="p-3 rounded-lg bg-gray-50 border border-gray-200 text-xs">
-                  <span className="font-bold text-gray-900 block mb-1">Central Banker</span>
-                  <p className="text-gray-700 break-words">
-                    <span className="font-semibold">{bankersData.centralBanker.name}</span>
-                    {bankersData.centralBanker.contact && ` (${bankersData.centralBanker.contact})`}
-                  </p>
-                </div>
-              )}
-
-              {/* Region Bankers */}
-              {bankersData.regionBankers && bankersData.regionBankers.length > 0 && (
-                <div>
-                  <span className="font-bold text-gray-800 text-xs block mb-1.5">Region Bankers</span>
-                  <div className="space-y-1.5">
-                    {bankersData.regionBankers.map((b: any, i: number) => (
-                      <div key={i} className="p-2 rounded border border-gray-200 bg-gray-50 text-xs flex justify-between gap-2">
-                        <span className="font-medium text-gray-800 break-words">{b.name} {b.contact && `(${b.contact})`}</span>
-                        <span className="text-gray-500 font-semibold shrink-0">{b.region}</span>
-                      </div>
-                    ))}
+          {product.category === 'Loan' && hasBankers && (
+            <section className="space-y-2.5">
+              <h4 className={sectionTitle}>Bankers</h4>
+              <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                {hasCentralBanker && (
+                  <div className="flex items-center justify-between gap-3 px-3.5 py-3 text-[13px]">
+                    <span className="min-w-0 break-words font-semibold text-foreground">
+                      {bankersData.centralBanker.name}
+                      {bankersData.centralBanker.contact && <span className="font-normal text-muted-foreground"> · {bankersData.centralBanker.contact}</span>}
+                    </span>
+                    <span className={`${chipBase} shrink-0 bg-primary/10 text-primary`}>Central</span>
                   </div>
-                </div>
-              )}
-
-              {/* Territory Bankers */}
-              {bankersData.territoryBankers && bankersData.territoryBankers.length > 0 && (
-                <div>
-                  <span className="font-bold text-gray-800 text-xs block mb-1.5">Territory Bankers</span>
-                  <div className="space-y-1.5">
-                    {bankersData.territoryBankers.map((b: any, i: number) => (
-                      <div key={i} className="p-2 rounded border border-gray-200 bg-gray-50 text-xs flex justify-between gap-2">
-                        <span className="font-medium text-gray-800 break-words">{b.name} {b.contact && `(${b.contact})`}</span>
-                        <span className="text-gray-500 font-semibold shrink-0">{b.territory} {b.geoLimit && `[Limit: ${b.geoLimit} KM]`}</span>
-                      </div>
-                    ))}
+                )}
+                {regionBankers.map((b: any, i: number) => (
+                  <div key={`r-${i}`} className="flex items-center justify-between gap-3 px-3.5 py-3 text-[13px]">
+                    <span className="min-w-0 break-words font-semibold text-foreground">
+                      {b.name}
+                      {b.contact && <span className="font-normal text-muted-foreground"> · {b.contact}</span>}
+                    </span>
+                    <span className={`${chipBase} shrink-0 bg-muted text-foreground`}>Region: {b.region}</span>
                   </div>
-                </div>
-              )}
-            </div>
+                ))}
+                {territoryBankers.map((b: any, i: number) => (
+                  <div key={`t-${i}`} className="flex items-center justify-between gap-3 px-3.5 py-3 text-[13px]">
+                    <span className="min-w-0 break-words font-semibold text-foreground">
+                      {b.name}
+                      {b.contact && <span className="font-normal text-muted-foreground"> · {b.contact}</span>}
+                    </span>
+                    <span className={`${chipBase} shrink-0 bg-muted text-foreground`}>
+                      {b.territory}{b.geoLimit ? ` · ${b.geoLimit} km` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
 
-          {/* BRE Recommendation Policy & History */}
           {product.current_bre_policy && (
-            <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-xs">
-              <span className="font-bold text-blue-900 block mb-1 text-[11px] uppercase tracking-wider">
-                BRE Policy
-              </span>
-              <p className="text-blue-950 font-medium whitespace-pre-wrap leading-relaxed break-words">
+            <section className="space-y-2.5">
+              <h4 className={sectionTitle}>BRE Policy</h4>
+              <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-muted/40 px-3.5 py-3 font-mono text-xs leading-relaxed text-foreground">
                 {product.current_bre_policy}
-              </p>
-            </div>
+              </pre>
+            </section>
           )}
         </div>
 
         {/* Footer */}
-        <div className="sticky bottom-0 z-20 shrink-0 px-4 sm:px-6 py-3 border-t border-gray-200 bg-white sm:bg-gray-50 flex justify-between items-center gap-2">
+        <div className="flex h-[72px] shrink-0 items-center justify-between gap-3 border-t border-border bg-white px-5 sm:px-6">
           <button
             type="button"
             onClick={() => onToggleStatus && onToggleStatus(product)}
-            className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 truncate ${product.status === 'active' || !product.status
-              ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-200'
-              : 'bg-green-50 text-green-600 hover:bg-green-100 border border-green-200'
-              }`}
+            className={`${btnSecondary} px-4 ${active ? 'text-destructive hover:bg-destructive/10' : 'text-emerald-700 hover:bg-emerald-50'}`}
           >
-            <span>Set Status to {product.status === 'active' || !product.status ? 'Inactive' : 'Active'}</span>
+            {active ? 'Set Inactive' : 'Set Active'}
           </button>
-          <button type="button" onClick={onClose} className="px-4 sm:px-5 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold rounded-lg bg-gray-200 text-gray-700 hover:bg-gray-300 transition-colors cursor-pointer shrink-0">
+          <button type="button" onClick={onClose} className={`${btnSecondary} w-[120px]`}>
             Close
           </button>
         </div>
@@ -1717,7 +1602,7 @@ export default function ProductManagement() {
 
   const filteredProducts = useMemo(() => {
     return products.filter((p: any) => {
-      if (isExcludedRetailLoanSubcategory(p.subcategory)) return false;
+      if (isRemovedProductType(p)) return false;
 
       const matchesSearch = searchQuery === '' ||
         (p.product_name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -1725,6 +1610,7 @@ export default function ProductManagement() {
         (p.subcategory || '').toLowerCase().includes(searchQuery.toLowerCase());
 
       const matchesType = filterType === 'all' ||
+        (filterType === 'loan' && p.category === 'Loan') ||
         (p.subcategory || '').toLowerCase().replace(/\s+/g, '_').includes(filterType.toLowerCase());
 
       const matchesStatus = filterStatus === 'all' || (p.status || 'active') === filterStatus;
@@ -1735,37 +1621,72 @@ export default function ProductManagement() {
     });
   }, [products, searchQuery, filterType, filterStatus, filterLender]);
 
+  const visibleProductCount = useMemo(() => products.filter((p: any) => !isRemovedProductType(p)).length, [products]);
+  const hasActiveFilters = searchQuery !== '' || filterType !== 'all' || filterStatus !== 'all' || filterLender !== 'all';
+
+  const clearFilters = () => {
+    setSearchQuery('');
+    setFilterType('all');
+    setFilterStatus('all');
+    setFilterLender('all');
+    setLenderName('');
+  };
+
+  const selectCls = 'h-11 w-full cursor-pointer appearance-none truncate rounded-lg border border-border bg-white pl-3 pr-9 text-sm font-medium text-foreground outline-none transition-colors hover:bg-muted/30 focus:border-primary focus:ring-2 focus:ring-primary/15';
+  const listCols = 'lg:grid-cols-[minmax(0,1fr)_170px_110px_110px_92px_124px]';
+
+  const renderActions = (p: any) => (
+    <div className="flex items-center gap-2 lg:justify-end">
+      <button type="button" onClick={() => setSelectedProductForView(p)} className={iconBtn} title="View Product" aria-label="View Product">
+        <Eye size={16} />
+      </button>
+      <button type="button" onClick={() => setProductToEdit(p)} className={iconBtn} title="Edit Product" aria-label="Edit Product">
+        <Pencil size={16} />
+      </button>
+      <button type="button" onClick={() => handleDeleteProduct(p.id)} className={iconBtnDanger} title="Delete Product" aria-label="Delete Product">
+        <Trash2 size={16} />
+      </button>
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2 flex-wrap">
-          Product Management
-          {lenderName && (
-            <span className="text-muted-foreground font-normal text-xl">
-              — <span className="text-foreground font-bold">{lenderName}</span>
-            </span>
-          )}
-        </h1>
+    <div className="mx-auto w-full max-w-[1180px] space-y-5 pb-10 text-foreground">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-2xl font-bold leading-tight">
+            Product Management
+            {lenderName && <span className="font-semibold text-muted-foreground"> — {lenderName}</span>}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {loadingProducts
+              ? 'Loading products…'
+              : hasActiveFilters
+                ? `Showing ${filteredProducts.length} of ${visibleProductCount} products`
+                : `${visibleProductCount} ${visibleProductCount === 1 ? 'product' : 'products'}`}
+          </p>
+        </div>
+        <button type="button" onClick={() => setShowAddModal(true)} className={`${btnPrimary} w-full sm:w-auto`}>
+          <Plus size={16} />
+          Add Product
+        </button>
       </div>
 
-      {/* Control Bar: Search Bar, Compact Filters, View Switcher & Add Product Button */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full">
-        {/* Search Input */}
-        <div className="relative flex-1 w-full">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+      {/* Filters */}
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-white p-3 sm:p-4 lg:flex-row lg:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground/70" />
           <input
             type="text"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search products..."
-            className="w-full h-9 pl-9 pr-3 rounded-lg border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-accent transition-colors"
+            placeholder="Search product, bank or subcategory"
+            className={`${fld} pl-9`}
           />
         </div>
 
-        {/* Filters Group: 3 columns on mobile, inline on desktop */}
-        <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
-          {/* All Lenders Filter */}
-          <div className="relative w-full sm:w-auto">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:flex lg:shrink-0">
+          <div className="relative lg:w-[190px]">
             <select
               value={filterLender}
               onChange={e => {
@@ -1778,7 +1699,8 @@ export default function ProductManagement() {
                   if (found) setLenderName(found.name);
                 }
               }}
-              className="w-full sm:w-auto h-9 appearance-none bg-background border border-blue-500 text-foreground text-xs sm:text-sm font-medium px-2 sm:px-3 pr-6 sm:pr-8 rounded-lg shadow-xs focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer sm:max-w-[180px] md:max-w-[200px] truncate"
+              className={selectCls}
+              aria-label="Filter by lender"
             >
               <option value="all">All Lenders</option>
               {banks.map(b => (
@@ -1787,377 +1709,201 @@ export default function ProductManagement() {
                 </option>
               ))}
             </select>
-            <ChevronDown size={14} className="absolute right-1.5 sm:right-2.5 top-1/2 -translate-y-1/2 text-blue-600 pointer-events-none" />
+            <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           </div>
 
-          {/* All Types Filter */}
-          <div className="relative w-full sm:w-auto">
-            <select
-              value={filterType}
-              onChange={e => setFilterType(e.target.value)}
-              className="w-full sm:w-auto h-9 appearance-none bg-background border border-cyan-500 text-foreground text-xs sm:text-sm font-medium px-2 sm:px-3 pr-6 sm:pr-8 rounded-lg shadow-xs focus:outline-none focus:ring-1 focus:ring-cyan-500 cursor-pointer truncate"
-            >
+          <div className="relative lg:w-[170px]">
+            <select value={filterType} onChange={e => setFilterType(e.target.value)} className={selectCls} aria-label="Filter by type">
               <option value="all">All Types</option>
-              <option value="used_car_loan">Used Car Loan</option>
+              <option value="loan">Loan</option>
+              <option value="business_loan">Business Loan</option>
               <option value="new_car_loan">New Car Loan</option>
             </select>
-            <ChevronDown size={14} className="absolute right-1.5 sm:right-2.5 top-1/2 -translate-y-1/2 text-cyan-600 pointer-events-none" />
+            <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           </div>
 
-          {/* All Status Filter */}
-          <div className="relative w-full sm:w-auto">
-            <select
-              value={filterStatus}
-              onChange={e => setFilterStatus(e.target.value)}
-              className="w-full sm:w-auto h-9 appearance-none bg-background border border-border text-foreground text-xs sm:text-sm font-medium px-2 sm:px-3 pr-6 sm:pr-8 rounded-lg shadow-xs focus:outline-none cursor-pointer truncate"
-            >
+          <div className="relative lg:w-[150px]">
+            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className={selectCls} aria-label="Filter by status">
               <option value="all">All Status</option>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
             </select>
-            <ChevronDown size={14} className="absolute right-1.5 sm:right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           </div>
         </div>
 
-        {/* View Mode Toggle + Add Product Button */}
-        <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-3 w-full sm:w-auto sm:ml-auto">
-          {/* View Mode Toggle */}
-          <div className="flex items-center bg-gray-100 p-0.5 rounded-lg border border-gray-200 shrink-0">
+        <div className="flex items-center justify-between gap-3 lg:justify-start">
+          {hasActiveFilters ? (
+            <button type="button" onClick={clearFilters} className="h-11 cursor-pointer px-1 text-[13px] font-semibold text-primary hover:underline lg:hidden">
+              Clear filters
+            </button>
+          ) : <span className="lg:hidden" />}
+          <div className="flex h-11 shrink-0 items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
             <button
               type="button"
               onClick={() => setViewMode('list')}
-              className={`p-1.5 rounded-md transition-all cursor-pointer ${viewMode === 'list' ? 'bg-white shadow-xs text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-              title="Horizontal List View"
+              className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-md transition-colors ${viewMode === 'list' ? 'bg-white text-primary shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}
+              title="List view"
+              aria-label="List view"
+              aria-pressed={viewMode === 'list'}
             >
               <LayoutList size={16} />
             </button>
             <button
               type="button"
               onClick={() => setViewMode('grid')}
-              className={`p-1.5 rounded-md transition-all cursor-pointer ${viewMode === 'grid' ? 'bg-white shadow-xs text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-              title="Grid View"
+              className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-md transition-colors ${viewMode === 'grid' ? 'bg-white text-primary shadow-xs' : 'text-muted-foreground hover:text-foreground'}`}
+              title="Grid view"
+              aria-label="Grid view"
+              aria-pressed={viewMode === 'grid'}
             >
               <LayoutGrid size={16} />
             </button>
           </div>
-
-          {/* Add Product Button */}
-          <button
-            type="button"
-            onClick={() => setShowAddModal(true)}
-            className="flex-1 sm:flex-initial sm:w-auto flex items-center justify-center gap-1.5 sm:gap-2 h-9 px-3.5 sm:px-4 rounded-lg bg-accent text-accent-foreground text-sm font-semibold hover:opacity-90 transition-opacity whitespace-nowrap cursor-pointer shadow-xs"
-          >
-            <Plus size={15} />
-            Add Product
-          </button>
         </div>
       </div>
 
-      {/* Product Content Display */}
+      {/* Products */}
       {loadingProducts ? (
-        <div className="py-16 text-center text-muted-foreground font-semibold text-sm">
-          Loading products...
+        <div className="flex h-[240px] items-center justify-center gap-2 rounded-xl border border-border bg-white text-sm text-muted-foreground">
+          <Loader2 size={16} className="animate-spin" /> Loading products…
         </div>
       ) : filteredProducts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 px-4 bg-background border border-dashed border-border rounded-2xl text-center shadow-xs">
-          <div className="w-16 h-16 rounded-2xl bg-accent/10 border border-accent/20 flex items-center justify-center mb-4 text-accent">
-            <PackageSearch size={32} />
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-primary/30 bg-white px-4 py-14 text-center">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <PackageSearch size={28} />
           </div>
-          <h3 className="text-lg font-bold text-foreground mb-1">No Products Found</h3>
-          <p className="text-sm text-muted-foreground max-w-md mb-6 leading-relaxed">
-            {searchQuery || filterType !== 'all' || filterStatus !== 'all'
-              ? 'No products match your selected filters or search query.'
-              : 'There are no products added yet. Click the button below to add a new product.'}
+          <h3 className="text-lg font-semibold">No products found</h3>
+          <p className="mt-1 max-w-md text-[13px] text-muted-foreground">
+            {hasActiveFilters
+              ? 'No products match your search or filters.'
+              : 'No products added yet. Add your first product to get started.'}
           </p>
-          <button
-            type="button"
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent text-accent-foreground text-sm font-semibold hover:opacity-90 transition-opacity shadow-xs cursor-pointer"
-          >
-            <Plus size={16} />
-            Add Product
-          </button>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            {hasActiveFilters && (
+              <button type="button" onClick={clearFilters} className={btnSecondary}>
+                Clear filters
+              </button>
+            )}
+            <button type="button" onClick={() => setShowAddModal(true)} className={btnPrimary}>
+              <Plus size={16} />
+              Add Product
+            </button>
+          </div>
         </div>
       ) : viewMode === 'list' ? (
-        <div className="flex flex-col gap-3">
-          {filteredProducts.map((p: any) => {
-            const bankLogo = p.bank_logo_url
-              ? (p.bank_logo_url.startsWith('http') ? p.bank_logo_url : `${API_BASE}${p.bank_logo_url.startsWith('/') ? '' : '/'}${p.bank_logo_url}`)
-              : '';
-            const variantImg = p.card_variant_image
-              ? (p.card_variant_image.startsWith('http') ? p.card_variant_image : `${API_BASE}${p.card_variant_image.startsWith('/') ? '' : '/'}${p.card_variant_image}`)
-              : '';
-            const displayImg = variantImg || bankLogo;
-
-            return (
-              <div
-                key={p.id}
-                className="bg-white border border-gray-200 rounded-xl p-3 sm:p-3.5 shadow-2xs hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4"
-              >
-                {/* Left: Product Image & Details */}
-                <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0 flex-1">
-                  <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-center overflow-hidden shrink-0 mt-0.5 sm:mt-0">
-                    {displayImg ? (
-                      <img
-                        src={displayImg}
-                        alt={p.product_name}
-                        className="w-full h-full object-contain p-0.5"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-blue-50 text-blue-700 font-bold flex items-center justify-center text-xs">
-                        {p.bank_name?.substring(0, 2)?.toUpperCase() || 'BK'}
-                      </div>
-                    )}
-                  </div>
-
+        <div className="overflow-hidden rounded-xl border border-border bg-white">
+          <div className={`hidden h-11 items-center gap-4 border-b border-border bg-muted/40 px-5 text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:grid ${listCols}`}>
+            <span>Product</span>
+            <span>Bank</span>
+            <span>Commission</span>
+            <span>Created</span>
+            <span>Status</span>
+            <span className="text-right">Actions</span>
+          </div>
+          <div className="divide-y divide-border">
+            {filteredProducts.map((p: any) => (
+              <div key={p.id} className={`flex flex-col gap-3 px-4 py-4 transition-colors hover:bg-muted/30 sm:px-5 lg:grid lg:min-h-[76px] lg:items-center lg:gap-4 lg:py-3 ${listCols}`}>
+                {/* Product */}
+                <div className="flex min-w-0 items-center gap-3">
+                  <BankLogo url={p.bank_logo_url} name={p.bank_name} />
                   <div className="min-w-0 flex-1">
-                    {/* Title and Top-Right Mobile Actions */}
-                    <div className="flex items-start justify-between gap-2">
-                      <h4 className="font-extrabold text-gray-900 text-sm sm:text-base leading-snug break-words sm:truncate">
-                        {p.product_name}
-                      </h4>
-
-                      {/* Mobile Actions: Compact on top-right */}
-                      <div className="flex sm:hidden items-center gap-0.5 shrink-0 -mt-0.5">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleToggleStatus(p);
-                          }}
-                          className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                            p.status === 'active' || !p.status
-                              ? 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50'
-                              : 'text-rose-500 hover:text-rose-700 hover:bg-rose-50'
-                          }`}
-                          title={p.status === 'active' || !p.status ? 'Active (Click to Inactivate)' : 'Inactive (Click to Activate)'}
-                        >
-                          {p.status === 'active' || !p.status ? <Eye size={17} /> : <EyeOff size={17} />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setProductToEdit(p)}
-                          className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
-                          title="Edit Product"
-                        >
-                          <Pencil size={17} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProduct(p.id)}
-                          className="p-1.5 text-rose-500 hover:text-red-700 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
-                          title="Delete Product"
-                        >
-                          <Trash2 size={17} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Status & Category Badges */}
-                    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap mt-1.5 sm:mt-1">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleStatus(p);
-                        }}
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer flex items-center gap-1 ${
-                          p.status === 'active' || !p.status
-                            ? 'bg-[#1e3a5f] text-white hover:bg-[#152e4d]'
-                            : 'bg-red-700 text-white hover:bg-red-800'
-                        }`}
-                        title="Click to toggle status"
-                      >
-                        <span className={`w-1.5 h-1.5 rounded-full ${p.status === 'active' || !p.status ? 'bg-emerald-400' : 'bg-red-300'}`} />
-                        <span className="capitalize">{p.status || 'active'}</span>
-                      </button>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-medium bg-gray-100 text-gray-700 border border-gray-200">
-                        {p.category}
-                      </span>
-                      {p.subcategory && p.subcategory.trim().toLowerCase() !== (p.category || '').trim().toLowerCase() && (
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-medium bg-purple-50 text-purple-700 border border-purple-200">
-                          {p.subcategory}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Meta Info */}
-                    <div className="flex items-center gap-x-3.5 gap-y-1 text-xs text-gray-500 mt-1.5 sm:mt-1 flex-wrap">
-                      <span>Bank: <span className="font-medium text-gray-700">{p.bank_name || 'N/A'}</span></span>
-                      <span>Commission: <span className="font-semibold text-emerald-700">{getDisplayCommission(p)}</span></span>
-                      <span>Created: <span className="font-medium text-gray-700">{formatCreatedDate(p.created_at)}</span></span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right: Desktop Actions */}
-                <div className="hidden sm:flex items-center gap-1 sm:gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleStatus(p);
-                    }}
-                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                      p.status === 'active' || !p.status
-                        ? 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50'
-                        : 'text-rose-500 hover:text-rose-700 hover:bg-rose-50'
-                    }`}
-                    title={p.status === 'active' || !p.status ? 'Active (Click to Inactivate)' : 'Inactive (Click to Activate)'}
-                  >
-                    {p.status === 'active' || !p.status ? <Eye size={18} /> : <EyeOff size={18} />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setProductToEdit(p)}
-                    className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                    title="Edit Product"
-                  >
-                    <Pencil size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteProduct(p.id)}
-                    className="p-1.5 text-rose-500 hover:text-red-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                    title="Delete Product"
-                  >
-                    <Trash2 size={18} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredProducts.map((p: any) => {
-            const bankLogo = p.bank_logo_url
-              ? (p.bank_logo_url.startsWith('http') ? p.bank_logo_url : `${API_BASE}${p.bank_logo_url.startsWith('/') ? '' : '/'}${p.bank_logo_url}`)
-              : '';
-            const variantImg = p.card_variant_image
-              ? (p.card_variant_image.startsWith('http') ? p.card_variant_image : `${API_BASE}${p.card_variant_image.startsWith('/') ? '' : '/'}${p.card_variant_image}`)
-              : '';
-
-            return (
-              <div key={p.id} className="bg-white border border-gray-200 rounded-xl p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow relative">
-                <div>
-                  <div className="flex items-start justify-between gap-3 mb-3">
-                    <div className="flex items-center gap-3">
-                      {bankLogo ? (
-                        <img src={bankLogo} alt={p.bank_name} className="w-10 h-10 rounded-lg object-contain border border-gray-100 bg-white p-0.5" />
-                      ) : (
-                        <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 font-bold flex items-center justify-center text-xs">
-                          {p.bank_name?.substring(0, 2)?.toUpperCase() || 'BK'}
-                        </div>
-                      )}
-                      <div>
-                        <h4 className="font-bold text-gray-900 text-base leading-snug">{p.product_name}</h4>
-                        <p className="text-xs font-semibold text-gray-500">{p.bank_name}</p>
-                      </div>
-                    </div>
-
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleStatus(p);
-                      }}
-                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase transition-all cursor-pointer flex items-center gap-1 ${p.status === 'active' || !p.status
-                        ? 'bg-green-100 text-green-700 hover:bg-green-200 border border-green-300'
-                        : 'bg-red-100 text-red-700 hover:bg-red-200 border border-red-300'
-                        }`}
-                      title="Click to toggle status (Active / Inactive)"
+                      onClick={() => setSelectedProductForView(p)}
+                      className="block max-w-full cursor-pointer truncate text-left text-[15px] font-semibold text-foreground hover:text-primary hover:underline"
+                      title={p.product_name}
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full ${p.status === 'active' || !p.status ? 'bg-green-600' : 'bg-red-600'}`} />
-                      <span className="capitalize">{p.status || 'active'}</span>
+                      {p.product_name}
                     </button>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5 my-2.5">
-                    <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-xs font-extrabold border border-amber-200">
-                      v{p.version || 1}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-xs font-bold">
-                      {p.category}
-                    </span>
-                    {p.subcategory && p.subcategory.trim().toLowerCase() !== (p.category || '').trim().toLowerCase() && (
-                      <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 text-xs font-bold">
-                        {p.subcategory}
-                      </span>
-                    )}
-                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-xs font-bold flex items-center gap-1">
-                      <Building2 size={12} />
-                      {p.branch_name ? (
-                        <span>{p.branch_name}</span>
-                      ) : (
-                        <span>{Number(p.branch_count || 0)} {Number(p.branch_count || 0) === 1 ? 'Branch' : 'Branches'}</span>
-                      )}
-                    </span>
-                  </div>
-
-                  {(() => {
-                    const cardTags = parseJson(p.tags, []);
-                    return cardTags.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5 my-2">
-                        {cardTags.map((tag: string, idx: number) => (
-                          <span key={idx} className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-semibold">
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null;
-                  })()}
-
-                  {p.current_bre_policy && (
-                    <div className="mt-2 text-xs text-gray-600 bg-blue-50/50 p-2 rounded-lg border border-blue-100/50 line-clamp-2">
-                      <span className="font-bold text-blue-800 block text-[10px] uppercase tracking-wide">BRE Policy</span>
-                      {p.current_bre_policy}
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      <ProductChips product={p} />
                     </div>
+                  </div>
+                </div>
+
+                {/* Meta: 3 columns on mobile, table cells on desktop */}
+                <div className="grid grid-cols-3 gap-3 rounded-lg bg-muted/40 px-3 py-2.5 lg:contents">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-muted-foreground/70 lg:hidden">Bank</p>
+                    <p className="truncate text-[13px] font-medium" title={p.bank_name}>{p.bank_name || 'N/A'}</p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-muted-foreground/70 lg:hidden">Commission</p>
+                    <p className="truncate text-[13px] font-semibold text-emerald-700">{getDisplayCommission(p)}</p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-muted-foreground/70 lg:hidden">Created</p>
+                    <p className="truncate text-[13px] text-muted-foreground">{formatCreatedDate(p.created_at)}</p>
+                  </div>
+                </div>
+
+                {/* Status + actions */}
+                <div className="flex items-center justify-between gap-3 lg:contents">
+                  <div><StatusPill status={p.status} onClick={() => handleToggleStatus(p)} /></div>
+                  {renderActions(p)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {filteredProducts.map((p: any) => {
+            const branchCount = Number(p.branch_count || 0);
+            return (
+              <div key={p.id} className="flex h-full flex-col rounded-xl border border-border bg-white p-5 transition-shadow hover:shadow-[0_10px_28px_-16px_hsl(var(--primary)/0.45)]">
+                <div className="flex items-start gap-3">
+                  <BankLogo url={p.bank_logo_url} name={p.bank_name} />
+                  <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedProductForView(p)}
+                      className="block w-full cursor-pointer truncate text-left text-[15px] font-semibold text-foreground hover:text-primary hover:underline"
+                      title={p.product_name}
+                    >
+                      {p.product_name}
+                    </button>
+                    <p className="truncate text-[13px] text-muted-foreground">{p.bank_name || 'N/A'}</p>
+                  </div>
+                  <span className={`${chipBase} shrink-0 bg-muted text-muted-foreground`}>v{p.version || 1}</span>
+                </div>
+
+                <div className="mt-3 flex h-6 flex-wrap gap-1.5 overflow-hidden">
+                  <ProductChips product={p} />
+                </div>
+
+                <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg bg-muted/40 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-muted-foreground/70">Commission</p>
+                    <p className="truncate text-[13px] font-semibold text-emerald-700">{getDisplayCommission(p)}</p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-muted-foreground/70">Branches</p>
+                    <p className="truncate text-[13px] font-semibold" title={p.branch_name || undefined}>
+                      {p.branch_name ? p.branch_name : branchCount}
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-muted-foreground/70">Created</p>
+                    <p className="truncate text-[13px] text-muted-foreground">{formatCreatedDate(p.created_at)}</p>
+                  </div>
+                </div>
+
+                <div className="mb-4 mt-3 h-[34px] overflow-hidden">
+                  {p.current_bre_policy ? (
+                    <p className="line-clamp-2 break-all font-mono text-[11px] leading-[17px] text-muted-foreground">
+                      <span className="font-sans font-semibold text-primary">BRE: </span>
+                      {p.current_bre_policy}
+                    </p>
+                  ) : (
+                    <p className="text-[12px] text-muted-foreground/70">No BRE policy added</p>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between mt-4 pt-3 border-t border-gray-100">
-                  <span className="text-[11px] text-gray-400 font-medium">
-                    Added: {new Date(p.created_at).toLocaleDateString()}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleStatus(p);
-                      }}
-                      className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
-                        p.status === 'active' || !p.status
-                          ? 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200'
-                          : 'text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200'
-                      }`}
-                      title={p.status === 'active' || !p.status ? 'Active (Click to Inactivate)' : 'Inactive (Click to Activate)'}
-                    >
-                      {p.status === 'active' || !p.status ? <Eye size={14} /> : <EyeOff size={14} />}
-                      <span>{p.status === 'active' || !p.status ? 'Active' : 'Inactive'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setProductToEdit(p)}
-                      className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-md transition-colors cursor-pointer"
-                      title="Edit Product"
-                    >
-                      <Pencil size={14} />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteProduct(p.id)}
-                      className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
-                      title="Delete Product"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
+                <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-4">
+                  <StatusPill status={p.status} onClick={() => handleToggleStatus(p)} />
+                  {renderActions(p)}
                 </div>
               </div>
             );

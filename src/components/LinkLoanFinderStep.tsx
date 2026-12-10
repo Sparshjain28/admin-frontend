@@ -62,7 +62,29 @@ function sumExistingMonthlyObligations(accounts?: any[]): number | undefined {
     }, 0);
 }
 
-export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, onSnapshotUpdate, isSubmitting, selectedLoanId, autoLoans, creditScore, rcData, caseType, address, rcNumber, prefetchedIdvData, prefetchedIdvLoading, incomeSource, monthlyIncome, profile, dob, existingAccounts, panData, annualIncomeItr, incomeProof, businessVintageYears, salaryPaymentMode }: Props) {
+// Plain wording for the policy's Non-STP reason codes (IDFC Urban / Rural).
+const NON_STP_TRIGGER_LABELS: Record<string, string> = {
+  NON_STP_SINGLE_ACTIVE_SMALL_LOAN: 'Only one active loan (consumer durable, two-wheeler, gold, or personal loan under ₹1 lakh)',
+  NON_STP_NO_NEW_ACCOUNT_36M: 'No new loan or card opened in 36 months',
+  NON_STP_ENQUIRIES_GT_10_3M: 'More than 10 credit enquiries in 3 months',
+  NON_STP_FREQUENT_PERSONAL_LOANS: 'Frequent personal loans (2 in 1 month, 4 in 3 months or 6 in 6 months)',
+  NON_STP_SMALL_PL_GT_4_6M: 'More than 4 personal loans of up to ₹50,000 in 6 months',
+  NON_STP_NEW_LOAN_GT_50L_6M: 'New loan above ₹50 lakh in 6 months',
+  NON_STP_NEW_ACCOUNTS_GT_6_3M: 'More than 6 new accounts opened in 3 months',
+  NON_STP_KCC_OVERDUE_GT_5000: 'KCC overdue above ₹5,000',
+  NON_STP_BT_RECENT_PL_GT_100000: 'Personal loan above ₹1 lakh taken in 3 months',
+  NON_STP_CALCULATED_AMOUNT_GT_20L: 'Loan amount above ₹20 lakh',
+  NON_STP_BT_AUTO_LOAN_OVERDUE_LT_5000: 'Auto loan overdue below ₹5,000',
+  NON_STP_BT_OTHER_CREDIT_OVERDUE: 'Overdue on another loan or card',
+};
+
+// Plain wording for ineligible reason codes; codes not listed are shown as sent.
+const INELIGIBLE_REASON_LABELS: Record<string, string> = {
+  ACTIVE_CAR_LOAN_SAME_BANK: 'Active Car loan from the same bank',
+};
+const reasonLabel = (reason: string) => INELIGIBLE_REASON_LABELS[reason] || reason;
+
+export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, onSnapshotUpdate, isSubmitting, selectedLoanId, autoLoans, creditScore, rcData, caseType, address, rcNumber, prefetchedIdvData, prefetchedIdvLoading, incomeSource, monthlyIncome, profile, dob, existingAccounts, panData, annualIncomeItr, incomeProof, businessVintageYears, salaryPaymentMode, onRoadPrice, newCarFuel, employerType }: Props) {
   const { user } = useAuth();
   const sessionReady = Boolean(user);
   const [serviceableBanks, setServiceableBanks] = useState<any[]>([]);
@@ -527,7 +549,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
                 <div className="hidden group-hover/tooltip:block absolute top-full right-0 mt-2 w-64 bg-slate-800 text-white text-[11px] normal-case font-normal tracking-normal rounded-lg p-3 shadow-xl z-50 leading-relaxed">
                   <ul className="list-disc list-outside pl-3.5 space-y-1">
                     {bank.ineligible_reasons.map((reason: string, i: number) => (
-                      <li key={i}>{reason}</li>
+                      <li key={i}>{reasonLabel(reason)}</li>
                     ))}
                   </ul>
                   <div className="absolute -top-1 right-3 w-2 h-2 bg-slate-800 rotate-45" />
@@ -704,7 +726,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
               <div className="hidden group-hover/tooltip:block absolute top-full right-0 mt-2 w-56 bg-slate-800 text-white text-[11px] font-normal rounded-lg p-3 shadow-xl z-50 leading-relaxed">
                 <ul className="list-disc list-outside pl-3.5 space-y-1">
                   {reasons.map((reason, i) => (
-                    <li key={i}>{reason}</li>
+                    <li key={i}>{reasonLabel(reason)}</li>
                   ))}
                 </ul>
                 <div className="absolute -top-1 right-3 w-2 h-2 bg-slate-800 rotate-45" />

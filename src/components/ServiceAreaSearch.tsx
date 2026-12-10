@@ -30,13 +30,15 @@ interface Props {
   onPreview: (zones: Zone[] | null) => void;
   /** A city picked from the list: show its Google boundary. */
   onShowCity: (name: string, state: string, district: string) => void;
+  /** Bigger fields (full-page coverage editor). The dialog keeps the compact size. */
+  comfortable?: boolean;
 }
 
 const zonesOf = (r: SearchResult): Zone[] => r.polygons.map((points, i) => ({ name: r.polygons.length > 1 ? `${r.label} (part ${i + 1})` : r.label, points }));
 
 const label = (text: string) => <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-1">{text}</p>;
 
-export default function ServiceAreaSearch({ kind, states, onAddZones, onAddPincode, onShowAround, onDrawAt, onPreview, onShowCity }: Props) {
+export default function ServiceAreaSearch({ kind, states, onAddZones, onAddPincode, onShowAround, onDrawAt, onPreview, onShowCity, comfortable = false }: Props) {
   const [query, setQuery] = useState('');
   const [searchIn, setSearchIn] = useState('');
   const [searching, setSearching] = useState(false);
@@ -115,20 +117,24 @@ export default function ServiceAreaSearch({ kind, states, onAddZones, onAddPinco
   const text = query.trim();
   const showingResults = results.length > 0 || postOffices.length > 0 || locations.length > 0;
 
+  const big = comfortable;
+  const field = big ? 'h-10 rounded-lg border border-border bg-white text-[13px] text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15' : '';
   return (
     <div>
-      {label(kind === 'include' ? 'Add an area' : 'Exclude an area')}
-      <div className="flex gap-1">
+      {big
+        ? <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{kind === 'include' ? 'Add an area' : 'Exclude an area'}</p>
+        : label(kind === 'include' ? 'Add an area' : 'Exclude an area')}
+      <div className={big ? 'grid grid-cols-[1fr_auto] gap-2' : 'flex gap-1'}>
         <select value={searchIn} onChange={e => { setSearchIn(e.target.value); clearResults(); }}
-          className="w-[92px] shrink-0 px-1 py-1 text-[11px] rounded-md border border-border bg-background" aria-label="Search in">
-          <option value="">All India</option>
-          {(states.length ? states : INDIAN_STATES).map(s => <option key={s} value={s}>{titleCase(s)}</option>)}
+          className={big ? `${field} col-span-2 w-full px-3` : 'w-[92px] shrink-0 px-1 py-1 text-[11px] rounded-md border border-border bg-background'} aria-label="Search in">
+          <option value="">{big ? 'Search in: All India' : 'All India'}</option>
+          {(states.length ? states : INDIAN_STATES).map(s => <option key={s} value={s}>{big ? `Search in: ${titleCase(s)}` : titleCase(s)}</option>)}
         </select>
         <input value={query} onChange={e => { setQuery(e.target.value); clearResults(); }} onKeyDown={e => { if (e.key === 'Enter') runSearch(); }}
           placeholder={kind === 'include' ? 'District, city, colony or street' : 'District, city, colony or street to leave out'}
-          className="flex-1 min-w-0 px-2 py-1 text-xs rounded-md border border-border bg-background" />
-        <Button size="sm" variant="outline" className="h-7 px-2" onClick={runSearch} disabled={searching} aria-label="Search area">
-          {searching ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
+          className={big ? `${field} min-w-0 px-3 placeholder:text-muted-foreground/70` : 'flex-1 min-w-0 px-2 py-1 text-xs rounded-md border border-border bg-background'} />
+        <Button size="sm" className={big ? 'h-10 w-10 shrink-0 rounded-lg p-0' : 'h-7 px-2'} variant={big ? 'default' : 'outline'} onClick={runSearch} disabled={searching} aria-label="Search area">
+          {searching ? <Loader2 size={big ? 16 : 13} className="animate-spin" /> : <Search size={big ? 16 : 13} />}
         </Button>
       </div>
       {searchIn && (
