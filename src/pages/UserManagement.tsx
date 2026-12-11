@@ -1,8 +1,8 @@
 import { useState, useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ROLE_LABELS, UserRole } from '@/lib/auth';
-import { Users, Search, Shield, Edit, Archive, Check, X, RotateCcw, Ban, Trash2 } from 'lucide-react';
+import { Users, Search, Shield, Edit, Check, RotateCcw, Ban } from 'lucide-react';
 import { RoleAssignModal } from '@/components/RoleAssignModal';
 import { ReassignTeamModal } from '@/components/ReassignTeamModal';
 import { toast } from 'sonner';
@@ -10,13 +10,14 @@ import { api } from '@/lib/api';
 
 export default function UserManagement() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [selectedUsers, setSelectedUsers] = useState<number[]>([]);
-  const [viewTab, setViewTab] = useState<'active' | 'archived' | 'inactive'>('active');
-  const [reassignState, setReassignState] = useState<{ action: 'archive' | 'inactivate', user: any, subordinatesCount: number } | null>(null);
+  const [viewTab, setViewTab] = useState<'active' | 'inactive'>('active');
+  const [reassignState, setReassignState] = useState<{ action: 'inactivate', user: any, subordinatesCount: number } | null>(null);
 
   const handleAssignRole = (u: any) => {
     setSelectedUser(u);
@@ -32,15 +33,6 @@ export default function UserManagement() {
     enabled: !!user && viewTab === 'active',
   });
 
-  const { data: archivedUsers = [], isLoading: isLoadingArchived } = useQuery({
-    queryKey: ['archived-users'],
-    queryFn: async () => {
-      const data = await api.get('/users/archived?status=archived');
-      return data;
-    },
-    enabled: !!user && ['admin', 'sales_manager', 'branch_manager', 'dsa', 'team_leader'].includes(user.role) && viewTab === 'archived',
-  });
-
   const { data: inactiveUsers = [], isLoading: isLoadingInactive } = useQuery({
     queryKey: ['inactive-users'],
     queryFn: async () => {
@@ -50,29 +42,6 @@ export default function UserManagement() {
     enabled: !!user && ['admin', 'sales_manager', 'branch_manager', 'dsa', 'team_leader'].includes(user.role) && viewTab === 'inactive',
   });
 
-  const archiveUserMutation = useMutation({
-    mutationFn: async ({ userId, new_manager_id }: { userId: number, new_manager_id?: string }) => {
-      const data = await api.put(`/users/${userId}/archive`, { reassign_to: new_manager_id });
-      return data;
-    },
-    onSuccess: () => {
-      toast.success('User archived successfully');
-      refetch();
-      setReassignState(null);
-    },
-    onError: (error: any) => {
-      if (error.response?.data?.requiresReassignment) {
-        setReassignState({
-          action: 'archive',
-          user: selectedUser,
-          subordinatesCount: error.response.data.subordinatesCount
-        });
-      } else {
-        toast.error(error.response?.data?.error || error.message || 'Failed to archive user');
-      }
-    }
-  });
-
   const inactivateUserMutation = useMutation({
     mutationFn: async ({ userId, new_manager_id }: { userId: number, new_manager_id?: string }) => {
       const data = await api.put(`/users/${userId}/inactivate`, { reassign_to: new_manager_id });
@@ -80,6 +49,7 @@ export default function UserManagement() {
     },
     onSuccess: () => {
       toast.success('User marked as inactive');
+      queryClient.invalidateQueries({ queryKey: ['inactive-users'] });
       refetch();
       setReassignState(null);
     },
@@ -103,6 +73,7 @@ export default function UserManagement() {
     },
     onSuccess: () => {
       toast.success('User restored to active');
+      queryClient.invalidateQueries({ queryKey: ['inactive-users'] });
       refetch();
     },
     onError: (error: any) => {
@@ -124,77 +95,10 @@ export default function UserManagement() {
     }
   });
 
-  const rejectUserMutation = useMutation({
-    mutationFn: async (userId: number) => {
-      const data = await api.put(`/users/${userId}/reject`, {});
-      return data;
-    },
-    onSuccess: () => {
-      toast.success('User rejected successfully');
-      refetch();
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.error || error.message || 'Failed to reject user');
-    }
-  });
-
   const handleApproveUser = (u: any) => {
     if (confirm(`Are you sure you want to approve ${u.full_name}?`)) {
       approveUserMutation.mutate(u.id);
     }
-  };
-
-  const handleRejectUser = (u: any) => {
-    if (confirm(`Are you sure you want to reject ${u.full_name}?`)) {
-      rejectUserMutation.mutate(u.id);
-    }
-  };
-
-  const deleteUserMutation = useMutation({
-    mutationFn: async ({ userId, reassignTo }: { userId: number; reassignTo?: number }) => {
-      // Pass reassignTo as query param if provided
-      const url = reassignTo ? `/users/${userId}?reassign_to=${reassignTo}` : `/users/${userId}`;
-      const data = await api.delete(url);
-      return data;
-    },
-    onSuccess: () => {
-      toast.success('User deleted successfully');
-      refetch();
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.error || error.message || 'Failed to delete user');
-    }
-  });
-
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [userToDelete, setUserToDelete] = useState<any>(null);
-  const [reassignTarget, setReassignTarget] = useState<number | undefined>(undefined);
-
-  // Fetch active users for reassignment dropdown (excluding the one being deleted)
-  const { data: activeUsers = [] as any[] } = useQuery({
-    queryKey: ['activeUsers', userToDelete?.id],
-    queryFn: async () => {
-      const res = await api.get('/users?status=active');
-      // Exclude the user being deleted
-      return res.data.filter((u: any) => u.id !== userToDelete?.id);
-    },
-    enabled: !!userToDelete,
-  });
-
-  const handleDeleteUser = (u: any) => {
-    setUserToDelete(u);
-    setReassignTarget(undefined);
-    setDeleteModalOpen(true);
-  };
-
-  const confirmDelete = () => {
-    if (!userToDelete) return;
-    deleteUserMutation.mutate({
-      userId: userToDelete.id,
-      reassignTo: reassignTarget,
-    });
-    setDeleteModalOpen(false);
-    setUserToDelete(null);
   };
 
   const bulkApproveUsers = useMutation({
@@ -269,13 +173,6 @@ export default function UserManagement() {
   });
 
 
-  const handleArchiveUser = (u: any) => {
-    setSelectedUser(u);
-    if (confirm(`Archive ${u.full_name}? They will be moved to the Archived tab and can be restored later.`)) {
-      archiveUserMutation.mutate({ userId: u.id });
-    }
-  };
-
   const handleInactivateUser = (u: any) => {
     setSelectedUser(u);
     if (confirm(`Mark ${u.full_name} as inactive? They will be moved to the Inactive tab.`)) {
@@ -294,8 +191,8 @@ export default function UserManagement() {
     ? ['admin', 'sales_manager', 'branch_manager', 'dsa', 'team_leader', 'executive', 'operation_team', 'ops_team', 'loan_operations', 'accountant']
     : ['branch_manager', 'dsa', 'team_leader', 'executive'];
 
-  const currentUsers = viewTab === 'archived' ? archivedUsers : viewTab === 'inactive' ? inactiveUsers : rawUsers;
-  const currentLoading = viewTab === 'archived' ? isLoadingArchived : viewTab === 'inactive' ? isLoadingInactive : isLoading;
+  const currentUsers = viewTab === 'inactive' ? inactiveUsers : rawUsers;
+  const currentLoading = viewTab === 'inactive' ? isLoadingInactive : isLoading;
 
   const allFiltered = useMemo(() => {
     return currentUsers.filter((u: any) => {
@@ -391,10 +288,11 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
                 <td className="px-4 py-3 text-sm text-green-600">{u.branch_name || '—'}</td>
                 <td className="px-4 py-3 text-sm">
                   <span className={`px-2 py-1 rounded-full text-xs font-medium ${u.status === 'active' ? 'bg-green-100 text-green-800' :
-                    u.status === 'rejected' ? 'bg-red-100 text-red-800' :
-                      'bg-yellow-100 text-yellow-800'
+                    u.status === 'inactive' ? 'bg-gray-100 text-gray-700' :
+                      u.status === 'rejected' ? 'bg-red-100 text-red-800' :
+                        'bg-yellow-100 text-yellow-800'
                     }`}>
-                    {u.status === 'active' ? 'Approved' : u.status === 'rejected' ? 'Rejected' : 'Pending'}
+                    {u.status === 'active' ? 'Approved' : u.status === 'inactive' ? 'Inactive' : u.status === 'rejected' ? 'Rejected' : 'Pending'}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-sm">
@@ -424,74 +322,9 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
                             <Check size={14} />
                           </button>
                         )}
-                        {u.status !== 'rejected' && (
-                          <button
-                            onClick={() => handleRejectUser(u)}
-                            disabled={rejectUserMutation.isPending}
-                            className="p-1.5 rounded-lg hover:bg-red-100 transition-colors text-red-600 hover:text-red-700 disabled:opacity-50"
-                            title="Reject User"
-                          >
-                            <X size={14} />
-                          </button>
-                        )}
                         <button onClick={() => handleAssignRole(u)} className="p-1.5 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground" title="Edit User">
                           <Edit size={14} />
                         </button>
-                        {isAdmin && (
-                          <button
-                            onClick={() => handleArchiveUser(u)}
-                            disabled={archiveUserMutation.isPending}
-                            className="p-1.5 rounded-lg hover:bg-orange-100 transition-colors text-orange-600 hover:text-orange-700 disabled:opacity-50"
-                            title="Archive User"
-                          >
-                            <Archive size={14} />
-                          </button>
-                        )}
-                        {isAdmin && (
-                          <button
-                            onClick={() => handleDeleteUser(u)}
-                            disabled={deleteUserMutation.isPending}
-                            className="p-1.5 rounded-lg hover:bg-red-100 transition-colors text-red-600 hover:text-red-700 disabled:opacity-50"
-                            title="Delete User Permanently"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                        {/* Delete Confirmation Modal */}
-                        {deleteModalOpen && userToDelete && (
-                          <div className="fixed inset-0 flex items-center justify-center bg-black/30 z-50">
-                            <div className="bg-background rounded-lg shadow-lg p-6 w-96">
-                              <h3 className="text-lg font-semibold mb-4">Reassign Team Before Deleting</h3>
-                              <p className="mb-2">Select a manager to reassign {userToDelete.full_name}'s team (optional).</p>
-                              <select
-                                className="w-full border rounded p-2 mb-4"
-                                value={reassignTarget ?? ''}
-                                onChange={e => setReassignTarget(e.target.value ? Number(e.target.value) : undefined)}
-                              >
-                                <option value="">-- No Reassignment (will leave subordinates without a manager) --</option>
-                                {(activeUsers || []).map((opt: any) => (
-                                  <option key={opt.id} value={opt.id}>
-                                    {opt.full_name} ({opt.role})
-                                  </option>
-                                ))}
-                              </select>
-                              <div className="flex justify-end space-x-2">
-                                <button
-                                  className="px-4 py-2 rounded bg-gray-200 hover:bg-gray-300"
-                                  onClick={() => setDeleteModalOpen(false)}
-                                >
-                                  Cancel
-                                </button>
-                                <button
-                                  className="px-4 py-2 rounded bg-red-600 text-white hover:bg-red-700"
-                                  onClick={confirmDelete}
-                                >
-                                  Delete
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        )}
                         {(isAdmin || ['sales_manager', 'branch_manager', 'team_leader'].includes(user?.role || '')) && (
                           <button
                             onClick={() => handleInactivateUser(u)}
@@ -504,7 +337,7 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
                         )}
                       </>
                     )}
-                    {(viewTab === 'archived' || viewTab === 'inactive') && (
+                    {viewTab === 'inactive' && (
                       <button
                         onClick={() => handleRestoreUser(u)}
                         disabled={restoreUserMutation.isPending}
@@ -573,16 +406,6 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
           }`}
         >
           Active Users
-        </button>
-        <button
-          onClick={() => setViewTab('archived')}
-          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
-            viewTab === 'archived'
-              ? 'bg-accent text-accent-foreground shadow-sm'
-              : 'bg-muted text-muted-foreground hover:bg-muted/80'
-          }`}
-        >
-          Archived
         </button>
         <button
           onClick={() => setViewTab('inactive')}
@@ -789,11 +612,7 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
           action={reassignState.action}
           subordinatesCount={reassignState.subordinatesCount}
           onConfirm={(newManagerId) => {
-            if (reassignState.action === 'archive') {
-              archiveUserMutation.mutate({ userId: reassignState.user.id, new_manager_id: newManagerId });
-            } else {
-              inactivateUserMutation.mutate({ userId: reassignState.user.id, new_manager_id: newManagerId });
-            }
+            inactivateUserMutation.mutate({ userId: reassignState.user.id, new_manager_id: newManagerId });
           }}
         />
       )}

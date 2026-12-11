@@ -50,14 +50,27 @@ interface StageFormData {
   memoUrl?: string;
 }
 
-// Mirrors the backend's roleHierarchy (src/middleware/enhancedAuth.js) — branch_manager
-// and anything at or above its level (4) may send a loan for rework.
-const REWORK_ALLOWED_ROLES = ['branch_manager', 'manager', 'sales_manager', 'ops_team', 'operation_team', 'loan_operations', 'admin'];
+const REWORK_TAGS = [
+  'Bank Statement', 'Alternate Bank Statement', 'LOAN SOA',
+  'LOAN FORECLOSURE LETTER', 'NOC', 'CO-APP KYC',
+  'CO-APP BANK STATEMENT', 'VEHICLE RC', 'VEHICLE VALUATION', 'FIELD INSPECTION'
+] as const;
+
+const parseExistingReworkTags = (loan: any) => {
+  const isRework = loan?.application_stage === 'REWORK';
+  const rawTags: string[] = isRework && Array.isArray(loan?.rework_tags) ? loan.rework_tags : [];
+  const predefined = rawTags.filter((t) => REWORK_TAGS.includes(t as any));
+  const custom = rawTags.filter((t) => !REWORK_TAGS.includes(t as any));
+  return {
+    predefined,
+    hasOther: custom.length > 0,
+    otherText: custom.join(', '),
+  };
+};
 
 export default function LoanApplicationStageManager({ loan, isOpen, onClose }: LoanApplicationStageManagerProps) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const canSendForRework = !!user?.role && REWORK_ALLOWED_ROLES.includes(user.role);
   const isAdminUser = ['admin', 'super_admin'].includes(String(user?.role || '').toLowerCase());
   // Once a loan has been saved as Disbursed its date is locked (admins excepted).
   const loanHistory: any[] = (() => {
@@ -109,12 +122,15 @@ export default function LoanApplicationStageManager({ loan, isOpen, onClose }: L
   };
 
   const [memoUpload, setMemoUpload] = useState<File | null>(null);
+  const initialRework = parseExistingReworkTags(loan);
+  const [otherReworkChecked, setOtherReworkChecked] = useState<boolean>(initialRework.hasOther);
+  const [otherReworkReason, setOtherReworkReason] = useState<string>(initialRework.otherText);
 
   const [formData, setFormData] = useState<StageFormData>({
     stage: getDefaultStage(),
     appScore: loan?.app_score || loan?.stage_data?.appScore || undefined,
     creditScore: loan?.credit_score || loan?.stage_data?.creditScore || undefined,
-    tags: loan?.tags || loan?.stage_data?.tags || [],
+    tags: initialRework.predefined,
     remarks: '',
     loanAmount: loan?.loan_amount || undefined,
     roi: loan?.roi || undefined,
@@ -138,11 +154,14 @@ export default function LoanApplicationStageManager({ loan, isOpen, onClose }: L
       const defaultStage: ApplicationStage = cur === 'REWORK' && loan.rework_from_stage
         ? (loan.rework_from_stage as ApplicationStage)
         : cur;
+      const reworkInit = parseExistingReworkTags(loan);
+      setOtherReworkChecked(reworkInit.hasOther);
+      setOtherReworkReason(reworkInit.otherText);
       setFormData({
         stage: defaultStage,
         appScore: loan.app_score || loan.stage_data?.appScore || undefined,
         creditScore: loan.credit_score || loan.stage_data?.creditScore || undefined,
-        tags: loan.tags || loan.stage_data?.tags || [],
+        tags: reworkInit.predefined,
         remarks: '',
         loanAmount: loan.loan_amount || undefined,
         roi: loan.roi || undefined,
@@ -224,8 +243,22 @@ toast.error(error.message || 'Failed to update application stage');
       toast.error('Rework remarks are required');
       return;
     }
+    if (formData.stage === 'REWORK' && otherReworkChecked && !otherReworkReason.trim()) {
+      toast.error('Please enter reason for Other');
+      return;
+    }
 
-    let submissionData = { ...formData };
+    const submissionData = { ...formData };
+    if (formData.stage === 'IN_PROCESS') {
+      submissionData.tags = [];
+    } else if (formData.stage === 'REWORK') {
+      const selectedReworkTags = (formData.tags || []).filter((t) => REWORK_TAGS.includes(t as any));
+      const trimmedOther = otherReworkReason.trim();
+      if (otherReworkChecked && trimmedOther && !selectedReworkTags.some((t) => t.toLowerCase() === trimmedOther.toLowerCase())) {
+        selectedReworkTags.push(trimmedOther);
+      }
+      submissionData.tags = selectedReworkTags;
+    }
     
     if (formData.stage === 'DISBURSED' && memoUpload) {
       const formDataUpload = new FormData();
@@ -298,52 +331,14 @@ toast.error(error.message || 'Failed to update application stage');
           </div>
         );
 
-      case 'IN_PROCESS': {
-        const PENDENCY_TAGS = [
-          'Bank Statement', 'Alternate Bank Statement', 'LOAN SOA',
-          'LOAN FORECLOSURE LETTER', 'NOC', 'CO-APP KYC',
-          'CO-APP BANK STATEMENT', 'VEHICLE RC', 'VEHICLE VALUATION', 'FIELD INSPECTION'
-        ];
-        const selectedTags: string[] = formData.tags || [];
-        const toggleTag = (tag: string) => {
-          const updated = selectedTags.includes(tag)
-            ? selectedTags.filter((t: string) => t !== tag)
-            : [...selectedTags, tag];
-          setFormData((prev: any) => ({ ...prev, tags: updated }));
-        };
+      case 'IN_PROCESS':
         return (
-          <div className="space-y-3">
-            <label className="block text-sm font-medium">Pendency Tags</label>
-            <div className="grid grid-cols-2 gap-2">
-              {PENDENCY_TAGS.map(tag => (
-                <label key={tag} className={`flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors ${
-                  selectedTags.includes(tag)
-                    ? 'border-accent bg-accent/10 text-accent font-medium'
-                    : 'border-border hover:bg-muted'
-                }`}>
-                  <input
-                    type="checkbox"
-                    className="accent-accent"
-                    checked={selectedTags.includes(tag)}
-                    onChange={() => toggleTag(tag)}
-                  />
-                  <span className="text-xs">{tag}</span>
-                </label>
-              ))}
-            </div>
-            {selectedTags.length > 0 && (
-              <p className="text-xs text-muted-foreground">Selected: {selectedTags.join(', ')}</p>
-            )}
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">Application is in process with the lender.</p>
           </div>
         );
-      }
 
       case 'REWORK': {
-        const REWORK_TAGS = [
-          'Bank Statement', 'Alternate Bank Statement', 'LOAN SOA',
-          'LOAN FORECLOSURE LETTER', 'NOC', 'CO-APP KYC',
-          'CO-APP BANK STATEMENT', 'VEHICLE RC', 'VEHICLE VALUATION', 'FIELD INSPECTION'
-        ];
         const selectedTags: string[] = formData.tags || [];
         const toggleTag = (tag: string) => {
           const updated = selectedTags.includes(tag)
@@ -351,6 +346,10 @@ toast.error(error.message || 'Failed to update application stage');
             : [...selectedTags, tag];
           setFormData(prev => ({ ...prev, tags: updated }));
         };
+        const previewTags = [
+          ...selectedTags,
+          ...(otherReworkChecked && otherReworkReason.trim() ? [otherReworkReason.trim()] : []),
+        ];
         return (
           <div className="space-y-4">
             <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-lg p-3">
@@ -390,7 +389,40 @@ toast.error(error.message || 'Failed to update application stage');
                     <span className="text-xs">{tag}</span>
                   </label>
                 ))}
+                <label className={`flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors ${
+                  otherReworkChecked
+                    ? 'border-accent bg-accent/10 text-accent font-medium'
+                    : 'border-border hover:bg-muted'
+                }`}>
+                  <input
+                    type="checkbox"
+                    className="accent-accent"
+                    checked={otherReworkChecked}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setOtherReworkChecked(checked);
+                      if (!checked) setOtherReworkReason('');
+                    }}
+                  />
+                  <span className="text-xs">Other</span>
+                </label>
               </div>
+              {otherReworkChecked && (
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground mb-1.5">Other Reason *</label>
+                  <input
+                    type="text"
+                    required
+                    value={otherReworkReason}
+                    onChange={(e) => setOtherReworkReason(e.target.value)}
+                    className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:border-accent bg-background text-foreground text-sm"
+                    placeholder="Enter manual rework reason / pending item..."
+                  />
+                </div>
+              )}
+              {previewTags.length > 0 && (
+                <p className="text-xs text-muted-foreground">Selected: {previewTags.join(', ')}</p>
+              )}
             </div>
           </div>
         );
@@ -706,9 +738,8 @@ toast.error(error.message || 'Failed to update application stage');
   const isStageAllowed = (stageValue: ApplicationStage) => {
     // REJECTED and CANCELLED always allowed
     if (stageValue === 'REJECTED' || stageValue === 'CANCELLED') return true;
-    // REWORK is a side-branch, not a forward step — gated separately by role
-    // (the option is hidden entirely for lower roles, see the <select> below).
-    if (stageValue === 'REWORK') return canSendForRework;
+    // REWORK is a side-branch, not a forward step — available to all roles
+    if (stageValue === 'REWORK') return true;
     const stageIndex = STAGE_ORDER.indexOf(stageValue);
     // Must go through LOGIN first before any stage beyond it
     if (stageIndex > STAGE_ORDER.indexOf('LOGIN') && !loginFilled) return false;
@@ -759,7 +790,6 @@ toast.error(error.message || 'Failed to update application stage');
                 className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:border-accent bg-background text-foreground"
               >
                 {APPLICATION_STAGES
-                  .filter(stage => stage.value !== 'REWORK' || canSendForRework)
                   .map(stage => {
                   const allowed = isStageAllowed(stage.value);
                   return (

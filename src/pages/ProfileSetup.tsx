@@ -30,6 +30,12 @@ export default function ProfileSetup() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
+  const [verifiedEmail, setVerifiedEmail] = useState('');
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtp, setEmailOtp] = useState('');
+  const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
+  const [verifyingEmailOtp, setVerifyingEmailOtp] = useState(false);
+  const [emailOtpSecondsLeft, setEmailOtpSecondsLeft] = useState(0);
   const [dob, setDob] = useState('');
   const [gender, setGender] = useState('Male');
   const [state, setState] = useState('');
@@ -107,6 +113,9 @@ export default function ProfileSetup() {
             setLastName(parts.slice(1).join(' ') || '');
           }
           setEmail(profile.email || '');
+          if (profile.email_verified && profile.email) {
+            setVerifiedEmail(String(profile.email).trim().toLowerCase());
+          }
           phoneRef.current = profile.phone || '';
           setDob(profile.kyc?.date_of_birth || '');
           setGender(profile.kyc?.gender || 'Male');
@@ -119,6 +128,65 @@ export default function ProfileSetup() {
       })
       .catch(console.error);
   }, []);
+
+  useEffect(() => {
+    if (!emailOtpSent || emailOtpSecondsLeft <= 0) return;
+    const timer = setInterval(() => {
+      setEmailOtpSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [emailOtpSent, emailOtpSecondsLeft]);
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const emailFormatOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizedEmail);
+  const isEmailVerified = Boolean(verifiedEmail) && normalizedEmail === verifiedEmail;
+
+  const handleSendEmailOtp = async () => {
+    if (!emailFormatOk) {
+      toast.error('Please enter a valid email address');
+      return;
+    }
+    setSendingEmailOtp(true);
+    try {
+      const res = await api.post('/auth/send-email-otp', { email: normalizedEmail });
+      setEmail(normalizedEmail);
+      setEmailOtpSent(true);
+      setEmailOtp('');
+      setEmailOtpSecondsLeft(res?.expiresInSeconds || 300);
+      toast.success(res?.message || 'OTP sent to your email (valid for 5 minutes)');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to send OTP');
+    } finally {
+      setSendingEmailOtp(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    const cleanOtp = emailOtp.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      toast.error('Please enter a valid 6-digit OTP');
+      return;
+    }
+    if (emailOtpSecondsLeft <= 0) {
+      toast.error('OTP expired. Please request a new OTP.');
+      return;
+    }
+    setVerifyingEmailOtp(true);
+    try {
+      const res = await api.post('/auth/verify-email-otp', { email: normalizedEmail, otp: cleanOtp });
+      const savedEmail = res?.email || normalizedEmail;
+      setVerifiedEmail(savedEmail);
+      setEmail(savedEmail);
+      setEmailOtpSent(false);
+      setEmailOtp('');
+      setEmailOtpSecondsLeft(0);
+      toast.success(res?.message || 'Email verified successfully!');
+    } catch (err: any) {
+      toast.error(err?.message || 'Invalid OTP');
+    } finally {
+      setVerifyingEmailOtp(false);
+    }
+  };
   // Typing a PAN only edits the field and drops the verified state: it is verified when the user presses "Verify"
   // (handlePANChange below does the real verification; it is also what the DigiLocker callback calls).
   const onPanTyped = (val: string) => {
@@ -207,6 +275,14 @@ export default function ProfileSetup() {
     const hasAadhaar = Boolean(aadhaarData || user?.aadhaar_verified) || (/^\d{12}$/.test(aadhaarNumber) && Boolean(aadhaarFilePath));
     if (!hasAadhaar) {
       toast.error('Please verify with DigiLocker, or enter your 12-digit Aadhaar number and upload your Aadhaar card photo.');
+      return;
+    }
+    if (!emailFormatOk) {
+      toast.error('Please enter a valid email address.');
+      return;
+    }
+    if (!isEmailVerified) {
+      toast.error('Please verify your email address with OTP before saving.');
       return;
     }
     setLoading(true);
@@ -384,18 +460,85 @@ export default function ProfileSetup() {
             )}
 
             {/* Email Address */}
-            <div className="relative">
-              <label className="absolute -top-2 left-4 px-1.5 bg-white text-[10px] text-slate-400 font-bold tracking-wide z-10">
-                Email Address
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter email address"
-                className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-slate-800 text-sm font-semibold focus:outline-none focus:border-[#7D9BFF] transition-all bg-white focus:ring-1 focus:ring-[#7D9BFF]"
-                required
-              />
+            <div className="space-y-1.5">
+              {!(emailOtpSent && !isEmailVerified) ? (
+                <div className="relative flex items-center gap-2">
+                  <label className="absolute -top-2 left-4 px-1.5 bg-white text-[10px] text-slate-400 font-bold tracking-wide z-10 flex items-center gap-1">
+                    Email Address {isEmailVerified && <span className="text-green-500 font-extrabold tracking-tight">✓ Verified</span>}
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter email address"
+                    className="min-w-0 flex-1 px-4 py-3 rounded-2xl border border-slate-200 text-slate-800 text-sm font-semibold focus:outline-none focus:border-[#7D9BFF] transition-all bg-white focus:ring-1 focus:ring-[#7D9BFF]"
+                    required
+                  />
+                  {!isEmailVerified && (
+                    <button
+                      type="button"
+                      onClick={handleSendEmailOtp}
+                      disabled={sendingEmailOtp || !emailFormatOk}
+                      className="shrink-0 rounded-2xl bg-[#7D9BFF] px-4 py-3 text-xs font-bold text-white transition-all hover:bg-[#6A8AFF] active:scale-[0.97] disabled:opacity-60 whitespace-nowrap"
+                    >
+                      {sendingEmailOtp ? 'Sending…' : 'Verify'}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div className="relative flex items-center gap-2">
+                    <label className="absolute -top-2 left-4 px-1.5 bg-white text-[10px] text-slate-400 font-bold tracking-wide z-10">
+                      Verify Email OTP
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={emailOtp}
+                      onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="Enter 6-digit OTP"
+                      maxLength={6}
+                      className="min-w-0 flex-1 px-4 py-3 rounded-2xl border border-slate-200 bg-white text-center text-sm font-mono font-semibold tracking-widest focus:outline-none focus:border-[#7D9BFF] focus:ring-1 focus:ring-[#7D9BFF]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleVerifyEmailOtp}
+                      disabled={verifyingEmailOtp || emailOtp.length !== 6 || emailOtpSecondsLeft <= 0}
+                      className="shrink-0 rounded-2xl bg-green-600 px-4 py-3 text-xs font-bold text-white hover:bg-green-700 disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {verifyingEmailOtp ? 'Verifying…' : 'Verify'}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1 text-[11px] text-slate-500">
+                    <span className={emailOtpSecondsLeft > 0 ? 'font-semibold text-[#3B82F6] whitespace-nowrap' : 'font-semibold text-red-600 whitespace-nowrap'}>
+                      {emailOtpSecondsLeft > 0
+                        ? `Valid for ${String(Math.floor(emailOtpSecondsLeft / 60)).padStart(2, '0')}:${String(emailOtpSecondsLeft % 60).padStart(2, '0')}`
+                        : 'OTP expired'}
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleSendEmailOtp}
+                        disabled={sendingEmailOtp}
+                        className="font-semibold text-[#3B82F6] hover:underline disabled:opacity-50"
+                      >
+                        {sendingEmailOtp ? 'Sending…' : 'Resend OTP'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEmailOtpSent(false);
+                          setEmailOtp('');
+                          setEmailOtpSecondsLeft(0);
+                        }}
+                        className="font-semibold text-slate-500 hover:text-slate-700 hover:underline"
+                      >
+                        Change email
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Date of Birth */}

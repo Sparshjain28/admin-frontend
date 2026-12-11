@@ -64,6 +64,13 @@ export default function UserProfile() {
   const [bankIfscCode, setBankIfscCode] = useState('');
   const [verifyingBank, setVerifyingBank] = useState(false);
   const [showBankForm, setShowBankForm] = useState(false);
+  const [showEmailForm, setShowEmailForm] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtp, setEmailOtp] = useState('');
+  const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
+  const [verifyingEmailOtp, setVerifyingEmailOtp] = useState(false);
+  const [emailOtpSecondsLeft, setEmailOtpSecondsLeft] = useState(0);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   // DigiLocker — this page had no DigiLocker option at all (unlike Signup
@@ -142,12 +149,21 @@ export default function UserProfile() {
     api.get('/auth/profile?t=' + Date.now())
       .then((data) => {
         setProfile(data);
+        setEmailInput(data.email || '');
         setPanNumber(data.kyc?.pan_number || '');
         setAadhaarNumber(data.kyc?.aadhaar_number || '');
       })
       .catch(console.error)
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!emailOtpSent || emailOtpSecondsLeft <= 0) return;
+    const timer = setInterval(() => {
+      setEmailOtpSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [emailOtpSent, emailOtpSecondsLeft]);
 
 
   const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -180,6 +196,67 @@ export default function UserProfile() {
     }
   };
 
+  const openEmailEditor = () => {
+    const nextOpen = !showEmailForm;
+    setShowEmailForm(nextOpen);
+    setEmailInput(profile?.email || '');
+    setEmailOtpSent(false);
+    setEmailOtp('');
+    setEmailOtpSecondsLeft(0);
+  };
+
+  const handleSendEmailOtp = async () => {
+    const cleanEmail = emailInput.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      toast.error('Please enter a valid email address');
+      return;
+    }
+    setSendingEmailOtp(true);
+    try {
+      const res = await api.post('/auth/send-email-otp', { email: cleanEmail });
+      setEmailInput(cleanEmail);
+      setEmailOtpSent(true);
+      setEmailOtp('');
+      setEmailOtpSecondsLeft(res?.expiresInSeconds || 300);
+      toast.success(res?.message || 'OTP sent to your email (valid for 5 minutes)');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to send OTP');
+    } finally {
+      setSendingEmailOtp(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    const cleanEmail = emailInput.trim().toLowerCase();
+    const cleanOtp = emailOtp.trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      toast.error('Please enter a valid 6-digit OTP');
+      return;
+    }
+    if (emailOtpSecondsLeft <= 0) {
+      toast.error('OTP expired. Please request a new OTP.');
+      return;
+    }
+    setVerifyingEmailOtp(true);
+    try {
+      const res = await api.post('/auth/verify-email-otp', { email: cleanEmail, otp: cleanOtp });
+      setProfile((prev: any) => ({
+        ...prev,
+        email: res?.email || cleanEmail,
+        email_verified: true,
+      }));
+      setShowEmailForm(false);
+      setEmailOtpSent(false);
+      setEmailOtp('');
+      setEmailOtpSecondsLeft(0);
+      toast.success(res?.message || 'Email verified successfully!');
+      api.get('/auth/profile?t=' + Date.now()).then(setProfile).catch(() => {});
+    } catch (err: any) {
+      toast.error(err?.message || 'Invalid OTP');
+    } finally {
+      setVerifyingEmailOtp(false);
+    }
+  };
   const handleVerifyPan = async (panOverride?: string) => {
     const panToVerify = panOverride || panNumber;
     if (!panToVerify || panToVerify.length !== 10) {
@@ -426,23 +503,23 @@ export default function UserProfile() {
         <div className="w-full mt-10 flex">
           <button
             onClick={() => setActiveTab('personal')}
-            className={`flex-1 py-3 text-[13px] font-bold transition-all relative rounded-t-[14px] flex items-center justify-center gap-2 ${activeTab === 'personal' ? 'text-[#3B82F6] bg-[#EFF6FF]' : 'text-slate-400 bg-transparent'}`}
+            className={`flex-1 px-2 py-2.5 sm:py-3 text-[12px] sm:text-[13px] font-bold transition-all relative rounded-t-[14px] flex items-center justify-center gap-1.5 ${activeTab === 'personal' ? 'text-[#3B82F6] bg-[#EFF6FF]' : 'text-slate-400 bg-transparent'}`}
           >
-            {activeTab === 'personal' && <div className="w-1.5 h-1.5 rounded-full bg-[#3B82F6]" />}
+            {activeTab === 'personal' && <div className="w-1.5 h-1.5 rounded-full bg-[#3B82F6] shrink-0" />}
             Personal Information
           </button>
           <button
             onClick={() => setActiveTab('bank')}
-            className={`flex-1 py-3 text-[13px] font-bold transition-all relative rounded-t-[14px] flex items-center justify-center gap-2 ${activeTab === 'bank' ? 'text-[#3B82F6] bg-[#EFF6FF]' : 'text-slate-400 bg-transparent'}`}
+            className={`flex-1 px-2 py-2.5 sm:py-3 text-[12px] sm:text-[13px] font-bold transition-all relative rounded-t-[14px] flex items-center justify-center gap-1.5 ${activeTab === 'bank' ? 'text-[#3B82F6] bg-[#EFF6FF]' : 'text-slate-400 bg-transparent'}`}
           >
-            {activeTab === 'bank' && <div className="w-1.5 h-1.5 rounded-full bg-[#3B82F6]" />}
+            {activeTab === 'bank' && <div className="w-1.5 h-1.5 rounded-full bg-[#3B82F6] shrink-0" />}
             Bank Information
           </button>
           <button
             onClick={() => setActiveTab('idcard')}
-            className={`flex-1 py-3 text-[13px] font-bold transition-all relative rounded-t-[14px] flex items-center justify-center gap-2 ${activeTab === 'idcard' ? 'text-[#3B82F6] bg-[#EFF6FF]' : 'text-slate-400 bg-transparent'}`}
+            className={`flex-1 px-2 py-2.5 sm:py-3 text-[12px] sm:text-[13px] font-bold transition-all relative rounded-t-[14px] flex items-center justify-center gap-1.5 ${activeTab === 'idcard' ? 'text-[#3B82F6] bg-[#EFF6FF]' : 'text-slate-400 bg-transparent'}`}
           >
-            {activeTab === 'idcard' && <div className="w-1.5 h-1.5 rounded-full bg-[#3B82F6]" />}
+            {activeTab === 'idcard' && <div className="w-1.5 h-1.5 rounded-full bg-[#3B82F6] shrink-0" />}
             Business Card
           </button>
         </div>
@@ -469,8 +546,103 @@ export default function UserProfile() {
                   toast.success('Mobile number updated!');
                 }} />}
               />
-              <ProfileField icon={Mail} label="EMAIL" value={profile.email || '—'} />
+              <div className="flex flex-col">
+                <ProfileField
+                  icon={Mail}
+                  label="EMAIL"
+                  value={profile.email || '—'}
+                  action={
+                    <div className="flex items-center gap-2">
+                      {profile.email_verified && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold bg-green-50 text-green-700 px-2.5 py-1 rounded-full">
+                          <CheckCircle size={12} /> Verified
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={openEmailEditor}
+                        className="text-[11px] font-bold bg-[#EFF6FF] text-[#3B82F6] px-3 py-1 rounded-full hover:bg-blue-100 transition-colors"
+                      >
+                        {showEmailForm ? 'Cancel' : profile.email_verified ? 'Edit' : 'Verify'}
+                      </button>
+                    </div>
+                  }
+                />
 
+                {showEmailForm && (
+                  <div className="pl-0 sm:pl-14 pr-0 sm:pr-2 pb-4 mt-2 space-y-2">
+                    {!emailOtpSent ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="email"
+                          value={emailInput}
+                          onChange={(e) => setEmailInput(e.target.value)}
+                          placeholder="Enter email address"
+                          className="min-w-0 flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/40"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSendEmailOtp}
+                          disabled={sendingEmailOtp || !emailInput.trim()}
+                          className="px-3.5 py-2 bg-[#3B82F6] text-white text-xs font-semibold rounded-lg hover:bg-blue-600 disabled:opacity-50 shrink-0 whitespace-nowrap"
+                        >
+                          {sendingEmailOtp ? 'Sending...' : 'Send OTP'}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={emailOtp}
+                            onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="Enter 6-digit OTP"
+                            className="min-w-0 flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/40 text-center tracking-widest font-mono"
+                            maxLength={6}
+                          />
+                          <button
+                            type="button"
+                            onClick={handleVerifyEmailOtp}
+                            disabled={verifyingEmailOtp || emailOtp.length !== 6 || emailOtpSecondsLeft <= 0}
+                            className="px-4 py-2 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700 disabled:opacity-50 shrink-0 whitespace-nowrap"
+                          >
+                            {verifyingEmailOtp ? 'Verifying...' : 'Verify'}
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                          <span className={emailOtpSecondsLeft > 0 ? 'font-semibold text-blue-600 whitespace-nowrap' : 'font-semibold text-red-600 whitespace-nowrap'}>
+                            {emailOtpSecondsLeft > 0
+                              ? `Valid for ${String(Math.floor(emailOtpSecondsLeft / 60)).padStart(2, '0')}:${String(emailOtpSecondsLeft % 60).padStart(2, '0')}`
+                              : 'OTP expired'}
+                          </span>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={handleSendEmailOtp}
+                              disabled={sendingEmailOtp}
+                              className="font-semibold text-[#3B82F6] hover:underline disabled:opacity-50"
+                            >
+                              {sendingEmailOtp ? 'Sending...' : 'Resend OTP'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEmailOtpSent(false);
+                                setEmailOtp('');
+                                setEmailOtpSecondsLeft(0);
+                              }}
+                              className="font-semibold text-slate-500 hover:text-slate-700 hover:underline"
+                            >
+                              Change email
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
               <div className="flex flex-col">
                 <ProfileField icon={CreditCard} label="PAN NUMBER" value={kyc.pan_number || '—'}
                   action={!kyc.pan_verified && (
@@ -481,20 +653,20 @@ export default function UserProfile() {
                 />
 
                 {showPanForm && !kyc.pan_verified && (
-                  <div className="pl-14 pr-2 pb-4 mt-2">
+                  <div className="pl-0 sm:pl-14 pr-0 sm:pr-2 pb-4 mt-2">
                     <div className="flex gap-2">
                       <input
                         type="text"
                         value={panNumber}
                         onChange={(e) => setPanNumber(e.target.value.toUpperCase().slice(0, 10))}
                         placeholder="ABCDE1234F"
-                        className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/40 font-mono"
+                        className="min-w-0 flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/40 font-mono"
                         maxLength={10}
                       />
                       <button
                         onClick={() => handleVerifyPan()}
                         disabled={verifyingPan || panNumber.length !== 10}
-                        className="px-3 py-2 bg-[#3B82F6] text-white text-sm rounded-lg hover:bg-blue-600 disabled:opacity-50"
+                        className="px-3 py-2 bg-[#3B82F6] text-white text-sm rounded-lg hover:bg-blue-600 disabled:opacity-50 shrink-0"
                       >
                         {verifyingPan ? '...' : 'Save'}
                       </button>
@@ -513,20 +685,20 @@ export default function UserProfile() {
                 />
 
                 {showAadhaarForm && !kyc.aadhaar_verified && !showAadhaarOtpForm && (
-                  <div className="pl-14 pr-2 pb-4 mt-2">
+                  <div className="pl-0 sm:pl-14 pr-0 sm:pr-2 pb-4 mt-2">
                     <div className="flex gap-2">
                       <input
                         type="text"
                         value={aadhaarNumber}
                         onChange={(e) => setAadhaarNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
                         placeholder="123456789012"
-                        className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/40 font-mono"
+                        className="min-w-0 flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/40 font-mono"
                         maxLength={12}
                       />
                       <button
                         onClick={handleVerifyAadhaar}
                         disabled={verifyingAadhaar || aadhaarNumber.length !== 12}
-                        className="px-3 py-2 bg-[#3B82F6] text-white text-sm rounded-lg hover:bg-blue-600 disabled:opacity-50"
+                        className="px-3 py-2 bg-[#3B82F6] text-white text-sm rounded-lg hover:bg-blue-600 disabled:opacity-50 shrink-0"
                       >
                         {verifyingAadhaar ? '...' : 'Send OTP'}
                       </button>
@@ -535,20 +707,20 @@ export default function UserProfile() {
                 )}
 
                 {showAadhaarOtpForm && (
-                  <div className="pl-14 pr-2 pb-4 mt-2">
+                  <div className="pl-0 sm:pl-14 pr-0 sm:pr-2 pb-4 mt-2">
                     <div className="flex gap-2">
                       <input
                         type="text"
                         value={aadhaarOtp}
                         onChange={(e) => setAadhaarOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         placeholder="Enter OTP"
-                        className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/40 text-center tracking-widest font-mono"
+                        className="min-w-0 flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/40 text-center tracking-widest font-mono"
                         maxLength={6}
                       />
                       <button
                         onClick={handleVerifyAadhaarOtp}
                         disabled={verifyingAadhaarOtp || aadhaarOtp.length !== 6}
-                        className="px-3 py-2 bg-[#3B82F6] text-white text-sm rounded-lg hover:bg-blue-600 disabled:opacity-50"
+                        className="px-3 py-2 bg-[#3B82F6] text-white text-sm rounded-lg hover:bg-blue-600 disabled:opacity-50 shrink-0"
                       >
                         {verifyingAadhaarOtp ? '...' : 'Verify'}
                       </button>
@@ -730,12 +902,12 @@ function ProfileField({ icon: Icon, label, value, action, hasBorder = true }: { 
       <div className="w-9 h-9 rounded-xl bg-[#FFEDD5] text-[#F97316] flex items-center justify-center shrink-0 mt-0.5">
         <Icon size={16} strokeWidth={2.5} />
       </div>
-      <div className={`flex-1 pb-4 flex justify-between items-center ${hasBorder ? 'border-b border-slate-100' : ''}`}>
-        <div className="pr-4">
+      <div className={`min-w-0 flex-1 pb-4 flex justify-between items-center gap-2 ${hasBorder ? 'border-b border-slate-100' : ''}`}>
+        <div className="min-w-0 flex-1 pr-1 sm:pr-4">
           <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{label}</p>
-          <p className="text-[14px] font-medium text-slate-800 leading-snug">{value}</p>
+          <p className="text-[14px] font-medium text-slate-800 leading-snug break-words">{value}</p>
         </div>
-        {action && <div>{action}</div>}
+        {action && <div className="shrink-0">{action}</div>}
       </div>
     </div>
   );

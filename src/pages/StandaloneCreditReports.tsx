@@ -128,9 +128,18 @@ function normalizeFilterState(saved: any): FilterState {
   return state;
 }
 
+function extractFullMobile(input: string): string | null {
+  const digits = input.replace(/\D/g, '');
+  if (/^\d{10}$/.test(digits)) return digits;
+  if (/^91\d{10}$/.test(digits)) return digits.slice(2);
+  if (/^0\d{10}$/.test(digits)) return digits.slice(1);
+  return null;
+}
+
 export default function StandaloneCreditReports() {
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const isLoanOperations = user?.role === 'loan_operations';
   const [searchTerm, setSearchTerm] = useState('');
   const [showPanel, setShowPanel] = useState(false);
   const [formData, setFormData] = useState({ customerName: '', mobile: '', pan: '' });
@@ -182,18 +191,22 @@ export default function StandaloneCreditReports() {
     }
   };
 
+  const fullSearchMobile = useMemo(() => extractFullMobile(searchTerm), [searchTerm]);
+
   const { data: reportsData, isLoading } = useQuery({
-    queryKey: ['standalone-credit-reports', searchTerm, user?.id, !!activeFilters],
+    queryKey: ['standalone-credit-reports', isLoanOperations ? (fullSearchMobile || '') : searchTerm, user?.id, isLoanOperations ? false : !!activeFilters],
+    enabled: !isLoanOperations || !!fullSearchMobile,
     queryFn: async () => {
       // report_data (~20KB/row) is only needed when Advanced Filters are
       // actually applied — they read full_report.accounts/personal per
       // row client-side. Everyday browsing/search doesn't need it at all
       // (viewing a single report already fetches its full data by id on
       // demand), so this was tripling+ the payload on every ordinary load.
-      const reportDataParam = activeFilters ? '&include_report_data=true' : '';
+      const effectiveSearch = isLoanOperations ? (fullSearchMobile || '') : searchTerm;
+      const reportDataParam = !isLoanOperations && activeFilters ? '&include_report_data=true' : '';
       const url = user?.role === 'sales_manager'
-        ? `${API_URL}/credit-reports/standalone?search=${searchTerm}&created_by=${user.id}${reportDataParam}`
-        : `${API_URL}/credit-reports/standalone?search=${searchTerm}${reportDataParam}`;
+        ? `${API_URL}/credit-reports/standalone?search=${effectiveSearch}&created_by=${user.id}${reportDataParam}`
+        : `${API_URL}/credit-reports/standalone?search=${effectiveSearch}${reportDataParam}`;
       const res = await fetch(url, {
         headers: getAuthHeaders(),
       });
@@ -328,7 +341,7 @@ export default function StandaloneCreditReports() {
   }, [allReports]);
 
   const reports = useMemo(() => {
-    if (!activeFilters) return allReports;
+    if (isLoanOperations || !activeFilters) return allReports;
 
     let filtered = allReports;
     filtered = filterReportsByCibilScore(filtered, activeFilters.cibilScore);
@@ -341,7 +354,7 @@ export default function StandaloneCreditReports() {
     filtered = filterReportsByDPD(filtered, activeFilters.dpd);
     filtered = filterReportsByOverdueAmount(filtered, activeFilters.overdueAmount);
     return filtered;
-  }, [allReports, activeFilters]);
+  }, [allReports, activeFilters, isLoanOperations]);
 
   // Pagination
   const totalPages = Math.ceil(reports.length / itemsPerPage);
@@ -469,6 +482,7 @@ export default function StandaloneCreditReports() {
   };
 
   const isSalesManager = user?.role === 'sales_manager';
+  const canUseFilters = user?.role !== 'branch_manager' && user?.role !== 'team_leader' && !isLoanOperations;
 
   // Without Advanced Filters, these come straight from the backend
   // (computed via SQL over the full search-matched set, not from
@@ -529,14 +543,16 @@ export default function StandaloneCreditReports() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mb-6">
-          {stats.map((stat) => (
-            <div key={stat.label} className="stat-card text-center">
-              <p className="text-lg font-bold text-foreground">{stat.value}</p>
-              <p className="text-xs text-muted-foreground">{stat.label}</p>
-            </div>
-          ))}
-        </div>
+        {!isLoanOperations && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mb-6">
+            {stats.map((stat) => (
+              <div key={stat.label} className="stat-card text-center">
+                <p className="text-lg font-bold text-foreground">{stat.value}</p>
+                <p className="text-xs text-muted-foreground">{stat.label}</p>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Search & Filters */}
         <div className="stat-card mb-4">
@@ -545,7 +561,7 @@ export default function StandaloneCreditReports() {
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <input
                 type="text"
-                placeholder="Search by customer name or mobile number..."
+                placeholder={isLoanOperations ? 'Enter full 10-digit mobile number to search...' : 'Search by customer name or mobile number...'}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-10 pr-10 py-2.5 rounded-lg border border-border bg-background text-foreground text-sm focus:outline-none focus:border-accent"
@@ -590,16 +606,17 @@ export default function StandaloneCreditReports() {
           )}
         </div>
 
-        {searchTerm && (() => {
+        {searchTerm && (!isLoanOperations || !!fullSearchMobile) && (() => {
           // reportsData.total is the true SQL-matched count for this search
           // term (search runs server-side, unaffected by the list cap) —
           // reports.length would only show up to MAX_LIST_LIMIT even if
           // more actually matched.
           const searchTotal = activeFilters ? reports.length : (reportsData?.total ?? reports.length);
+          const displaySearch = isLoanOperations ? fullSearchMobile : searchTerm;
           return (
             <p className="text-sm text-gray-600 px-1">
               <span className="font-semibold text-gray-900">{searchTotal}</span> result{searchTotal !== 1 ? 's' : ''} for{' '}
-              <span className="font-bold text-primary">"{searchTerm}"</span>
+              <span className="font-bold text-primary">"{displaySearch}"</span>
             </p>
           );
         })()}
@@ -648,7 +665,21 @@ export default function StandaloneCreditReports() {
         )}
 
         {/* List */}
-        {isLoading ? (
+        {isLoanOperations && !fullSearchMobile ? (
+          <div className="stat-card text-center py-12">
+            <div className="w-12 h-12 bg-muted rounded-xl flex items-center justify-center mx-auto mb-3">
+              <Search size={22} className="text-muted-foreground" />
+            </div>
+            <p className="text-foreground font-semibold">
+              {searchTerm.trim() ? 'Enter complete 10-digit mobile number' : 'Search by mobile number'}
+            </p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {searchTerm.trim()
+                ? 'Please enter all 10 digits of the mobile number in the search bar to view the report.'
+                : 'Enter a customer’s full 10-digit mobile number in the search bar above to view their credit report.'}
+            </p>
+          </div>
+        ) : isLoading ? (
           <div className="stat-card flex items-center justify-center py-8">
             <div className="flex flex-col items-center gap-3">
               <Loader2 className="animate-spin text-accent" size={28} />
