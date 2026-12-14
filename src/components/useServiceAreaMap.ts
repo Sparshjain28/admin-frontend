@@ -68,6 +68,7 @@ export function useServiceAreaMap(o: Options) {
     loadGoogleMaps().then(loaded => {
       if (cancelled || !o.containerRef.current) return;
       if (mapsAuthFailed()) { setError(MAPS_AUTH_MESSAGE); return; }
+      if (!GOOGLE_MAP_ID) { setError('Google Map ID is missing: set VITE_GOOGLE_MAP_ID in the frontend .env.'); return; }
       api.current = loaded;
       const m = new loaded.maps.Map(o.containerRef.current, {
         mapId: GOOGLE_MAP_ID, center: o.start.center, zoom: o.start.zoom,

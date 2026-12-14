@@ -2,7 +2,7 @@
 // The map ID carries the cloud style with the boundary feature layers (state, city, pincode).
 // Only the parts of the API this app uses are typed here.
 
-export const GOOGLE_MAP_ID = (import.meta.env.VITE_GOOGLE_MAP_ID as string | undefined) || '35b6fdc6c414e74344723eee';
+export const GOOGLE_MAP_ID = (import.meta.env.VITE_GOOGLE_MAP_ID as string | undefined)?.trim() || '';
 const KEY = import.meta.env.VITE_GOOGLE_MAPS_KEY as string | undefined;
 
 export interface LatLngLiteral { lat: number; lng: number }

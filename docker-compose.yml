@@ -5,8 +5,8 @@ services:
     image: mysql:8.0
     container_name: car_credit_db
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
-      MYSQL_DATABASE: car_credit_hub
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: ${DB_NAME:-car_credit_hub}
     ports:
       - "3306:3306"
     volumes:
@@ -19,10 +19,10 @@ services:
     environment:
       PORT: 5000
       DB_HOST: mysql
-      DB_USER: root
-      DB_PASSWORD: rootpassword
-      DB_NAME: car_credit_hub
-      JWT_SECRET: your-super-secret-jwt-key
+      DB_USER: ${DB_USER:-root}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_NAME: ${DB_NAME:-car_credit_hub}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
     ports:
       - "5000:5000"
     depends_on:
