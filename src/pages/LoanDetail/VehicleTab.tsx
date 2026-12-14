@@ -38,8 +38,17 @@ const fmtDate = (v: any) => {
   return isNaN(d.getTime()) ? s : d.toLocaleDateString('en-IN');
 };
 
+const inr = (n: any) => (Number(n) > 0 ? `₹${Number(n).toLocaleString('en-IN')}` : '');
+const prettyCase = (c: any) => String(c || '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b\w/g, ch => ch.toUpperCase());
+// TCS is nil (0) below ₹10 lakh ex-showroom; null = not known.
+const tcsText = (tcs: any) => (tcs == null || tcs === '' ? '' : Number(tcs) > 0 ? inr(tcs) : 'Nil');
+
 export default function VehicleTab({ loan, idvData }: VehicleTabProps) {
   const l = loan as any;
+  // A new car has no RC: the car picked in Add Lead (the backend fills `new_car`, also for older loans from their lead).
+  const caseWords = ` ${String(l.case_type || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+  const isNewCar = caseWords.includes(' new ') && caseWords.includes(' car ');
+  const newCar = isNewCar ? (l.new_car || l.stage_data?.new_car || null) : null;
   const isDisbursedLoan = String(l.application_stage || '').toUpperCase() === 'DISBURSED';
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -87,6 +96,7 @@ export default function VehicleTab({ loan, idvData }: VehicleTabProps) {
     owner_name: l.owner_name || rc.owner_name || '',
     maker_name: l.maker_name || loan.car_make || rc.maker_description || rc.maker_name || '',
     maker_model: l.maker_model || rc.maker_model || '',
+    model_variant_name: l.model_variant_name || '',
     fuel_type: l.fuel_type || rc.fuel_type || '',
     manufacturing_date: l.manufacturing_date || rc.manufacturing_date_formatted || rc.manufacturing_date || '',
     ownership_type: l.ownership_type || (rc.owner_number === '1' ? 'First Owner' : rc.owner_number === '2' ? 'Second Owner' : rc.owner_number === '3' ? 'Third Owner' : rc.owner_number === '4' ? 'Fourth Owner' : ''),
@@ -161,32 +171,54 @@ export default function VehicleTab({ loan, idvData }: VehicleTabProps) {
         {/* Vehicle Details */}
         <Card title="Vehicle Details" icon={<Car size={16} />} iconBg="bg-[#0024A2]/10" iconColor="text-[#0024A2]" accent="border-[#0024A2]/20">
           <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-            <Field label="Registration No" value={v.vehicle_number} />
-            <Field label="Engine Number" value={v.engine_number} />
-            <Field label="Chassis Number" value={v.chassis_number} />
-            <Field label="Owner Name" value={v.owner_name} />
+            {/* A new car has no RC yet: its RC-only fields show once they are filled. */}
+            {(!isNewCar || v.vehicle_number) && <Field label="Registration No" value={v.vehicle_number} />}
+            {(!isNewCar || v.engine_number) && <Field label="Engine Number" value={v.engine_number} />}
+            {(!isNewCar || v.chassis_number) && <Field label="Chassis Number" value={v.chassis_number} />}
+            {(!isNewCar || v.owner_name) && <Field label="Owner Name" value={v.owner_name} />}
             <Field label="Maker" value={v.maker_name} />
             <Field label="Model" value={v.maker_model} />
+            {isNewCar && <Field label="Variant" value={v.model_variant_name} />}
             <Field label="Fuel Type" value={v.fuel_type} />
-            <Field label="Manufacturing Date" value={fmtDate(v.manufacturing_date)} />
-            <Field label="Ownership Type" value={v.ownership_type} />
-            <Field label="Case Type" value={v.case_type} />
-            <Field label="Registered At" value={v.registered_at} />
-            <Field label="PUCC Valid Upto" value={fmtDate(v.pucc_valid_upto)} />
+            {(!isNewCar || v.manufacturing_date) && <Field label="Manufacturing Date" value={fmtDate(v.manufacturing_date)} />}
+            {(!isNewCar || v.ownership_type) && <Field label="Ownership Type" value={v.ownership_type} />}
+            <Field label="Case Type" value={isNewCar ? prettyCase(v.case_type) : v.case_type} />
+            {(!isNewCar || v.registered_at) && <Field label="Registered At" value={v.registered_at} />}
+            {(!isNewCar || v.pucc_valid_upto) && <Field label="PUCC Valid Upto" value={fmtDate(v.pucc_valid_upto)} />}
+            {isNewCar && (
+              <>
+                <Field label="Price City" value={newCar?.city || '—'} />
+                <div className="col-span-2 border-t border-border/40 pt-3 mt-1">
+                  <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mb-0.5">Price Breakup</p>
+                </div>
+                <Field label="Ex-Showroom Price" value={inr(newCar?.ex_showroom_price) || '—'} />
+                <Field label="Road Tax (RTO)" value={inr(newCar?.road_tax) || 'Not in price list'} />
+                <Field label="Insurance" value={inr(newCar?.insurance) || '—'} />
+                <Field label="TCS" value={tcsText(newCar?.tcs) || '—'} />
+                <Field label="On-Road Price" value={inr(newCar?.list_on_road_price) || inr(newCar?.on_road_price) || '—'} />
+                {Number(newCar?.on_road_price) > 0 && Number(newCar?.list_on_road_price) > 0 && Number(newCar.on_road_price) !== Number(newCar.list_on_road_price) && (
+                  <Field label="Final Price (Lead)" value={inr(newCar.on_road_price)} />
+                )}
+              </>
+            )}
 
-            <div className="col-span-2 border-t border-border/40 pt-3 mt-1">
-              <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mb-0.5">Valuation & Age</p>
-            </div>
-            <Field label="Vehicle Age" value={getVehicleAge(v.manufacturing_date)} />
-            <Field label="Tentative Car Value (IDV)" value={getTentativeValue(idvData) !== 'NA' ? getTentativeValue(idvData) : (loan?.tentative_value && Number(loan.tentative_value) > 0 ? `₹${Number(loan.tentative_value).toLocaleString('en-IN')}` : 'NA')} />
-            <Field label="Existing Lender" value={v.existing_lender || v.financer || '—'} />
-            <Field label="Finance Status" value={v.finance_status || '—'} />
+            {!isNewCar && (
+              <>
+                <div className="col-span-2 border-t border-border/40 pt-3 mt-1">
+                  <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mb-0.5">Valuation & Age</p>
+                </div>
+                <Field label="Vehicle Age" value={getVehicleAge(v.manufacturing_date)} />
+                <Field label="Tentative Car Value (IDV)" value={getTentativeValue(idvData) !== 'NA' ? getTentativeValue(idvData) : (loan?.tentative_value && Number(loan.tentative_value) > 0 ? `₹${Number(loan.tentative_value).toLocaleString('en-IN')}` : 'NA')} />
+                <Field label="Existing Lender" value={v.existing_lender || v.financer || '—'} />
+                <Field label="Finance Status" value={v.finance_status || '—'} />
+              </>
+            )}
 
             <div className="col-span-2 border-t border-border/40 pt-3 mt-1">
               <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mb-0.5">Insurance Details</p>
             </div>
-            <Field label="Insurance Company Name" value={v.insurance_company_name} />
-            <Field label="Insurance Expiry Date (Valid Upto)" value={fmtDate(v.insurance_valid_upto)} />
+            <Field label="Insurance Company Name" value={v.insurance_company_name || (isNewCar ? 'To be issued' : '')} />
+            <Field label="Insurance Expiry Date (Valid Upto)" value={fmtDate(v.insurance_valid_upto) || (isNewCar ? 'To be issued' : '')} />
           </div>
         </Card>
 

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { IndianRupee, FileText, Building2 } from 'lucide-react';
 import { formatCurrency } from '@/lib/mock-data';
 import { Card, Field, EditProps } from './shared';
@@ -15,11 +16,13 @@ interface LoanTabProps extends EditProps {
   loadingBranches: boolean;
   handleLenderChange: (lenderName: string) => void;
   handleBranchChange: (branchName: string) => void;
+  /** Shown under the lender details: sending the application to the bank. */
+  bankManagerSlot?: ReactNode;
 }
 
 export default function LoanTab({
   loan, displayLoanAmount, displayTenure, displayIrr, displayEmiAmount,
-  lenders, branchOptions, loadingBranches, handleLenderChange, handleBranchChange,
+  lenders, branchOptions, loadingBranches, handleLenderChange, handleBranchChange, bankManagerSlot,
   canEditLoanFromCard, isLoanOperations, editModalState, editForm, setEditForm, isSavingEdit, handleSavePartial, openEditModal,
 }: LoanTabProps) {
   const l = loan as any;
@@ -135,6 +138,8 @@ export default function LoanTab({
                   </>
                 )}
               </div>
+
+              {bankManagerSlot}
 
               {((l.existing_loan_status || l.existing_loan_amount)) && (
                 <>

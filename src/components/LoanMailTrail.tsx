@@ -1,23 +1,22 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Mail, Paperclip, RefreshCw, Send, X } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 
-// Mail Trail of a loan (admin): the Outlook thread with the lender. An admin can start a thread or
-// reply to it; replies from the bank land in the same thread. (The backend can also email the
-// application automatically when a lead becomes a loan, only when LENDER_AUTO_EMAIL=on.)
+// Mail Trail of a loan: the Outlook thread with the lender. The thread starts when the application is
+// sent to the bank's Sales Manager (an admin can also start one by hand); replies from the bank land
+// in the same thread.
 
 interface TrailAttachment { id: string; name: string; contentType?: string; contentBytes?: string; size?: number }
-interface TrailMessage { id: string; subject: string; from?: string; receivedDateTime?: string; bodyPreview?: string; attachments?: TrailAttachment[] }
+interface TrailMessage { id: string; subject: string; from?: string; receivedDateTime?: string; bodyPreview?: string; body?: string; attachments?: TrailAttachment[] }
 interface Trail { hasThread: boolean; conversationId: string | null; messages: TrailMessage[] }
 interface LoanDoc { id: number; file_name?: string; document_type?: string }
 
 interface Props {
   loanId: string | number;
-  open: boolean;
-  onClose: () => void;
   documents: LoanDoc[];
+  /** Admin only: start a free-form mail, or add people to a thread. */
+  canStartThread: boolean;
 }
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
@@ -39,7 +38,7 @@ function downloadAttachment(a: TrailAttachment) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export default function LoanMailTrail({ loanId, open, onClose, documents }: Props) {
+export default function LoanMailTrail({ loanId, documents, canStartThread }: Props) {
   const [trail, setTrail] = useState<Trail | null>(null);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -61,7 +60,7 @@ export default function LoanMailTrail({ loanId, open, onClose, documents }: Prop
     }
   };
 
-  useEffect(() => { if (open) load(); }, [open, loanId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [loanId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reset = () => { setTo(''); setCc(''); setSubject(''); setBody(''); setFiles([]); setDocIds([]); };
 
@@ -111,14 +110,13 @@ export default function LoanMailTrail({ loanId, open, onClose, documents }: Prop
   const messages = [...(trail?.messages || [])].sort((a, b) => String(a.receivedDateTime).localeCompare(String(b.receivedDateTime)));
 
   return (
-    <Dialog open={open} onOpenChange={v => { if (!v) onClose(); }}>
-      <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col gap-4 overflow-hidden">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Mail size={18} className="text-primary" /> Mail trail</DialogTitle>
-          <DialogDescription>Email thread with the lender for this application.</DialogDescription>
-        </DialogHeader>
+    <div className="stat-card flex flex-col gap-4">
+        <div>
+          <h3 className="flex items-center gap-2 font-semibold text-foreground"><Mail size={18} className="text-primary" /> Mail trail</h3>
+          <p className="text-sm text-muted-foreground">Email thread with the lender for this application.</p>
+        </div>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+        <div className="space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {hasThread ? `${messages.length} message${messages.length === 1 ? '' : 's'}` : 'No thread yet'}
@@ -132,7 +130,7 @@ export default function LoanMailTrail({ loanId, open, onClose, documents }: Prop
             <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 size={14} className="animate-spin" /> Loading mails…</p>
           ) : !hasThread ? (
             <p className="rounded-lg border border-dashed border-border px-4 py-5 text-sm text-muted-foreground">
-              No mail has gone to the lender for this loan yet. Start one below.
+              No mail has gone to the lender for this loan yet. {canStartThread ? 'Send it to the Sales Manager from Loan Info, or start one below.' : 'Send it to the Sales Manager from Loan Info.'}
             </p>
           ) : (
             messages.map(m => (
@@ -142,7 +140,7 @@ export default function LoanMailTrail({ loanId, open, onClose, documents }: Prop
                   <p className="text-[11px] text-muted-foreground">{m.receivedDateTime ? new Date(m.receivedDateTime).toLocaleString('en-IN') : ''}</p>
                 </div>
                 <p className="mt-0.5 text-xs text-muted-foreground">{m.subject}</p>
-                {m.bodyPreview && <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{m.bodyPreview}</p>}
+                {(m.body || m.bodyPreview) && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">{(m.body || m.bodyPreview || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim()}</p>}
                 {(m.attachments || []).length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {m.attachments!.map(a => (
@@ -158,7 +156,7 @@ export default function LoanMailTrail({ loanId, open, onClose, documents }: Prop
           )}
         </div>
 
-        <div className="space-y-2 border-t border-border pt-3">
+        {(hasThread || canStartThread) && <div className="space-y-2 border-t border-border pt-3">
           <p className="text-sm font-semibold">{hasThread ? 'Reply to all' : 'Start a mail'}</p>
           {!hasThread && (
             <>
@@ -166,7 +164,7 @@ export default function LoanMailTrail({ loanId, open, onClose, documents }: Prop
               <input className={field} placeholder="Subject" value={subject} onChange={e => setSubject(e.target.value)} />
             </>
           )}
-          <input className={field} placeholder={hasThread ? 'Add CC (optional, comma-separated)' : 'CC (optional, comma-separated)'} value={cc} onChange={e => setCc(e.target.value)} />
+          {canStartThread && <input className={field} placeholder={hasThread ? 'Add CC (optional, comma-separated)' : 'CC (optional, comma-separated)'} value={cc} onChange={e => setCc(e.target.value)} />}
           <textarea className={`${field} min-h-[90px] resize-y`} placeholder="Message" value={body} onChange={e => setBody(e.target.value)} />
 
           {hasThread && (
@@ -208,8 +206,7 @@ export default function LoanMailTrail({ loanId, open, onClose, documents }: Prop
               {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} {hasThread ? 'Send reply' : 'Send mail'}
             </button>
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </div>}
+    </div>
   );
 }

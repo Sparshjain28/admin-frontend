@@ -229,6 +229,11 @@ type LeadFormData = {
   price?: string;
   ex_showroom_price?: string;
   car_fuel?: string;
+  // Price-list breakup of the picked new car variant (road tax, insurance, TCS, price-list on-road).
+  car_rto?: string;
+  car_insurance?: string;
+  car_tcs?: string;
+  car_list_on_road?: string;
   employerType?: string;
 
   // Income fields
@@ -762,6 +767,10 @@ export default function AddLeadWizard() {
     price: '',
     ex_showroom_price: '',
     car_fuel: '',
+    car_rto: '',
+    car_insurance: '',
+    car_tcs: '',
+    car_list_on_road: '',
     employerType: '',
     // Income fields
     incomeSource: '',
@@ -1194,6 +1203,7 @@ export default function AddLeadWizard() {
         return trimmed;
       };
 
+      const isNewCarPurchase = form.case_type === 'new_car_purchase';
       const payload = {
         lead_id: isReapplyMode ? undefined : leadId, // CRITICAL: Links the loan back to the draft lead
         reapply_from_lead_id: (isReapplyMode && loadId) ? loadId : undefined,
@@ -1214,14 +1224,14 @@ export default function AddLeadWizard() {
         current_address: selectedAddress === 'other' ? manualAddress : selectedAddress,
         email: selectedEmail === 'other' ? manualEmail : selectedEmail,
 
-        // Vehicle Details from RC API
+        // Vehicle Details from RC API (a new car has no RC: its make / model / variant / fuel are the car picked above)
         engine_number: rcData?.vehicle_engine_number || rcData?.full_rc_data?.vehicle_engine_number || rcData?.full_rc_data?.engine_number || null,
         chassis_number: rcData?.vehicle_chasi_number || rcData?.full_rc_data?.vehicle_chasi_number || rcData?.full_rc_data?.chassis_number || null,
         owner_name: rcData?.owner_name || rcData?.full_rc_data?.owner_name || null,
-        maker_name: rcData?.maker_name || rcData?.maker_description || rcData?.full_rc_data?.maker_description || '',
-        maker_model: rcData?.model_name || rcData?.maker_model || rcData?.full_rc_data?.maker_model || '',
-        model_variant_name: rcData?.model_name || rcData?.maker_model || rcData?.full_rc_data?.maker_model || '',
-        fuel_type: rcData?.fuel_type || rcData?.full_rc_data?.fuel_type || null,
+        maker_name: isNewCarPurchase ? (form.car_make || '') : (rcData?.maker_name || rcData?.maker_description || rcData?.full_rc_data?.maker_description || ''),
+        maker_model: isNewCarPurchase ? (form.car_model || '') : (rcData?.model_name || rcData?.maker_model || rcData?.full_rc_data?.maker_model || ''),
+        model_variant_name: isNewCarPurchase ? (form.car_variant || '') : (rcData?.model_name || rcData?.maker_model || rcData?.full_rc_data?.maker_model || ''),
+        fuel_type: isNewCarPurchase ? (form.car_fuel || null) : (rcData?.fuel_type || rcData?.full_rc_data?.fuel_type || null),
         ownership_type: rcData?.full_rc_data?.owner_number === '1' ? 'First Owner' :
           rcData?.full_rc_data?.owner_number === '2' ? 'Second Owner' :
             rcData?.full_rc_data?.owner_number === '3' ? 'Third Owner' :
@@ -1268,7 +1278,21 @@ export default function AddLeadWizard() {
           numberOfCattles: form.numberOfCattles || undefined,
           jamabandhiAvailable: form.jamabandhiAvailable || undefined,
           employerType: form.employerType || undefined,
-          car_fuel: form.car_fuel || undefined
+          car_fuel: form.car_fuel || undefined,
+          // The new car picked in Add Lead, shown on the loan file (Vehicle Info).
+          new_car: isNewCarPurchase ? {
+            make: form.car_make || null,
+            model: form.car_model || null,
+            variant: form.car_variant || null,
+            city: form.city || null,
+            ex_showroom_price: Number(form.ex_showroom_price) || null,
+            on_road_price: Number(form.price) || null,
+            fuel: form.car_fuel || null,
+            road_tax: Number(form.car_rto) || null,
+            insurance: Number(form.car_insurance) || null,
+            tcs: form.car_tcs !== '' && form.car_tcs != null ? Number(form.car_tcs) : null,
+            list_on_road_price: Number(form.car_list_on_road) || null,
+          } : undefined
         },
 
         // Income Details
@@ -2373,7 +2397,7 @@ export default function AddLeadWizard() {
                           value={form.car_make || ''}
                           onChange={e => {
                             const make = e.target.value;
-                            setForm({ ...form, car_make: make, car_model: '', city: '', car_variant: '', price: '' });
+                            setForm({ ...form, car_make: make, car_model: '', city: '', car_variant: '', price: '', car_rto: '', car_insurance: '', car_tcs: '', car_list_on_road: '' });
                           }}
                         >
                           <option value="">Select Make</option>
@@ -2392,7 +2416,7 @@ export default function AddLeadWizard() {
                           value={form.car_model || ''}
                           onChange={e => {
                             const model = e.target.value;
-                            setForm({ ...form, car_model: model, city: '', car_variant: '', price: '' });
+                            setForm({ ...form, car_model: model, city: '', car_variant: '', price: '', car_rto: '', car_insurance: '', car_tcs: '', car_list_on_road: '' });
                           }}
                         >
                           <option value="">Select Model</option>
@@ -2411,7 +2435,7 @@ export default function AddLeadWizard() {
                           value={form.city || ''}
                           onChange={e => {
                             const city = e.target.value;
-                            setForm({ ...form, city: city, car_variant: '', price: '' });
+                            setForm({ ...form, city: city, car_variant: '', price: '', car_rto: '', car_insurance: '', car_tcs: '', car_list_on_road: '' });
                           }}
                         >
                           <option value="">Select City</option>
@@ -2438,7 +2462,11 @@ export default function AddLeadWizard() {
                               car_variant: variantName,
                               ex_showroom_price: exShowroom,
                               price: finalPrice,
-                              car_fuel: variantObj ? String(variantObj.fuel || variantObj.fuel_type || '') : ''
+                              car_fuel: variantObj ? String(variantObj.fuel || variantObj.fuel_type || '') : '',
+                              car_rto: variantObj && Number(variantObj.rto) > 0 ? String(variantObj.rto) : '',
+                              car_insurance: variantObj && Number(variantObj.insurance) > 0 ? String(variantObj.insurance) : '',
+                              car_tcs: variantObj && variantObj.others != null ? String(Number(variantObj.others) || 0) : '',
+                              car_list_on_road: variantObj && Number(variantObj.on_road) > 0 ? String(variantObj.on_road) : '',
                             });
                           }}
                         >
@@ -2457,7 +2485,7 @@ export default function AddLeadWizard() {
                           type="number"
                           className={inputClass}
                           value={form.ex_showroom_price || ''}
-                          onChange={e => setForm({ ...form, ex_showroom_price: e.target.value })}
+                          onChange={e => setForm({ ...form, ex_showroom_price: e.target.value, car_rto: '', car_insurance: '', car_tcs: '', car_list_on_road: '' })}
                           placeholder="Ex-showroom price"
                         />
                       </div>

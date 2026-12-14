@@ -7,6 +7,7 @@ import { api, API_URL, getAuthHeaders } from '@/lib/api';
 import { formatCurrency, APPLICATION_STAGES } from '@/lib/mock-data';
 import LoanStatusBadge from '@/components/LoanStatusBadge';
 import LoanMailTrail from '@/components/LoanMailTrail';
+import BankManagerAssign from '@/components/BankManagerAssign';
 import { ArrowLeft, IndianRupee, FileText, Eye, X, Printer, Share2, Download, RefreshCw, Edit2, Settings, Mail, ChevronDown, CheckCircle2, XCircle, MessageCircle, Plus } from 'lucide-react';
 import { exportLoanPDF, downloadLoanPDF, prepareLoanShareBundle, prepareDocumentShareBundle } from '@/lib/pdf-export';
 import { downloadRCTemplatePDF, exportRCTemplatePDF, shareRCTemplatePDF } from '@/lib/rc-template';
@@ -105,6 +106,17 @@ export default function LoanDetail() {
   const isLoanOperations = userRole === 'loan_operations';
   const isOpsTeam = userRole === 'ops_team';
   const canDelete = isAdmin;
+  // Sending the application to the bank, and reading the thread that follows.
+  const canBankMail = ['admin', 'sales_manager', 'loan_operations'].includes(userRole);
+
+  // The Mail Trail tab appears only once a mail has gone to the bank from this loan.
+  const { data: mailStatus } = useQuery<{ sent: boolean }>({
+    queryKey: ['loan-mail-status', id],
+    queryFn: () => api.get(`/loans/${id}/bank-manager/status`),
+    enabled: Boolean(id) && canBankMail,
+    retry: false,
+  });
+  const showMailTab = canBankMail && Boolean(mailStatus?.sent);
 
   const { data: loan, isLoading, error } = useQuery({
     queryKey: ['loan', id],
@@ -250,7 +262,7 @@ export default function LoanDetail() {
     },
   });
 
-  const [activeTab, setActiveTab] = useState<'loan' | 'vehicle' | 'applicant' | 'credit' | 'rework' | 'rto'>('loan');
+  const [activeTab, setActiveTab] = useState<'loan' | 'vehicle' | 'applicant' | 'credit' | 'rework' | 'rto' | 'mail'>('loan');
   const [previewDoc, setPreviewDoc] = useState<{ url: string; name: string; type: string } | null>(null);
   const [loadingPreview, setLoadingPreview] = useState<number | string | null>(null);
   const [showReapplyModal, setShowReapplyModal] = useState(false);
@@ -291,8 +303,6 @@ export default function LoanDetail() {
     if (existing) return existing.value;
     return tag.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   };
-
-  const [showMailTrailModal, setShowMailTrailModal] = useState(false);
 
   const { data: idvData } = useQuery({
     queryKey: ['loan-idv', loan?.vehicle_number],
@@ -1318,6 +1328,9 @@ export default function LoanDetail() {
     if (activeTab === 'rto' && id) {
       return <RtoStatusCard loanId={id} />;
     }
+    if (activeTab === 'mail' && showMailTab && id) {
+      return <LoanMailTrail loanId={id} documents={documents as any[]} canStartThread={userRole === 'admin'} />;
+    }
     if (activeTab === 'credit') {
       return (
         <Suspense fallback={<div className="py-12 text-center text-muted-foreground">Loading credit report…</div>}>
@@ -1330,6 +1343,17 @@ export default function LoanDetail() {
         <Suspense fallback={<div className="py-12 text-center text-muted-foreground">Loading loan details…</div>}>
           <LoanTab
             loan={loan}
+            bankManagerSlot={canBankMail && id ? (
+              <BankManagerAssign
+                loanId={id}
+                loanKey={`${(loan as any).financier_name}|${(loan as any).financier_branch_name}`}
+                isAdmin={userRole === 'admin'}
+                onSent={() => {
+                  queryClient.setQueryData(['loan-mail-status', id], { sent: true });
+                  setActiveTab('mail');
+                }}
+              />
+            ) : null}
             displayLoanAmount={displayLoanAmount}
             displayTenure={displayTenure}
             displayIrr={displayIrr}
@@ -1413,11 +1437,6 @@ export default function LoanDetail() {
             {isAdmin && (
               <button onClick={() => navigate(`/loans/edit/${loan.id}`)} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-blue-500 text-white rounded-xl text-xs font-bold whitespace-nowrap shadow-sm active:scale-95 transition-all border border-transparent">
                 <Edit2 size={12} /> Edit
-              </button>
-            )}
-            {isAdmin && (
-              <button onClick={() => setShowMailTrailModal(true)} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-blue-500 text-white rounded-xl text-xs font-bold whitespace-nowrap shadow-sm active:scale-95 transition-all border border-transparent">
-                <Mail size={12} /> Mail
               </button>
             )}
             {canDelete && (
@@ -1726,15 +1745,6 @@ export default function LoanDetail() {
               Edit
             </button>
           )}
-          {isAdmin && (
-            <button
-              onClick={() => setShowMailTrailModal(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-medium text-foreground hover:bg-blue-500/10 hover:border-blue-500 transition-colors"
-            >
-              <Mail size={14} className="text-blue-500" />
-              Mail trail
-            </button>
-          )}
         </div>
       </div>
 
@@ -1839,7 +1849,7 @@ export default function LoanDetail() {
       </div>
 
       {/* Tab switcher — hidden for ops_team */}
-      {!isOpsTeam && <div className="flex gap-1.5 mb-4 bg-[#E8EEFF]/40 p-1 rounded-xl w-fit border border-[#0024A2]/10">
+      {!isOpsTeam && <div className="flex gap-1.5 mb-4 bg-[#E8EEFF]/40 p-1 rounded-xl w-fit max-w-full overflow-x-auto whitespace-nowrap border border-[#0024A2]/10">
         {((loan as any).application_stage === 'REWORK' || (loan as any).rework_remarks) && (
           <button
             onClick={() => setActiveTab('rework')}
@@ -1877,6 +1887,15 @@ export default function LoanDetail() {
         >
           Credit Report
         </button>
+        {showMailTab && (
+          <button
+            onClick={() => setActiveTab('mail')}
+            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'mail' ? 'bg-[#0024A2] text-white shadow-sm' : 'text-slate-600 hover:text-[#0024A2] hover:bg-[#E8EEFF]/40'
+              }`}
+          >
+            Mail Trail
+          </button>
+        )}
         {isDisbursed && (
           <button
             onClick={() => setActiveTab('rto')}
@@ -2014,12 +2033,6 @@ export default function LoanDetail() {
           </div>
         </div>
       </div>}
-
-
-
-      {isAdmin && id && (
-        <LoanMailTrail loanId={id} open={showMailTrailModal} onClose={() => setShowMailTrailModal(false)} documents={documents as any[]} />
-      )}
 
       {/* Loan Application Stage Manager Modal */}
       <LoanApplicationStageManager
