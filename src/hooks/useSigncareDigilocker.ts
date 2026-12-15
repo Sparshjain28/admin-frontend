@@ -25,9 +25,10 @@ type Options = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each page reads its own fields from the answer
   onResult: (res: any) => void | Promise<void>;
   onError?: (message: string) => void;
+  anonymous?: boolean;
 };
 
-export function useSigncareDigilocker({ initPath, fetchPath, initBody, onResult, onError }: Options) {
+export function useSigncareDigilocker({ initPath, fetchPath, initBody, onResult, onError, anonymous = false }: Options) {
   const [status, setStatus] = useState('');
   const [working, setWorking] = useState(false); // waiting for the person to finish in DigiLocker
   const [linkUrl, setLinkUrl] = useState(''); // shown as a link when the browser blocked the new tab
@@ -58,7 +59,7 @@ export function useSigncareDigilocker({ initPath, fetchPath, initBody, onResult,
     stop();
     try {
       const path = typeof cb.current.fetchPath === 'function' ? cb.current.fetchPath() : cb.current.fetchPath;
-      const res = await api.post(path, link.current.session ? { session: link.current.session } : {});
+      const res = await api.post(path, link.current.session ? { session: link.current.session } : {}, { anonymous });
       if (!mounted.current) return;
       if (res?.pending) {
         if (Date.now() - startedAt.current > GIVE_UP_MS) { link.current = null; fail('DigiLocker took too long. Please try again.'); return; }
@@ -94,7 +95,7 @@ export function useSigncareDigilocker({ initPath, fetchPath, initBody, onResult,
       return;
     }
     try {
-      const res = await api.post(initPath, cb.current.initBody?.() || {});
+      const res = await api.post(initPath, cb.current.initBody?.() || {}, { anonymous });
       if (!res?.url) throw new Error(res?.error || 'DigiLocker is not available right now. Try again later.');
       const exp = Date.parse(res.expires_at);
       link.current = { url: res.url, session: res.session, until: Number.isFinite(exp) ? exp - 60_000 : Date.now() + 20 * 60_000 };

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Percent, CalendarDays, FileText, Car, Stamp, ClipboardCheck, Receipt, Lock, Wallet } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { resolveImageUrl } from '../services/api';
+import { resolveImageUrl } from '@/lib/api';
 
 interface LenderOffer {
   roi_concessions?: { reason: string; percent: number; applied?: number }[];

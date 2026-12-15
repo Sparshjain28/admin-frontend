@@ -103,6 +103,7 @@ export default function Signup() {
     initPath: '/auth/digilocker/web/init',
     fetchPath: '/auth/digilocker/web/fetch',
     initBody: () => ({ mobile: phone }),
+    anonymous: WEB_COOKIE_AUTH_ENABLED,
     onError: (msg) => toast.error(msg),
     onResult: async (fetchRes: any) => {
       if (!(fetchRes?.success && (fetchRes.aadhaarData || fetchRes.panData))) {
