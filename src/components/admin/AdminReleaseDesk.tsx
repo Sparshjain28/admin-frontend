@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Download,
   CheckCircle2,
@@ -76,26 +76,7 @@ export default function AdminReleaseDesk({
 
   const [activeSubTab, setActiveSubTab] = useState<'ready' | 'released' | 'paid' | 'exceptions' | 'inflow'>('ready');
   const [selectedRowForTrail, setSelectedRowForTrail] = useState<string>('RCP-1000152');
-  const [otp, setOtp] = useState<string[]>(['', '', '', '', '', '']);
-  const otpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
   const [showTallyPreview, setShowTallyPreview] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
-
-  const handleOtpChange = (index: number, val: string) => {
-    const digit = val.slice(-1);
-    const next = [...otp];
-    next[index] = digit;
-    setOtp(next);
-    if (digit && index < 5) {
-      otpInputsRef.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && !otp[index] && index > 0) {
-      otpInputsRef.current[index - 1]?.focus();
-    }
-  };
 
   // Compute live queue items based on activeSubTab
   const queueItems = useMemo<QueueItem[]>(() => {
@@ -232,26 +213,9 @@ export default function AdminReleaseDesk({
     return queueItems.find((q) => q.code === selectedRowForTrail) || queueItems[0];
   }, [queueItems, selectedRowForTrail]);
 
-  const handlePostToTally = () => {
-    if (selectedItems.length === 0) {
-      toast.error('Select at least one payment request to release');
-      return;
-    }
-    const enteredPin = otp.join('');
-    if (enteredPin.length < 6) {
-      toast.error('Enter the complete 6-digit Admin security PIN (282828)');
-      return;
-    }
-    if (enteredPin !== '282828') {
-      toast.error('Invalid Security PIN. Please enter correct PIN (282828).');
-      return;
-    }
-    setIsProcessing(true);
-    setTimeout(() => {
-      setIsProcessing(false);
-      setShowTallyPreview(true);
-      setOtp(['', '', '', '', '', '']);
-    }, 600);
+  const handlePreviewVouchers = () => {
+    if (selectedItems.length === 0) return;
+    setShowTallyPreview(true);
   };
 
   const handleExport = () => {
@@ -265,7 +229,7 @@ export default function AdminReleaseDesk({
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Release Desk</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Accountant-verified &amp; Tally-synced payments. Select and release payout batch to bank.
+            Select accountant-verified payments to preview their Tally vouchers.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -651,43 +615,14 @@ export default function AdminReleaseDesk({
               </div>
             </div>
 
-            {/* Security PIN Section */}
-            <div className="space-y-2 pt-1 border-t border-slate-100">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-700">Admin Security PIN</span>
-                <span className="text-[11px] text-slate-600 font-semibold bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
-                  PIN: 282828
-                </span>
-              </div>
-              <div className="flex gap-1.5 justify-between">
-                {otp.map((digit, idx) => (
-                  <input
-                    key={idx}
-                    ref={(el) => (otpInputsRef.current[idx] = el)}
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={1}
-                    value={digit}
-                    onChange={(e) => handleOtpChange(idx, e.target.value)}
-                    onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                    className="h-10 w-10 text-center text-base font-bold rounded-lg border border-slate-300 focus:border-[#0d7489] focus:ring-1 focus:ring-[#0d7489] bg-white text-slate-900 shadow-2xs"
-                  />
-                ))}
-              </div>
-            </div>
-
             {/* Primary Action Button */}
             <button
               type="button"
-              onClick={handlePostToTally}
-              disabled={isProcessing || selectedItems.length === 0}
+              onClick={handlePreviewVouchers}
+              disabled={selectedItems.length === 0}
               className="w-full rounded-xl bg-[#0d7489] hover:bg-[#0b6375] text-white py-2.5 px-4 text-xs sm:text-sm font-bold shadow-xs transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isProcessing ? (
-                <span>Releasing payout batch to bank gateway...</span>
-              ) : (
-                <span>Release Payout Batch · ₹{totalBatchAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-              )}
+              <span>Preview Batch Vouchers · ₹{totalBatchAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
             </button>
 
             {/* Sub actions */}
@@ -709,7 +644,7 @@ export default function AdminReleaseDesk({
             </div>
 
             <p className="text-[10px] text-slate-400 leading-tight">
-              Payment vouchers are synced to Remote Tally upon Accountant approval. Admin enters PIN 282828 to authorize the bank payout batch.
+              Use the Tally Plugin workbench to authorize and queue payments.
             </p>
           </div>
         </div>

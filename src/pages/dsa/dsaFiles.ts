@@ -63,26 +63,18 @@ export async function fetchDsaFileUrl(fileId: number | string): Promise<string> 
   return URL.createObjectURL(await res.blob());
 }
 
-// The applicant removes an office photo they uploaded.
-export async function deleteDsaFile(fileId: number | string): Promise<void> {
-  const base = API_URL;
-  const res = await fetch(`${base}/dsa-applications/me/files/${fileId}`, { method: 'DELETE', headers: getAuthHeaders() });
-  if (!res.ok) {
-    const err = await res.json().catch(() => null);
-    throw new Error(err?.error || 'Could not remove the photo');
+function reviewerAgreementPath(appId: number | string, fileId: number | string | null | undefined, action: 'preview' | 'download') {
+  if (!/^[1-9]\d*$/.test(String(appId)) || (fileId != null && !/^[1-9]\d*$/.test(String(fileId)))) {
+    throw new Error('A valid application or file ID is required.');
   }
+  return fileId == null
+    ? `/dsa-applications/${appId}/agreement/${action}`
+    : `/dsa-applications/files/${fileId}`;
 }
 
-// Opens the agreement PDF (preview or signed) in a new tab
-// The agreement PDF as a blob: URL, for showing it inside the page (no pop-up, so no pop-up blocker).
-// The signed copy when there is one (fileId), otherwise a fresh preview.
-export async function fetchAgreementPdfUrl(appId?: number | string, fileId?: number | string): Promise<string> {
-  const base = API_URL;
-  const url = fileId
-    ? `${base}/dsa-applications/files/${fileId}`
-    : appId && appId !== 'me'
-    ? `${base}/dsa-applications/${appId}/agreement/preview`
-    : `${base}/dsa-applications/me/agreement/preview`;
+// Show the signed file when available, or request a preview for this application.
+export async function fetchAgreementPdfUrl(appId: number | string, fileId?: number | string | null): Promise<string> {
+  const url = `${API_URL}${reviewerAgreementPath(appId, fileId, 'preview')}`;
   const res = await fetch(url, { headers: getAuthHeaders() });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: 'Could not open the agreement' }));
@@ -92,35 +84,9 @@ export async function fetchAgreementPdfUrl(appId?: number | string, fileId?: num
   return URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: 'application/pdf' }));
 }
 
-export async function openAgreementPdf(appId?: number | string, isSigned?: boolean, fileId?: number | string): Promise<void> {
-  const base = API_URL;
-  const url = fileId
-    ? `${base}/dsa-applications/files/${fileId}`
-    : appId && appId !== 'me'
-    ? `${base}/dsa-applications/${appId}/agreement/preview`
-    : `${base}/dsa-applications/me/agreement/preview`;
-
-  const res = await fetch(url, {
-    headers: getAuthHeaders(),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Could not open the agreement' }));
-    throw new Error(err.error || err.message || 'Could not open the agreement');
-  }
-  const blob = await res.blob();
-  const blobUrl = URL.createObjectURL(blob);
-  window.open(blobUrl, '_blank', 'noopener,noreferrer');
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-}
-
 // Downloads the signed agreement PDF directly to device
-export async function downloadAgreementPdf(appId?: number | string, fileId?: number | string, filename = 'Finonest_Channel_Partner_Agreement.pdf'): Promise<void> {
-  const base = API_URL;
-  const url = fileId
-    ? `${base}/dsa-applications/files/${fileId}`
-    : appId && appId !== 'me'
-    ? `${base}/dsa-applications/${appId}/agreement/download`
-    : `${base}/dsa-applications/me/agreement/download`;
+export async function downloadAgreementPdf(appId: number | string, fileId?: number | string | null, filename = 'Finonest_Channel_Partner_Agreement.pdf'): Promise<void> {
+  const url = `${API_URL}${reviewerAgreementPath(appId, fileId, 'download')}`;
 
   const res = await fetch(url, {
     headers: getAuthHeaders(),

@@ -385,10 +385,19 @@ export const authAPI = {
     method: 'POST', headers: webTransportHeaders, body: JSON.stringify({ phone }),
     anonymous: true, redirectOnUnauthorized: false,
   }),
-  verifyMobileOtp: (phone: string, otp: string) => api.request('/auth/verify-mobile-otp', {
-    method: 'POST', headers: webTransportHeaders, body: JSON.stringify({ phone, otp }),
+  verifyMobileOtp: (phone: string, otp: string, signupKyc = false) => api.request('/auth/verify-mobile-otp', {
+    method: 'POST', headers: webTransportHeaders,
+    body: JSON.stringify({ phone, otp, ...(signupKyc ? { signup_kyc: true } : {}) }),
     anonymous: true, redirectOnUnauthorized: false,
   }),
+  uploadSignupKycPhoto: (kind: 'pan' | 'aadhaar', proof: string, photo: File, signal: AbortSignal) => {
+    const body = new FormData();
+    body.append('photo', photo);
+    return api.request(`/auth/signup/kyc-uploads/${kind}`, {
+      method: 'POST', body, headers: { 'X-Finonest-Signup-KYC-Proof': proof },
+      signal, anonymous: true, redirectOnUnauthorized: false,
+    });
+  },
   changeLoginPhone: (phone: string, proof: string, currentMpin: string, signal?: AbortSignal) =>
     api.request('/auth/profile/phone', {
       method: 'PUT', body: JSON.stringify({ phone, otp_proof: proof, currentMpin }),

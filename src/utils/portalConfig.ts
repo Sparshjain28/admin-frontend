@@ -44,16 +44,13 @@ export const FIELD_ROLES = ['dsa', 'branch_manager', 'team_leader', 'executive',
  */
 export function getCurrentPortal(): PortalType | null {
   if (typeof window !== 'undefined') {
-    const hostname = window.location.hostname.toLowerCase();
-
-    // Direct strict subdomain checks (e.g. admin.localhost or admin.finonest.com)
-    if (hostname === 'admin.localhost' || hostname === 'admin.finonest.com') return 'admin';
-    if (hostname === 'sales.localhost' || hostname === 'sales.finonest.com') return 'sales';
+    const { hostname, origin } = window.location;
+    if (hostname === 'admin.localhost' || origin === 'https://admin.finonest.com') return 'admin';
+    if (hostname === 'sales.localhost' || origin === 'https://sales.finonest.com') return 'sales';
     if (
       hostname === 'ops.localhost' ||
-      hostname === 'ops.finonest.com' ||
       hostname === 'operation.localhost' ||
-      hostname === 'operation.finonest.com'
+      origin === 'https://ops.finonest.com'
     ) {
       return 'ops';
     }

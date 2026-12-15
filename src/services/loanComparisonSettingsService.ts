@@ -1,4 +1,6 @@
-import { getLegacySettingsAuthHeaders, API_BASE_URL, WEB_COOKIE_AUTH_ENABLED } from '@/lib/api';
+import { API_URL, getLegacySettingsAuthHeaders } from '@/lib/api';
+
+const BANK_COMPARE_CHARGES_URL = `${API_URL}/settings/bank_compare_charges`;
 
 export interface LenderCharges {
   stamp_duty: number;       // default: 0.35 (%)
@@ -134,36 +136,21 @@ export const DEFAULT_BANK_COMPARE_CHARGES: BankCompareChargesConfig = {
 };
 
 /**
- * Resolves the backend base URL:
- * - Uses VITE_API_URL or VITE_API_BASE_URL if configured
- * - Uses http://localhost:5000 in local dev if running locally
- * - Defaults to https://api.finonest.com
- */
-export const getSettingsApiBaseUrl = (): string => {
-  return API_BASE_URL;
-};
-
-/**
- * Retrieves the current JWT token from cookie or localStorage
- */
-/**
  * Fetches the current Bank Compare Charges configuration from the backend
  * GET /api/settings/bank_compare_charges
  */
-export const fetchBankCompareCharges = async (customBaseUrl?: string): Promise<{
+export const fetchBankCompareCharges = async (): Promise<{
   config: BankCompareChargesConfig;
   rawResponse: any;
   updatedAt?: string;
   isDefault?: boolean;
 }> => {
-  const baseUrl = WEB_COOKIE_AUTH_ENABLED ? '' : customBaseUrl || getSettingsApiBaseUrl();
-
   const headers: Record<string, string> = {
     'Accept': 'application/json',
     ...getLegacySettingsAuthHeaders(),
   };
 
-  const response = await fetch(`${baseUrl}/api/settings/bank_compare_charges`, {
+  const response = await fetch(BANK_COMPARE_CHARGES_URL, {
     method: 'GET',
     headers
   });
@@ -260,11 +247,8 @@ export const fetchBankCompareCharges = async (customBaseUrl?: string): Promise<{
  * PUT /api/settings/bank_compare_charges
  */
 export const saveBankCompareCharges = async (
-  config: BankCompareChargesConfig,
-  customBaseUrl?: string
+  config: BankCompareChargesConfig
 ): Promise<{ success: boolean; message?: string; rawResponse: any }> => {
-  const baseUrl = WEB_COOKIE_AUTH_ENABLED ? '' : customBaseUrl || getSettingsApiBaseUrl();
-
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...getLegacySettingsAuthHeaders(),
@@ -274,7 +258,7 @@ export const saveBankCompareCharges = async (
     value: JSON.stringify(config)
   };
 
-  const response = await fetch(`${baseUrl}/api/settings/bank_compare_charges`, {
+  const response = await fetch(BANK_COMPARE_CHARGES_URL, {
     method: 'PUT',
     headers,
     body: JSON.stringify(body)

@@ -7,7 +7,7 @@ import { fetchAgreementPdfUrl } from '@/pages/dsa/dsaFiles';
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  appId?: number | string;
+  appId: number | string;
   fileId?: number | string | null;
   title?: string;
   filename?: string;

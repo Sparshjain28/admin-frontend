@@ -59,6 +59,11 @@ describe('FE-006 build-time API URL & strict CSP configuration', () => {
         enforceStrictProductionBuildConfig('build', 'production', { VITE_API_URL: '/api' }, emptyDir)
       ).not.toThrow();
       expect(() =>
+        enforceStrictProductionBuildConfig('build', 'production', {
+          VITE_API_URL: '/api', VITE_WEB_COOKIE_AUTH_ENABLED: 'yes',
+        }, emptyDir)
+      ).toThrow(/VITE_WEB_COOKIE_AUTH_ENABLED must be true or false/);
+      expect(() =>
         enforceStrictProductionBuildConfig('serve', 'development', { VITE_API_URL: 'http://localhost:5000/api' }, emptyDir)
       ).not.toThrow();
     } finally {
@@ -67,5 +72,7 @@ describe('FE-006 build-time API URL & strict CSP configuration', () => {
 
     const dockerfile = fs.readFileSync(path.resolve(__dirname, '../../Dockerfile'), 'utf8');
     expect(dockerfile).toMatch(/ENV\s+STRICT_PROD_API_URL=true/);
+    expect(dockerfile).toMatch(/ARG VITE_WEB_COOKIE_AUTH_ENABLED=false/);
+    expect(dockerfile).toMatch(/ENV VITE_WEB_COOKIE_AUTH_ENABLED=\$\{VITE_WEB_COOKIE_AUTH_ENABLED\}/);
   });
 });

@@ -48,6 +48,10 @@ export function enforceStrictProductionBuildConfig(
 ): void {
   if (command === "build" && mode === "production") {
     const env = { ...loadEnv(mode, cwd, "VITE_"), ...envSource };
+    const cookieFlag = env.VITE_WEB_COOKIE_AUTH_ENABLED;
+    if (cookieFlag && cookieFlag !== "true" && cookieFlag !== "false") {
+      throw new Error("[build] VITE_WEB_COOKIE_AUTH_ENABLED must be true or false.");
+    }
     const allowLocal =
       envSource.STRICT_PROD_API_URL === "false" || envSource.ALLOW_LOCAL_PROD_BUILD === "true";
     const strictProd = !allowLocal;

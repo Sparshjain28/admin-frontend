@@ -103,14 +103,14 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   const [transferMode, setTransferMode] = useState<'IMPS' | 'NEFT' | 'RTGS'>('IMPS');
   const [batchKeepRowMode, setBatchKeepRowMode] = useState(true);
   const [debitAccount, setDebitAccount] = useState('Yes Bank');
-  const [debitAccountNo, setDebitAccountNo] = useState('048363700002651');
+  const [debitAccountNo, setDebitAccountNo] = useState('');
   const [approvalRemarks, setApprovalRemarks] = useState('');
 
   // 4-Digit YES Tally Plugin MPIN State (not hardcoded)
   const [otp, setOtp] = useState<string[]>(['', '', '', '']);
   const otpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
-  // 6-Digit Admin Security PIN State (282828)
+  // 6-Digit Admin Security PIN State
   const [adminPin, setAdminPin] = useState<string[]>(['', '', '', '', '', '']);
   const adminPinInputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -562,21 +562,23 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     );
   };
 
+  const readEnteredAdminPin = () => {
+    const enteredAdminPin = adminPin.join('');
+    if (!/^\d{6}$/.test(enteredAdminPin)) {
+      toast.error('Please enter the complete 6-digit Admin Security PIN');
+      return null;
+    }
+    return enteredAdminPin;
+  };
+
   const validateApprovalPins = () => {
     const enteredMpin = otp.join('');
     if (!/^\d{4}$/.test(enteredMpin)) {
       toast.error('Please enter the 4-digit YES Tally Plugin MPIN');
       return null;
     }
-    const enteredAdminPin = adminPin.join('');
-    if (enteredAdminPin.length < 6) {
-      toast.error('Please enter the complete 6-digit Admin Security PIN');
-      return null;
-    }
-    if (enteredAdminPin !== '282828') {
-      toast.error('Invalid Admin Security PIN. Enter 282828 to authorize');
-      return null;
-    }
+    const enteredAdminPin = readEnteredAdminPin();
+    if (!enteredAdminPin) return null;
     return { enteredMpin, enteredAdminPin };
   };
 
@@ -591,7 +593,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       const res = await api.post(`/accountant/payments/${submitModalItem.id}/plugin-submit`, {
         transfer_mode: transferMode,
         debit_account: debitAccount.trim() || 'Yes Bank',
-        debit_account_no: debitAccountNo.trim() || '048363700002651',
+        debit_account_no: debitAccountNo.trim() || undefined,
         plugin_mpin: pins.enteredMpin,
         admin_pin: pins.enteredAdminPin,
         remarks: approvalRemarks.trim() || undefined,
@@ -617,22 +619,15 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       toast.error('YES Plugin session is not connected. Connect session first.');
       return;
     }
-    const enteredAdminPin = adminPin.join('');
-    if (enteredAdminPin.length < 6) {
-      toast.error('Please enter the complete 6-digit Admin Security PIN');
-      return;
-    }
-    if (enteredAdminPin !== '282828') {
-      toast.error('Invalid Admin Security PIN. Enter 282828 to authorize');
-      return;
-    }
+    const enteredAdminPin = readEnteredAdminPin();
+    if (!enteredAdminPin) return;
 
     setIsSubmitting(true);
     try {
       const res = await api.post(`/accountant/payments/${pluginSyncModalItem.id}/plugin-sync`, {
         transfer_mode: transferMode,
         debit_account: debitAccount.trim() || 'Yes Bank',
-        debit_account_no: debitAccountNo.trim() || '048363700002651',
+        debit_account_no: debitAccountNo.trim() || undefined,
         admin_pin: enteredAdminPin,
         remarks: approvalRemarks.trim() || undefined,
       });
@@ -659,15 +654,8 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       toast.error('YES Plugin session is not connected. Connect session first.');
       return;
     }
-    const enteredAdminPin = adminPin.join('');
-    if (enteredAdminPin.length < 6) {
-      toast.error('Please enter the complete 6-digit Admin Security PIN');
-      return;
-    }
-    if (enteredAdminPin !== '282828') {
-      toast.error('Invalid Admin Security PIN. Enter 282828 to authorize');
-      return;
-    }
+    const enteredAdminPin = readEnteredAdminPin();
+    if (!enteredAdminPin) return;
 
     const effectiveMode = batchKeepRowMode ? 'KEEP_EXISTING' : transferMode;
     const modeToastLabel = batchKeepRowMode ? 'each request mode' : transferMode;
@@ -677,7 +665,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         payment_ids: selectedItems,
         transfer_mode: effectiveMode,
         debit_account: debitAccount.trim() || 'Yes Bank',
-        debit_account_no: debitAccountNo.trim() || '048363700002651',
+        debit_account_no: debitAccountNo.trim() || undefined,
         admin_pin: enteredAdminPin,
         remarks: approvalRemarks.trim() || undefined,
       });
@@ -710,7 +698,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         payment_ids: selectedItems,
         transfer_mode: transferMode,
         debit_account: debitAccount.trim() || 'Yes Bank',
-        debit_account_no: debitAccountNo.trim() || '048363700002651',
+        debit_account_no: debitAccountNo.trim() || undefined,
         plugin_mpin: pins.enteredMpin,
         admin_pin: pins.enteredAdminPin,
         remarks: approvalRemarks.trim() || undefined,
@@ -767,9 +755,6 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
           <Lock className="w-3.5 h-3.5 text-amber-700" />
           <span>{title}</span>
         </div>
-        <span className="text-[10px] text-amber-800 font-semibold bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
-          PIN: 282828
-        </span>
       </div>
       <p className="text-[11px] text-slate-600">{helperText}</p>
       <div className="flex gap-2 justify-center pt-1">
@@ -826,7 +811,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         </div>
       </div>
 
-      {/* Step 2: 6-Digit Admin Security PIN (282828) */}
+      {/* Step 2: 6-Digit Admin Security PIN */}
       {renderAdminPinPanel(
         '2. Admin Security PIN (6-Digit) *',
         'Enter the 6-digit Admin Security PIN after MPIN to authorize and push to Tally Plugin.'
@@ -899,10 +884,11 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
           </div>
           <div>
             <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
-              Debit Account No. *
+              Debit Account No.
             </label>
             <input
               type="text"
+              placeholder="Uses server default when blank"
               value={debitAccountNo}
               onChange={(e) => setDebitAccountNo(e.target.value)}
               className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-mono focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
@@ -1578,7 +1564,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 ) : (
                   <span className="text-slate-400 flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Enter 4-digit MPIN &amp; 6-digit Admin PIN (282828)</span>
+                    <span>Enter 4-digit MPIN &amp; 6-digit Admin PIN</span>
                   </span>
                 )}
               </div>

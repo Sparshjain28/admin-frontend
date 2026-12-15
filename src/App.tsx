@@ -269,7 +269,7 @@ function AppRoutes() {
         <Route path="/download-documents/:id" element={<Suspense fallback={<div>Loading...</div>}><DownloadDocuments /></Suspense>} />
         <Route path="/sso" element={<SSOCallback />} />
         <Route path="/login" element={user ? <RoleDashboardRedirect /> : <Login />} />
-        <Route path="/signup" element={user ? <RoleDashboardRedirect /> : <Signup />} />
+        <Route path="/signup" element={<Navigate to="/login" replace />} />
         <Route path="/join/:token" element={user ? <RoleDashboardRedirect /> : <Signup />} />
         <Route path="/forgot-mpin" element={user ? <RoleDashboardRedirect /> : <ForgotMpin />} />
         {WEB_COOKIE_AUTH_ENABLED && <Route path="/set-permanent-mpin" element={

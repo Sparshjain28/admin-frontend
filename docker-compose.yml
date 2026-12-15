@@ -23,6 +23,10 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
       DB_NAME: ${DB_NAME:-car_credit_hub}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      CMS_HASH_SALT: ${CMS_HASH_SALT:-}
+      NODE_ENV: ${NODE_ENV:-}
+      WEB_COOKIE_AUTH_ENABLED: ${WEB_COOKIE_AUTH_ENABLED:-false}
+      WEB_COOKIE_AUTH_ORIGINS: ${WEB_COOKIE_AUTH_ORIGINS:-}
     ports:
       - "5000:5000"
     depends_on:
@@ -33,6 +37,10 @@ services:
     build: 
       context: .
       dockerfile: Dockerfile
+      args:
+        VITE_WEB_COOKIE_AUTH_ENABLED: ${VITE_WEB_COOKIE_AUTH_ENABLED:-false}
+        VITE_GOOGLE_MAPS_KEY: ${VITE_GOOGLE_MAPS_KEY:-}
+        VITE_GOOGLE_MAP_ID: ${VITE_GOOGLE_MAP_ID:-}
     container_name: car_credit_frontend
     ports:
       - "80:80"

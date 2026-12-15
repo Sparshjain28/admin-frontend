@@ -115,6 +115,46 @@ it("preserves response statuses and never retries a rejected direct write", asyn
   expect(send).toHaveBeenCalledTimes(1);
 });
 
+it("loads and saves bank comparison charges through the portal session", async () => {
+  localStorage.setItem("auth_token", "old-staff-token");
+  const { send } = await install(async (_, options) => options?.method === "PUT"
+    ? json({ success: true, message: "Saved" })
+    : json({ setting: { value: '{"gst_percentage":17}' } }));
+  const { fetchBankCompareCharges, saveBankCompareCharges } = await import("@/services/loanComparisonSettingsService");
+
+  const { config } = await fetchBankCompareCharges();
+  expect(config.gst_percentage).toBe(17);
+  await expect(saveBankCompareCharges(config)).resolves.toMatchObject({ success: true, message: "Saved" });
+
+  const [[readUrl, read], [writeUrl, write]] = send.mock.calls;
+  expect(readUrl).toBe("/api/settings/bank_compare_charges");
+  expect(writeUrl).toBe(readUrl);
+  expect(read).toMatchObject({ method: "GET", credentials: "same-origin" });
+  expect(write).toMatchObject({ method: "PUT", credentials: "same-origin", body: JSON.stringify({ value: JSON.stringify(config) }) });
+  expect(showHeaders(read).has("Authorization")).toBe(false);
+  expect(showHeaders(write).has("Authorization")).toBe(false);
+  expect(showHeaders(write).get("X-Finonest-CSRF-Token")).toBe(proof);
+});
+
+it("uses the configured API path and preserves legacy auth and missing-settings defaults", async () => {
+  vi.stubEnv("VITE_WEB_COOKIE_AUTH_ENABLED", "false");
+  vi.stubEnv("VITE_API_URL", legacyOrigin + "/gateway/api");
+  localStorage.setItem("auth_token", "legacy-staff-fixture");
+  const { send } = await install(async (_, options) => options?.method === "PUT"
+    ? json({ success: true })
+    : json({ error: "Setting not found" }, 404));
+  const { DEFAULT_BANK_COMPARE_CHARGES, fetchBankCompareCharges, saveBankCompareCharges } = await import("@/services/loanComparisonSettingsService");
+
+  const result = await fetchBankCompareCharges();
+  expect(result).toEqual({ config: DEFAULT_BANK_COMPARE_CHARGES, rawResponse: null, isDefault: true });
+  await expect(saveBankCompareCharges(result.config)).resolves.toMatchObject({ success: true });
+  expect(send.mock.calls.map(([url]) => url)).toEqual(Array(2).fill(legacyOrigin + "/gateway/api/settings/bank_compare_charges"));
+  for (const [, options] of send.mock.calls) {
+    expect(showHeaders(options).get("Authorization")).toBe("Bearer legacy-staff-fixture");
+    expect(showHeaders(options).has("X-Finonest-CSRF-Token")).toBe(false);
+  }
+});
+
 it("preserves Bearer and passes requests through when the flag is off", async () => {
   vi.stubEnv("VITE_WEB_COOKIE_AUTH_ENABLED", "");
   localStorage.setItem("auth_token", "legacy-staff-fixture");

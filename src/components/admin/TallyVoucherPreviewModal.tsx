@@ -37,7 +37,6 @@ export default function TallyVoucherPreviewModal({
   const handleFinish = () => {
     if (onDone) onDone();
     onClose();
-    toast.success('Batch released and Tally vouchers synced');
   };
 
   const hasSelectedItems = selectedItems && selectedItems.length > 0;
@@ -59,7 +58,7 @@ export default function TallyVoucherPreviewModal({
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 bg-slate-50/90 shrink-0">
           <div>
             <h2 className="text-base font-bold text-slate-900 tracking-tight">Tally Voucher Preview</h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">Posted automatically on release · Read-only preview</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Read-only preview</p>
           </div>
           <button
             type="button"
@@ -143,14 +142,14 @@ export default function TallyVoucherPreviewModal({
             <div className="flex items-center justify-between text-xs font-semibold text-slate-800">
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="h-4 w-4 text-[#0d7489]" />
-                <span>Batch Release Authorization</span>
+                <span>Batch Preview</span>
               </span>
               <span className="text-slate-900 font-bold">
                 Total: ₹{totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
             <p className="text-[11px] text-slate-600 leading-relaxed">
-              Upon confirming release with PIN 282828, vouchers are synchronized automatically into Tally Prime via the cloud sync tunnel.
+              To authorize and queue payments, use the Tally Plugin workbench.
             </p>
           </div>
         </div>

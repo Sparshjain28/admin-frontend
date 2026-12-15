@@ -1,6 +1,6 @@
 import { PRIVACY_POLICY_URL, TERMS_URL } from '@/lib/utils';
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { api, authAPI, WEB_COOKIE_AUTH_ENABLED } from '@/lib/api';
 import { toast } from 'sonner';
@@ -8,6 +8,13 @@ import { Calendar, ChevronDown, Eye, EyeOff, Loader2, Lock, UserCheck, AlertTria
 import { useSigncareDigilocker } from '@/hooks/useSigncareDigilocker';
 import DigiLockerButton from '@/components/DigiLockerButton';
 import { KycDocUploadField } from '@/components/KycDocUploadField';
+import { isRoleAllowedOnCurrentPortal } from '@/utils/portalConfig';
+
+const inviteOrigins = new Set([
+  'https://admin.finonest.com', 'https://ops.finonest.com', 'https://sales.finonest.com',
+  'https://staging.finonest.org', 'https://app.finonest.com',
+]);
+const localInviteOrigin = /^http:\/\/(?:localhost:3000|(?:admin|ops|sales)\.localhost:3001)$/;
 
 export default function Signup() {
   const { signUp } = useAuth();
@@ -16,34 +23,49 @@ export default function Signup() {
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
 
-  // When reached via /join/:token (an invite link), validate it up front —
-  // the role/reporting manager are fixed by the invite, not chosen here.
-  const [inviteStatus, setInviteStatus] = useState<'checking' | 'valid' | 'invalid'>(inviteToken ? 'checking' : 'valid');
-  const [inviteInfo, setInviteInfo] = useState<{ role?: string; role_label?: string; inviter_name?: string; reason?: string }>({});
-  // Invited to become a DSA: the KYC steps are replaced by the DSA onboarding that starts after the account is created.
-  const isDsaInvite = inviteInfo.role === 'dsa';
+  const [checkedInvite, setCheckedInvite] = useState<{
+    token: string;
+    valid: boolean;
+    role_label?: string;
+    inviter_name?: string;
+    reason?: string;
+  }>();
+  const inviteInfo = checkedInvite?.token === inviteToken ? checkedInvite : undefined;
 
   useEffect(() => {
     if (!inviteToken) return;
-    api.get(`/invites/${inviteToken}`)
+    const controller = new AbortController();
+    const invitePath = `/join/${encodeURIComponent(inviteToken)}`;
+    api.request(`/invites/${encodeURIComponent(inviteToken)}`, { anonymous: true, cache: 'no-store', signal: controller.signal })
       .then((data: any) => {
-        if (data.valid) {
-          setInviteInfo({ role: data.role, role_label: data.role_label, inviter_name: data.inviter_name });
-          setInviteStatus('valid');
-        } else {
-          setInviteInfo({ reason: data.reason });
-          setInviteStatus('invalid');
+        if (controller.signal.aborted) return;
+        const origin = data.signup_origin;
+        const allowedOrigin = typeof origin === 'string' &&
+          (inviteOrigins.has(origin) || (import.meta.env.DEV && localInviteOrigin.test(origin)));
+        if (data.valid && allowedOrigin) {
+          if (origin !== window.location.origin) {
+            window.location.replace(`${origin}${invitePath}`);
+            return;
+          }
+          if (isRoleAllowedOnCurrentPortal(data.role)) {
+            setCheckedInvite({ token: inviteToken, valid: true, role_label: data.role_label, inviter_name: data.inviter_name });
+            return;
+          }
         }
+        setCheckedInvite({ token: inviteToken, valid: false, reason: data.reason });
       })
       .catch(() => {
-        setInviteInfo({ reason: 'Could not check this invite link. Please try again.' });
-        setInviteStatus('invalid');
+        if (!controller.signal.aborted) {
+          setCheckedInvite({ token: inviteToken, valid: false, reason: 'Could not check this invite link. Please try again.' });
+        }
       });
+    return () => controller.abort();
   }, [inviteToken]);
   const logo = '/Finonest%20logo.png';
 
   // Mobile Entry (Step 1)
   const [phone, setPhone] = useState('');
+  const [signupKycProof, setSignupKycProof] = useState('');
   const [agree, setAgree] = useState(false);
 
   // OTP Verification (Step 2)
@@ -71,9 +93,9 @@ export default function Signup() {
   const [address, setAddress] = useState('');
   const [panData, setPanData] = useState<any>(null);
   const [panApiDown, setPanApiDown] = useState(false);
-  const [panFilePath, setPanFilePath] = useState('');
+  const [panUploadId, setPanUploadId] = useState('');
   const [aadhaarNumber, setAadhaarNumber] = useState('');
-  const [aadhaarFilePath, setAadhaarFilePath] = useState('');
+  const [aadhaarUploadId, setAadhaarUploadId] = useState('');
   // Locked once a PAN is successfully verified via DigiLocker (the API
   // path) — manual typing stays disabled while that verification call is
   // in flight, and stays locked afterward since it's now a trusted,
@@ -90,7 +112,6 @@ export default function Signup() {
   const [verifyingBank, setVerifyingBank] = useState(false);
   const [businessPanFetching, setBusinessPanFetching] = useState(false);
   const [bankDetails, setBankDetails] = useState<any>(null);
-  const [referCode, setReferCode] = useState('');
   
   // A persistent, unmissable confirmation that DigiLocker verification
   // actually completed — separate from the transient success toast.
@@ -149,6 +170,18 @@ export default function Signup() {
     return () => clearInterval(timer);
   }, [currentStep, countdown]);
 
+  const resetSignupKyc = () => {
+    setSignupKycProof('');
+    setPanUploadId('');
+    setAadhaarUploadId('');
+    setPhoneOtp(['', '', '', '', '', '']);
+  };
+
+  const restartSignupKyc = () => {
+    resetSignupKyc();
+    setCurrentStep(1);
+  };
+
   const handleSendOtp = async () => {
     if (!phone || phone.length !== 10) {
       toast.error('Enter a valid 10-digit mobile number');
@@ -161,6 +194,7 @@ export default function Signup() {
     setLoading(true);
     try {
       await api.post('/auth/send-mobile-otp', { phone });
+      resetSignupKyc();
       toast.success('OTP sent to your mobile!');
       setCountdown(45);
       setCurrentStep(2);
@@ -179,10 +213,11 @@ export default function Signup() {
     }
     setLoading(true);
     try {
-      const verified = await authAPI.verifyMobileOtp(phone, otpString);
+      const verified = await authAPI.verifyMobileOtp(phone, otpString, true);
       if (WEB_COOKIE_AUTH_ENABLED && (!verified?.success || !verified.otp_proof || verified.token)) {
         throw new Error('Could not confirm OTP verification. Please request a new OTP.');
       }
+      setSignupKycProof(verified?.signup_kyc_proof || '');
       toast.success('Mobile number verified!');
       setCurrentStep(3);
     } catch (e: any) {
@@ -218,7 +253,7 @@ export default function Signup() {
     if (cleanValue !== panNumber) {
       setPanData(null);
       setPanApiDown(false);
-      setPanFilePath('');
+      setPanUploadId('');
       panVerifiedRef.current = false;
     }
     setPanNumber(cleanValue);
@@ -304,11 +339,11 @@ export default function Signup() {
       toast.error('Invalid PAN format');
       return;
     }
-    if (!panVerifiedRef.current && !panFilePath) {
+    if (!panVerifiedRef.current && !panUploadId) {
       toast.error('Please verify your PAN or upload your PAN card photo');
       return;
     }
-    const hasAadhaar = Boolean(aadhaarData) || (/^\d{12}$/.test(aadhaarNumber) && Boolean(aadhaarFilePath));
+    const hasAadhaar = Boolean(aadhaarData) || (/^\d{12}$/.test(aadhaarNumber) && Boolean(aadhaarUploadId));
     if (!hasAadhaar) {
       toast.error('Please verify with DigiLocker, or enter your 12-digit Aadhaar number and upload your Aadhaar card photo');
       return;
@@ -317,20 +352,10 @@ export default function Signup() {
   };
 
   const handleSignup = async () => {
-    if (isDsaInvite && !firstName.trim()) {
-      toast.error('Please enter your name');
-      return;
-    }
+    if (!inviteToken || !inviteInfo?.valid) return;
     setLoading(true);
     try {
-      const response = await signUp(isDsaInvite ? {
-        name: `${firstName} ${lastName}`.trim(),
-        mpin: mpin.join(''),
-        phone,
-        email: email || undefined,
-        role: 'executive',
-        invite_token: inviteToken,
-      } : {
+      const response = await signUp({
         name: `${firstName} ${lastName}`.trim(),
         mpin: mpin.join(''),
         phone,
@@ -342,11 +367,10 @@ export default function Signup() {
         aadhaar_number: aadhaarData?.aadhaar_number || aadhaarData?.masked_aadhaar || (aadhaarNumber || undefined),
         aadhaar_verified: Boolean(aadhaarData),
         digilocker_client_id: digilockerClientId || undefined,
-        pan_file_path: panFilePath || undefined,
-        aadhaar_file_path: aadhaarFilePath || undefined,
-        role: 'executive',
-        invite_token: inviteToken || undefined,
-        refer_code: referCode || undefined,
+        signup_kyc_proof: signupKycProof || undefined,
+        pan_upload_id: panUploadId || undefined,
+        aadhaar_upload_id: aadhaarUploadId || undefined,
+        invite_token: inviteToken,
         bank_account_number: bankAccountNumber || undefined,
         bank_ifsc_code: bankIfscCode || undefined,
         bank_name: bankDetails?.ifsc_details?.bank_name || bankDetails?.bank_name || undefined,
@@ -356,9 +380,15 @@ export default function Signup() {
       });
 
       if (response.success) {
-        toast.success(isDsaInvite ? 'Account created. Log in to complete your DSA onboarding.' : inviteToken ? 'Account created — you can log in right away!' : 'Account created successfully!');
+        toast.success('Account created. You can log in now.');
         navigate('/login');
       } else {
+        if (response.code === 'SIGNUP_KYC_PROOF_REQUIRED') restartSignupKyc();
+        if (response.code === 'SIGNUP_KYC_UPLOAD_INVALID') {
+          setPanUploadId('');
+          setAadhaarUploadId('');
+          setCurrentStep(4);
+        }
         throw new Error(response.error || 'Signup failed');
       }
     } catch (error: any) {
@@ -465,7 +495,7 @@ export default function Signup() {
           <div className="flex-1 flex flex-col items-center mt-6">
             <h2 className="text-[22px] font-bold text-slate-900 mb-1">Verification Code</h2>
             <p className="text-[11px] text-slate-500 text-center mb-8 px-4 leading-relaxed">
-              We\'ve sent a 6-digit OTP verification code to your phone number {phone} <span className="text-[#FF7A00] cursor-pointer" onClick={() => setCurrentStep(1)}>(Edit)</span>
+              We\'ve sent a 6-digit OTP verification code to your phone number {phone} <span className="text-[#FF7A00] cursor-pointer" onClick={restartSignupKyc}>(Edit)</span>
             </p>
 
             <div className="flex gap-2 justify-center w-full mb-6">
@@ -569,47 +599,6 @@ export default function Signup() {
         );
 
       case 4:
-        if (isDsaInvite) {
-          return (
-            <div className="flex-1 flex flex-col mt-4">
-              <div className="text-center mb-6">
-                <h2 className="text-[22px] font-bold text-slate-900 mb-1">Your Details</h2>
-                <p className="text-[11px] text-slate-500 px-4">Just your name for now. Your KYC is done in the DSA onboarding after your account is created.</p>
-              </div>
-              <div className="space-y-4 pb-4">
-                {[
-                  { label: 'First Name', value: firstName, set: setFirstName, placeholder: 'Enter first name' },
-                  { label: 'Last Name', value: lastName, set: setLastName, placeholder: 'Enter last name' },
-                  { label: 'Email (optional)', value: email, set: setEmail, placeholder: 'Enter email' },
-                ].map((f) => (
-                  <div className="relative" key={f.label}>
-                    <label className="absolute -top-2 left-4 px-1.5 bg-white text-[10px] text-slate-400 font-bold z-10">{f.label}</label>
-                    <input
-                      type="text"
-                      value={f.value}
-                      onChange={(e) => f.set(e.target.value)}
-                      placeholder={f.placeholder}
-                      className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-900 text-sm font-medium placeholder:text-slate-300 focus:outline-none focus:border-[#7D9BFF] bg-white"
-                    />
-                  </div>
-                ))}
-                <div className="rounded-xl border border-blue-200 bg-blue-50/60 px-4 py-3 text-xs text-slate-600">
-                  <p className="font-semibold text-slate-800 mb-1">Next: DSA onboarding</p>
-                  After your account is created, log in and complete PAN, Aadhaar (DigiLocker), bank details and the agreement. You can use the rest of the app once you submit.
-                </div>
-                <div className="pt-2">
-                  <button
-                    onClick={handleSignup}
-                    disabled={loading}
-                    className="w-full py-3.5 rounded-xl text-white text-sm font-bold bg-[#7D9BFF] hover:bg-[#6A8AFF] active:scale-95 transition-all mb-4 shadow-sm disabled:opacity-60"
-                  >
-                    {loading ? 'Creating account...' : 'Create account'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          );
-        }
         return (
           <div className="flex-1 flex flex-col mt-4">
             <div className="text-center mb-6">
@@ -660,8 +649,9 @@ export default function Signup() {
                 <KycDocUploadField
                   label="Upload PAN Card Photo"
                   hint="Automatic PAN lookup is unavailable right now — upload a clear photo of your PAN card."
-                  filePath={panFilePath}
-                  onUploaded={setPanFilePath}
+                  filePath={panUploadId}
+                  onUploaded={setPanUploadId}
+                  signup={{ kind: 'pan', proof: signupKycProof, onProofExpired: restartSignupKyc }}
                 />
               )}
 
@@ -682,8 +672,9 @@ export default function Signup() {
                   <KycDocUploadField
                     label="Upload Aadhaar Card Photo"
                     hint="Verify via DigiLocker above, or enter your 12-digit Aadhaar and upload a clear photo."
-                    filePath={aadhaarFilePath}
-                    onUploaded={setAadhaarFilePath}
+                    filePath={aadhaarUploadId}
+                    onUploaded={setAadhaarUploadId}
+                    signup={{ kind: 'aadhaar', proof: signupKycProof, onProofExpired: restartSignupKyc }}
                   />
                 </div>
               )}
@@ -867,7 +858,7 @@ export default function Signup() {
             <div className="text-center mb-6">
               <h2 className="text-[22px] font-bold text-slate-900 mb-1">Bank Details (Optional)</h2>
               <p className="text-[11px] text-slate-500 px-4">
-                Add your bank account for payouts and optionally enter a referral code. You can also do this later from your profile.
+                Add your bank account for payouts now or later from your profile.
               </p>
             </div>
 
@@ -913,17 +904,6 @@ export default function Signup() {
                 </button>
               )}
 
-              <div className="relative mt-6 pt-4 border-t border-slate-100">
-                <label className="absolute -top-2 left-4 px-1.5 bg-white text-[10px] text-slate-400 font-bold z-10">Referral Code (Optional)</label>
-                <input
-                  type="text"
-                  value={referCode}
-                  onChange={(e) => setReferCode(e.target.value)}
-                  placeholder="Enter refer code if you have one"
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-slate-900 text-sm font-bold focus:outline-none focus:border-[#7D9BFF] bg-white"
-                />
-              </div>
-
               <div className="pt-4 mt-auto">
                 <button
                   onClick={handleSignup}
@@ -946,7 +926,8 @@ export default function Signup() {
 
   // Invite link still being checked, or it's not usable — don't show the
   // wizard at all in either case.
-  if (inviteToken && inviteStatus !== 'valid') {
+  if (!inviteToken) return <Navigate to="/login" replace />;
+  if (!inviteInfo?.valid) {
     return (
       <div className="min-h-[100dvh] w-full bg-[#1A1A1A] font-sans relative flex items-center justify-center">
         <div className="w-full h-[100dvh] max-w-[480px] bg-white sm:h-[850px] overflow-hidden relative flex flex-col">
@@ -954,7 +935,7 @@ export default function Signup() {
             <img src={logo} alt="Finonest" className="h-[72px] object-contain brightness-0 invert drop-shadow-sm" />
           </div>
           <div className="flex-1 bg-white rounded-t-3xl -mt-6 z-10 px-6 sm:px-8 pt-10 pb-6 flex flex-col items-center text-center">
-            {inviteStatus === 'checking' ? (
+            {!inviteInfo ? (
               <>
                 <Loader2 size={32} className="animate-spin text-[#829CF8] mb-4" />
                 <p className="text-sm text-gray-500">Checking your invite link…</p>
@@ -983,14 +964,12 @@ export default function Signup() {
 
         {/* White Card Overlapping Header */}
         <div className="flex-1 bg-white rounded-t-3xl -mt-6 z-10 px-6 sm:px-8 pt-8 pb-6 flex flex-col overflow-y-auto">
-          {inviteToken && inviteStatus === 'valid' && (
-            <div className="flex items-center gap-2 bg-[#EEF1FF] border border-[#C7D2FE] rounded-xl px-3 py-2.5 mb-4 text-xs text-[#4F46E5]">
-              <UserCheck size={16} className="shrink-0" />
-              <span>
-                You're joining as <strong>{inviteInfo.role_label}</strong>, invited by <strong>{inviteInfo.inviter_name}</strong>.
-              </span>
-            </div>
-          )}
+          <div className="flex items-center gap-2 bg-[#EEF1FF] border border-[#C7D2FE] rounded-xl px-3 py-2.5 mb-4 text-xs text-[#4F46E5]">
+            <UserCheck size={16} className="shrink-0" />
+            <span>
+              You're joining as <strong>{inviteInfo.role_label}</strong>, invited by <strong>{inviteInfo.inviter_name}</strong>.
+            </span>
+          </div>
           {renderStepContent()}
         </div>
       </div>

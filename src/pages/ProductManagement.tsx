@@ -446,9 +446,7 @@ function AddProductModal({ onClose, onSuccess, initialBankId, productToEdit, ban
 
       const res = await fetch(url, {
         method,
-        headers: {
-          Authorization: authHeader().Authorization
-        },
+        headers: authHeader(),
         body: formData
       });
 

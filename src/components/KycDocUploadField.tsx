@@ -1,7 +1,7 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { API_URL, getAuthHeaders } from '@/lib/api';
+import { API_URL, authAPI, getAuthHeaders } from '@/lib/api';
 
 const API_BASE = API_URL;
 
@@ -10,11 +10,15 @@ interface KycDocUploadFieldProps {
   hint?: string;
   filePath: string;
   onUploaded: (path: string) => void;
+  signup?: { kind: 'pan' | 'aadhaar'; proof: string; onProofExpired: () => void };
 }
 
-export function KycDocUploadField({ label, hint, filePath, onUploaded }: KycDocUploadFieldProps) {
+export function KycDocUploadField({ label, hint, filePath, onUploaded, signup }: KycDocUploadFieldProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
+  const signupRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => signupRequest.current?.abort(), []);
 
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -31,8 +35,22 @@ export function KycDocUploadField({ label, hint, filePath, onUploaded }: KycDocU
       return;
     }
 
+    if (signup && !signup.proof) {
+      toast.error('Please verify your mobile number again.');
+      signup.onProofExpired();
+      return;
+    }
+    const controller = signup ? new AbortController() : null;
+    signupRequest.current?.abort();
+    signupRequest.current = controller;
     setUploading(true);
     try {
+      if (signup && controller) {
+        const { upload_id } = await authAPI.uploadSignupKycPhoto(signup.kind, signup.proof, file, controller.signal);
+        if (!upload_id) throw new Error('Upload failed');
+        if (!controller.signal.aborted) onUploaded(upload_id);
+        return;
+      }
       const formData = new FormData();
       formData.append('photo', file);
       const res = await fetch(`${API_BASE}/auth/upload-photo`, {
@@ -46,9 +64,11 @@ export function KycDocUploadField({ label, hint, filePath, onUploaded }: KycDocU
       }
       onUploaded(data.photo_path);
     } catch (err: any) {
+      if (controller?.signal.aborted) return;
       toast.error(err?.message || 'Could not upload document. Please try again.');
+      if (err?.code === 'SIGNUP_KYC_PROOF_REQUIRED') signup?.onProofExpired();
     } finally {
-      setUploading(false);
+      if (!controller?.signal.aborted) setUploading(false);
     }
   };
 

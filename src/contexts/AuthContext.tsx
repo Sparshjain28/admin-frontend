@@ -61,7 +61,7 @@ interface AuthContextType {
   setPermanentMpin: (mpin: string) => Promise<void>;
   changeLoginPhone: (phone: string, proof: string, currentMpin: string) => Promise<void>;
   logout: () => Promise<boolean>;
-  signUp: (userData: any) => Promise<{ success: boolean; error?: string }>;
+  signUp: (userData: any) => Promise<{ success: boolean; error?: string; code?: string }>;
   refreshUser: () => Promise<void>;
 }
 
@@ -389,7 +389,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUp = async (
     userData: any,
-  ): Promise<{ success: boolean; error?: string }> => {
+  ): Promise<{ success: boolean; error?: string; code?: string }> => {
     try {
       const signupData = {
         name: userData.name,
@@ -410,14 +410,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         bank_account_holder: userData.bank_account_holder,
         bank_verified: userData.bank_verified,
         bank_data: userData.bank_data,
+        digilocker_client_id: userData.digilocker_client_id,
+        signup_kyc_proof: userData.signup_kyc_proof,
+        pan_upload_id: userData.pan_upload_id,
+        aadhaar_upload_id: userData.aadhaar_upload_id,
         invite_token: userData.invite_token,
+        portal: getCurrentPortal(),
       };
 
       const { name, phone, password, ...details } = signupData;
       await authAPI.signup(name, phone, password, details);
       return { success: true };
     } catch (error: any) {
-      return { success: false, error: error.message };
+      return { success: false, error: error.message, code: error.code };
     }
   };
 

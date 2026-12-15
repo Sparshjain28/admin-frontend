@@ -124,6 +124,13 @@ describe("CA-07 internal session bootstrap", () => {
     vi.restoreAllMocks();
   });
 
+  it.each(["admin", "ops", "sales"] as const)("redirects public signup to login on the %s portal", async (portal) => {
+    mode.portal = portal;
+    mockServer({ signedIn: false, missingSessionCode: "NO_TOKEN" });
+    await mountApp("/signup");
+    await waitFor(() => expect(window.location.pathname).toBe("/login"));
+  });
+
   it("restores an Admin session on a direct protected URL and a fresh mount without Bearer or cached user data", async () => {
     localStorage.setItem("auth_token", "old-legacy-token");
     localStorage.setItem("cached_user", JSON.stringify({ id: 909, role: "admin" }));
