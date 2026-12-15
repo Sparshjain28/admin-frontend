@@ -166,7 +166,7 @@ export function setWebCsrfToken(token: string | null) {
 }
 
 const separateCredentialPath = /^\/api\/(?:third-party|customer-portal|ai-calling|ai-agent|webhooks|website-sync|rto\/bot|v1\/public)(?:\/|$)/i;
-const publicAuthPath = /^\/api\/auth\/(?:login|signup|exchange-sso-ticket|forgot-mpin|reset-mpin|send-mobile-otp|verify-mobile-otp|check-user|dsa-signup\/check)\/?$/i;
+const publicAuthPath = /^\/api\/auth\/(?:login|signup|exchange-sso-ticket|forgot-mpin|reset-mpin|send-mobile-otp|verify-mobile-otp|check-user|dsa-signup\/check|reactivation-requests)\/?$/i;
 const browserSafeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function prepareCookiePortalRequest(input: RequestInfo | URL, init?: RequestInit): RequestInit | undefined {
@@ -303,7 +303,7 @@ export const api = {
     return this.request(endpoint, { method: 'GET' });
   },
 
-  post(endpoint: string, data: any, options?: Pick<ApiOptions, 'anonymous'>) {
+  post(endpoint: string, data: any, options?: Pick<ApiOptions, 'anonymous' | 'redirectOnUnauthorized'>) {
     return this.request(endpoint, {
       ...options,
       method: 'POST',

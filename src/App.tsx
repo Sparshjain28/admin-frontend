@@ -48,6 +48,7 @@ const LoanComparisonChargesPage = lazy(() => import("@/pages/LoanComparisonCharg
 
 const AuditLogPage = lazy(() => import("@/pages/AuditLogPage"));
 const TeamUsers = lazy(() => import("@/pages/TeamUsers"));
+const ReactivationRequests = lazy(() => import("@/pages/ReactivationRequests"));
 const LinkLoanFinder = lazy(() => import("@/pages/LinkLoanFinder"));
 const FolioLedger = lazy(() => import("@/pages/FolioLedger"));
 const FindMyLender = lazy(() => import("@/pages/FindMyLender"));
@@ -410,6 +411,11 @@ function AppRoutes() {
         <Route path="/team" element={
           <RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager', 'operation_team', 'loan_operations']}>
             <TeamUsers />
+          </RoleProtectedRoute>
+        } />
+        <Route path="/reactivation-requests" element={
+          <RoleProtectedRoute allowedRoles={['admin']}>
+            <ReactivationRequests />
           </RoleProtectedRoute>
         } />
         <Route path="/rc-template/:loanId" element={<ProtectedRoute><RCTemplatePage /></ProtectedRoute>} />

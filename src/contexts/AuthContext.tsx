@@ -49,6 +49,12 @@ export interface AppUser {
   can_review_dsa_applications?: boolean;
 }
 
+export interface ReactivationStatus {
+  request_status: 'pending' | 'approved' | 'rejected' | 'cancelled' | null;
+  request_token: string | null;
+  rejoin_preference_required?: boolean;
+}
+
 interface AuthContextType {
   user: AppUser | null;
   permissions: Record<string, any> | null;
@@ -56,7 +62,7 @@ interface AuthContextType {
   isLoading: boolean;
   sessionRestoreError: string | null;
   currentPortal: PortalType | null;
-  login: (phone: string, password: string) => Promise<{ error: string | null }>;
+  login: (phone: string, password: string) => Promise<{ error: string | null; reactivation?: ReactivationStatus }>;
   exchangeSso: (ticket: string) => Promise<void>;
   setPermanentMpin: (mpin: string) => Promise<void>;
   changeLoginPhone: (phone: string, proof: string, currentMpin: string) => Promise<void>;
@@ -303,7 +309,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       return { error: "Invalid login response" };
     } catch (error: any) {
-      return { error: error.message };
+      return {
+        error: error.message,
+        reactivation: error.data?.code === 'ACCOUNT_INACTIVE' ? error.data.reactivation : undefined,
+      };
     }
   };
 

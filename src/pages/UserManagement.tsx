@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ROLE_LABELS, UserRole } from '@/lib/auth';
@@ -40,6 +41,7 @@ export default function UserManagement() {
       return data;
     },
     enabled: !!user && ['admin', 'sales_manager', 'branch_manager', 'dsa', 'team_leader'].includes(user.role) && viewTab === 'inactive',
+    refetchInterval: 30000,
   });
 
   const inactivateUserMutation = useMutation({
@@ -394,7 +396,7 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
 
       {/* Tab Navigation - Admin and Managers */}
       {/* Always show tabs for debugging - remove this condition later */}
-      <div className="flex items-center gap-2 mb-6">
+      <div className="flex flex-wrap items-center gap-2 mb-6">
         {/* Debug: Show current role */}
         <div className="text-xs text-gray-500 mr-4 px-2 py-1 bg-yellow-100 rounded">Role: {user?.role || 'undefined'}</div>
         <button
@@ -417,6 +419,11 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
         >
           Inactive
         </button>
+        {user?.role === 'admin' && (
+          <Link to="/reactivation-requests" className="rounded-lg bg-muted px-4 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted/80">
+            Reactivation requests
+          </Link>
+        )}
       </div>
 
       {/* Role summary cards */}

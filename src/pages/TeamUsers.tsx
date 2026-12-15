@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -251,6 +252,7 @@ export default function TeamUsers() {
         ? api.get('/users/archived?status=inactive')
         : api.get(isManager ? '/users/my-team/hierarchy' : `/users/team/${user?.id}`),
     enabled: !!user?.id,
+    refetchInterval: viewTab === 'inactive' ? 30000 : false,
   });
 
   // Sort team data by hierarchy: branch_manager > team_leader > executive
@@ -549,7 +551,7 @@ export default function TeamUsers() {
 
 
       {/* Tab Navigation */}
-      <div className="flex items-center gap-2 mb-6">
+      <div className="flex flex-wrap items-center gap-2 mb-6">
         <button
           onClick={() => setViewTab('active')}
           className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${viewTab === 'active'
@@ -568,6 +570,11 @@ export default function TeamUsers() {
         >
           Inactive Users
         </button>
+        {user?.role === 'admin' && (
+          <Link to="/reactivation-requests" className="rounded-lg bg-muted px-4 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted/80">
+            Reactivation requests
+          </Link>
+        )}
       </div>
 
       {/* ── Role stat cards ── */}

@@ -1,6 +1,12 @@
 // Role labels (used across the app)
 export type UserRole = 'admin' | 'ops_team' | 'operation_team' | 'loan_operations' | 'manager' | 'sales_manager' | 'dsa' | 'team_leader' | 'executive' | 'accountant' | 'branch_manager';
 
+export const REJOIN_PREFERENCE_LABELS = {
+  individual_dsa: 'Join as an individual DSA',
+  same_team: 'Continue under the same DSA / Branch Manager',
+};
+export type RejoinPreference = keyof typeof REJOIN_PREFERENCE_LABELS;
+
 export function getDashboardPath(role?: string) {
   switch (role) {
     case 'loan_operations': return '/loan-ops/dashboard';
