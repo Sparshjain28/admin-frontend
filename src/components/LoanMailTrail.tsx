@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Loader2, Mail, Paperclip, RefreshCw, Send, X } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, API_URL, getAuthHeaders } from '@/lib/api';
 
 // Mail Trail of a loan: the Outlook thread with the lender. The thread starts when the application is
 // sent to the bank's Sales Manager (an admin can also start one by hand); replies from the bank land
@@ -19,7 +19,6 @@ interface Props {
   canStartThread: boolean;
 }
 
-const API_URL = import.meta.env.VITE_API_URL || '/api';
 const field = 'w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15';
 
 /** Plain text typed by the admin → safe HTML for the mail body. */
@@ -88,9 +87,8 @@ export default function LoanMailTrail({ loanId, documents, canStartThread }: Pro
       form.append('cc', cc.trim());
       form.append('documentIds', JSON.stringify(docIds));
       files.forEach(f => form.append('documents', f));
-      const token = localStorage.getItem('auth_token');
       const res = await fetch(`${API_URL}/loans/${loanId}/mail-trail/reply`, {
-        method: 'POST', body: form, headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        method: 'POST', body: form, headers: getAuthHeaders(),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));

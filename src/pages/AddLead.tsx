@@ -814,9 +814,9 @@ export default function AddLeadWizard() {
     // lost when the user stops before choosing a lender.
     const draftLeadId = leadId || createdLeadIdRef.current;
     if (newStep > step && draftLeadId && !isReapplyMode) {
-      fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/add-lead/submit`, {
+      fetch(`${API_URL}/add-lead/submit`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ ...buildDraftPayload(), currentStep: newStep })
       })
         .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); })
@@ -1152,9 +1152,9 @@ export default function AddLeadWizard() {
     const draftLeadId = leadId || createdLeadIdRef.current;
     if (!draftLeadId) return;
     pendingLenderSaveRef.current = false;
-    fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/add-lead/submit`, {
+    fetch(`${API_URL}/add-lead/submit`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('auth_token')}` },
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
       body: JSON.stringify(buildDraftPayload())
     })
       .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); })

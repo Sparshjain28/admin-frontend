@@ -95,6 +95,7 @@ export default function Signup() {
   // A persistent, unmissable confirmation that DigiLocker verification
   // actually completed — separate from the transient success toast.
   const [digilockerVerified, setDigilockerVerified] = useState(false);
+  const [digilockerClientId, setDigilockerClientId] = useState('');
   const [aadhaarData, setAadhaarData] = useState<any>(null);
 
   // DigiLocker (SignCare): opened on the button, for the mobile number verified in step 2.
@@ -107,6 +108,9 @@ export default function Signup() {
       if (!(fetchRes?.success && (fetchRes.aadhaarData || fetchRes.panData))) {
         toast.error(fetchRes?.error || 'Failed to fetch Aadhaar/PAN details');
         return;
+      }
+      if (fetchRes?.client_id) {
+        setDigilockerClientId(String(fetchRes.client_id));
       }
       if (fetchRes.aadhaarData) {
         const aadhaar = fetchRes.aadhaarData;
@@ -336,6 +340,7 @@ export default function Signup() {
         aadhaar_data: aadhaarData || undefined,
         aadhaar_number: aadhaarData?.aadhaar_number || aadhaarData?.masked_aadhaar || (aadhaarNumber || undefined),
         aadhaar_verified: Boolean(aadhaarData),
+        digilocker_client_id: digilockerClientId || undefined,
         pan_file_path: panFilePath || undefined,
         aadhaar_file_path: aadhaarFilePath || undefined,
         role: 'executive',
