@@ -47,7 +47,11 @@ export default function ReactivationRequests() {
 
   const decide = (request: ReactivationRequest, decision: Decision) => {
     const name = request.full_name || request.user_id || 'this user';
-    const question = decision === 'approved' ? `Reactivate ${name}'s account?` : `Decline the request from ${name}?`;
+    const question = decision === 'approved'
+      ? (request.rejoin_preference === 'individual_dsa'
+          ? `Reactivate ${name} as an Individual Executive under the configured Sales Manager?`
+          : `Reactivate ${name}'s account?`)
+      : `Decline the request from ${name}?`;
     if (window.confirm(question)) review.mutate({ id: request.id, decision });
   };
 
@@ -86,6 +90,11 @@ export default function ReactivationRequests() {
                 {request.rejoin_preference && (
                   <p className="mt-2 text-sm text-foreground">
                     <span className="font-medium">Rejoin preference</span> · {REJOIN_PREFERENCE_LABELS[request.rejoin_preference]}
+                  </p>
+                )}
+                {request.rejoin_preference === 'individual_dsa' && request.status === 'pending' && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Approving will set role to Executive under the configured Sales Manager (removed from old DSA / BM).
                   </p>
                 )}
               </div>
