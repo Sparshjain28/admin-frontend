@@ -10,7 +10,7 @@ function enforceHttpsApiUrl(rawUrl: string): string {
   const cleaned = rawUrl.trim().replace(/\/$/, '');
   if (typeof window !== 'undefined') {
     const host = window.location.hostname;
-    const isLocalHost = host === 'localhost' || host === '127.0.0.1';
+    const isLocalHost = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost');
     if (!isLocalHost && /^http:\/\//i.test(cleaned)) {
       return cleaned.replace(/^http:\/\//i, 'https://');
     }
@@ -28,7 +28,9 @@ export const LEGACY_API_BASE_URL = enforceHttpsApiUrl(
     ? ''
     : configuredApiUrl?.replace(/\/api\/?$/, '') ||
     (typeof window !== 'undefined' &&
-      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+      (window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1' ||
+        window.location.hostname.endsWith('.localhost'))
       ? 'http://localhost:5000'
       : 'https://staging-api.finonest.org'))
 );

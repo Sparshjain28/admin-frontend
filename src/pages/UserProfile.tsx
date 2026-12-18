@@ -268,6 +268,7 @@ export default function UserProfile() {
     try {
       const response = await api.post('/kyc/verify-pan', { pan_number: panToVerify, save_to_profile: true });
       if (response.success) {
+        await api.put('/auth/profile', { pan_number: panToVerify, pan_verified: true });
         setShowPanForm(false);
         toast.success('PAN verified successfully! Name updated from PAN.');
 
@@ -336,11 +337,10 @@ export default function UserProfile() {
     try {
       const response = await api.post('/kyc/verify-bank', {
         id_number: bankAccountNumber,
-        ifsc: bankIfscCode
+        ifsc: bankIfscCode,
+        purpose: 'personal_kyc',
       });
       if (response.success && response.data) {
-        toast.success('Bank account verified successfully!');
-
         // Update user profile with verified bank details
         await api.put('/auth/profile', {
           bank_account_number: bankAccountNumber,
@@ -350,6 +350,7 @@ export default function UserProfile() {
           bank_verified: true,
           bank_data: response.data
         });
+        toast.success('Bank account verified successfully!');
 
         setShowBankForm(false);
 
