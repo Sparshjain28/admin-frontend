@@ -323,6 +323,7 @@ async function fetchDocumentFiles(docs: any[]): Promise<{ file: File; name: stri
     try {
       const res = await fetch(`${API_URL}/documents/${doc.id}/download`, {
         headers,
+        credentials: 'include',
       });
       if (!res.ok) {
         console.warn(`Failed to fetch document ${doc.id}: ${res.status}`);
@@ -670,6 +671,7 @@ export async function shareLoanPDF(loan: LoanData, docs: any[] = []) {
 async function fetchLoanPdfBlob(loanId: string | number): Promise<Blob> {
   const res = await fetch(`${API_URL}/loans/${loanId}/pdf`, {
     headers: getAuthHeaders(),
+    credentials: 'include',
   });
   if (!res.ok) {
     throw new Error(`Failed to generate loan PDF: ${res.status}`);

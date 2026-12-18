@@ -335,24 +335,72 @@ export function DesktopLoansWorkflow() {
     }
   };
 
+  const dedupeDocs = (docs: any[]) =>
+    (Array.isArray(docs) ? docs : []).filter((doc: any, index: number, self: any[]) => {
+      const firstIndex = self.findIndex(d =>
+        d.document_type === doc.document_type &&
+        d.file_name === doc.file_name
+      );
+      return index === firstIndex;
+    });
+
+  const ensureLoanShareBundle = async (loan: any) => {
+    const loanId = String(loan.id);
+    if (shareBundles[loanId]) return shareBundles[loanId];
+    const [freshLoan, freshDocs] = await Promise.all([
+      api.get(`/loans/${loan.id}`),
+      api.get(`/loans/${loan.id}/documents`),
+    ]);
+    const bundle = await prepareLoanShareBundle(freshLoan, dedupeDocs(freshDocs));
+    setShareBundles(current => current[loanId] ? current : { ...current, [loanId]: bundle });
+    return bundle;
+  };
+
+  const ensureDocumentShareBundle = async (loan: any) => {
+    const loanId = String(loan.id);
+    if (documentBundles[loanId]) return documentBundles[loanId];
+    const docs = await api.get(`/loans/${loan.id}/documents`);
+    const bundle = await prepareDocumentShareBundle(dedupeDocs(docs), loanId);
+    setDocumentBundles(current => current[loanId] ? current : { ...current, [loanId]: bundle });
+    return bundle;
+  };
+
+  const downloadFileFallback = (file: File) => {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const handleShareLoan = async (loan: any) => {
     const loanId = String(loan.id);
     setSharingLoanId(loanId);
 
     try {
-      const bundle = shareBundles[loanId];
-      if (!bundle) {
-        toast.info('Saved PDF is still loading. Please try again in a moment.');
+      const bundle = await ensureLoanShareBundle(loan);
+      if (!bundle || !bundle.files?.length) {
+        toast.error('Failed to prepare loan PDF');
         return;
       }
 
-      if (!navigator.share) {
-        toast.error('Sharing not available on this device');
-        return;
-      }
+      const canNativeShareFiles = Boolean(
+        navigator.share && (!navigator.canShare || navigator.canShare({ files: bundle.files }))
+      );
 
-      if (navigator.canShare && !navigator.canShare({ files: bundle.files })) {
-        toast.error('This device cannot share the prepared PDF');
+      if (!canNativeShareFiles) {
+        let copied = false;
+        try {
+          await navigator.clipboard.writeText(bundle.text);
+          copied = true;
+        } catch {}
+        downloadFileFallback(bundle.files[0]);
+        toast.success(copied
+          ? 'PDF downloaded & share message copied to clipboard!'
+          : 'PDF downloaded! You can now share the file directly.');
         return;
       }
 
@@ -364,7 +412,7 @@ export function DesktopLoansWorkflow() {
       });
       toast.success('Shared PDF!');
     } catch (error: any) {
-if (error?.name === 'AbortError') {
+      if (error?.name === 'AbortError') {
         toast.info('Sharing cancelled');
       } else {
         toast.error(error?.message || 'Failed to share loan application');
@@ -381,52 +429,36 @@ if (error?.name === 'AbortError') {
     const loanId = String(loan.id);
     if (!shareBundles[loanId]) {
       try {
-        const freshLoan = await api.get(`/loans/${loan.id}`);
-        const freshDocs = await api.get(`/loans/${loan.id}/documents`);
-        const uniqueDocs = freshDocs.filter((doc: any, index: number, self: any[]) => {
-          const firstIndex = self.findIndex(d =>
-            d.document_type === doc.document_type &&
-            d.file_name === doc.file_name
-          );
-          return index === firstIndex;
-        });
-        const bundle = await prepareLoanShareBundle(freshLoan, uniqueDocs);
-        setShareBundles(current => current[loanId] ? current : { ...current, [loanId]: bundle });
+        await ensureLoanShareBundle(loan);
       } catch (error) {
-}
+        console.error('Failed to preload loan PDF bundle:', error);
+      }
     }
 
     if (!documentBundles[loanId]) {
       try {
-        const docs = await api.get(`/loans/${loan.id}/documents`);
-        const uniqueDocs = docs.filter((doc: any, index: number, self: any[]) => {
-          const firstIndex = self.findIndex(d =>
-            d.document_type === doc.document_type &&
-            d.file_name === doc.file_name
-          );
-          return index === firstIndex;
-        });
-        const bundle = await prepareDocumentShareBundle(uniqueDocs, loanId);
-        setDocumentBundles(current => current[loanId] ? current : { ...current, [loanId]: bundle });
+        await ensureDocumentShareBundle(loan);
       } catch (error) {
-}
+        console.error('Failed to preload loan document bundle:', error);
+      }
     }
   };
 
   const handleShareDocs = async (loan: any) => {
     const loanId = String(loan.id);
-    const bundle = documentBundles[loanId];
-    if (!bundle) {
-      toast.info('Images are still loading. Please try again in a moment.');
-      return;
-    }
-
-    if (!navigator.share) {
-      toast.error('Sharing not available on this device');
-      return;
-    }
-
+    setSharingLoanId(loanId);
     try {
+      const bundle = await ensureDocumentShareBundle(loan);
+      if (!bundle || !bundle.files?.length) {
+        toast.info('No shareable images found for this loan.');
+        return;
+      }
+
+      if (!navigator.share) {
+        toast.error('Sharing not available on this device');
+        return;
+      }
+
       if (navigator.canShare && !navigator.canShare({ files: bundle.files })) {
         toast.error('This device cannot share the prepared images');
         return;
@@ -440,11 +472,13 @@ if (error?.name === 'AbortError') {
       });
       toast.success(`Shared ${bundle.docCount} images!`);
     } catch (error: any) {
-if (error?.name === 'AbortError') {
+      if (error?.name === 'AbortError') {
         toast.info('Sharing cancelled');
       } else {
         toast.error(error?.message || 'Failed to share images');
       }
+    } finally {
+      setSharingLoanId(current => current === loanId ? null : current);
     }
   };
 
@@ -1281,70 +1315,14 @@ if (error?.name === 'AbortError') {
                           </button>
                           <div className="absolute right-0 mt-1 w-40 bg-card border border-border rounded-lg shadow-lg opacity-0 invisible group-hover/share:opacity-100 group-hover/share:visible transition-all z-50">
                             <button
-                              onClick={async () => {
-                                const loanId = String(loan.id);
-                                const bundle = shareBundles[loanId];
-                                if (!bundle) {
-                                  toast.info('Loading PDF…');
-                                  return;
-                                }
-                                if (!navigator.share) {
-                                  toast.error('Sharing not available');
-                                  return;
-                                }
-                                try {
-                                  if (navigator.canShare && !navigator.canShare({ files: bundle.files })) {
-                                    toast.error('Cannot share on this device');
-                                    return;
-                                  }
-                                  try { await navigator.clipboard.writeText(bundle.text); toast.success('Message copied to clipboard! You can paste it when sharing.'); } catch(e){}
-                                  await navigator.share({
-                                    title: bundle.title,
-                                    text: bundle.text,
-                                    files: bundle.files,
-                                  });
-                                  toast.success('Shared PDF!');
-                                } catch (error: any) {
-                                  if (error?.name !== 'AbortError') {
-                                    toast.error(error?.message || 'Failed to share');
-                                  }
-                                }
-                              }}
+                              onClick={() => void handleShareLoan(loan)}
                               className="w-full text-left px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted/50 flex items-center gap-2 border-b border-border/50"
                             >
                               <Share2 size={10} className="text-blue-500" />
                               Share PDF
                             </button>
                             <button
-                              onClick={async () => {
-                                const loanId = String(loan.id);
-                                const bundle = documentBundles[loanId];
-                                if (!bundle) {
-                                  toast.info('Loading documents…');
-                                  return;
-                                }
-                                if (!navigator.share) {
-                                  toast.error('Sharing not available');
-                                  return;
-                                }
-                                try {
-                                  if (navigator.canShare && !navigator.canShare({ files: bundle.files })) {
-                                    toast.error('Cannot share on this device');
-                                    return;
-                                  }
-                                  try { await navigator.clipboard.writeText(bundle.text); toast.success('Message copied to clipboard! You can paste it when sharing.'); } catch(e){}
-                                  await navigator.share({
-                                    title: bundle.title,
-                                    text: bundle.text,
-                                    files: bundle.files,
-                                  });
-                                  toast.success(`Shared ${bundle.docCount} documents!`);
-                                } catch (error: any) {
-                                  if (error?.name !== 'AbortError') {
-                                    toast.error(error?.message || 'Failed to share');
-                                  }
-                                }
-                              }}
+                              onClick={() => void handleShareDocs(loan)}
                               className="w-full text-left px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted/50 flex items-center gap-2 border-b border-border/50"
                             >
                               <FileText size={10} className="text-green-500" />

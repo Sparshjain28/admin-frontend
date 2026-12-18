@@ -837,63 +837,77 @@ export default function LoanDetail() {
     }
   };
 
+  const downloadFileFallback = (file: File) => {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const handleShareAll = async () => {
+    let activeBundle = shareBundle;
     try {
-      if (!shareBundle) {
-        toast.info(shareBundleLoading ? 'Loading saved PDF…' : 'Saved PDF is still loading. Please try again in a moment.');
+      if (!activeBundle) {
+        if (!loan) {
+          toast.error('Loan details are not loaded yet.');
+          return;
+        }
+        setShareBundleLoading(true);
+        try {
+          activeBundle = await prepareLoanShareBundle(loan, documents as any[]);
+          setShareBundle(activeBundle);
+        } finally {
+          setShareBundleLoading(false);
+        }
+      }
+
+      const canNativeShareFiles = Boolean(
+        navigator.share && (!navigator.canShare || navigator.canShare({ files: activeBundle.files }))
+      );
+
+      if (!canNativeShareFiles) {
+        let copied = false;
+        try {
+          await navigator.clipboard.writeText(activeBundle.text);
+          copied = true;
+        } catch {}
+        if (activeBundle.files?.[0]) {
+          downloadFileFallback(activeBundle.files[0]);
+        }
+        toast.success(copied
+          ? 'PDF downloaded & share message copied to clipboard!'
+          : 'PDF downloaded! You can now share the file directly.');
         return;
       }
 
-      if (navigator.share) {
-        const shareData: ShareData = {
-          title: shareBundle.title,
-          text: shareBundle.text,
-          files: shareBundle.files,
-        };
-
-        try {
-          await navigator.clipboard.writeText(shareBundle.text);
-          toast.success('Message copied to clipboard! Paste it when sending.');
-        } catch (e) {
-          // ignore
-        }
-
-        if (navigator.canShare && !navigator.canShare(shareData)) {
-          const textOnly: ShareData = { title: shareBundle.title, text: shareBundle.text };
-          if (navigator.canShare && navigator.canShare(textOnly)) {
-            await navigator.share(textOnly);
-            toast.success('Shared successfully!');
-            return;
-          }
-          try {
-            await navigator.clipboard.writeText(shareBundle.text);
-            toast.success('Message copied to clipboard! You can paste it when sharing.');
-          } catch (e) {
-            toast.info('Share not supported on this device.');
-          }
-          return;
-        }
-
-        await navigator.share(shareData);
-        toast.success('Shared PDF!');
-      } else {
-        try {
-          await navigator.clipboard.writeText(shareBundle.text);
-          toast.success('Message copied to clipboard! You can paste it in WhatsApp or any app.');
-        } catch (e) {
-          window.prompt('Copy this message:', shareBundle.text);
-        }
+      try {
+        await navigator.clipboard.writeText(activeBundle.text);
+        toast.success('Message copied to clipboard! Paste it when sending.');
+      } catch (e) {
+        // ignore
       }
+
+      await navigator.share({
+        title: activeBundle.title,
+        text: activeBundle.text,
+        files: activeBundle.files,
+      });
+      toast.success('Shared PDF!');
     } catch (error: any) {
       console.error('Share error:', error);
       if (error?.name === 'AbortError') {
         toast.info('Sharing cancelled');
-      } else if (error?.name === 'NotAllowedError') {
+      } else if (error?.name === 'NotAllowedError' && activeBundle) {
+        if (activeBundle.files?.[0]) downloadFileFallback(activeBundle.files[0]);
         try {
-          await navigator.clipboard.writeText(shareBundle.text);
-          toast.success('Message copied to clipboard!');
+          await navigator.clipboard.writeText(activeBundle.text);
+          toast.success('PDF downloaded & message copied to clipboard!');
         } catch (e) {
-          window.prompt('Copy this message:', shareBundle.text);
+          toast.success('PDF downloaded!');
         }
       } else {
         toast.error(error?.message || 'Failed to share loan application');
