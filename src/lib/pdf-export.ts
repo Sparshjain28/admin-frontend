@@ -554,6 +554,7 @@ export function getShareMessageText(loan: LoanData, docIds: string = ''): string
   const advisorName = loan.created_by_name || loan.assigned_to_name || 'N/A';
 
   let lines = [
+    `•  Application No: ${loan.loan_number || 'N/A'}`,
     `•  Customer Name: ${customerName}`,
     `•  Mobile Number: ${mobile}`,
     `•  Case Type: ${caseType}`,
