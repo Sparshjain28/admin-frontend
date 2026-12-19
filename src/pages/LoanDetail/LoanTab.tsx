@@ -231,11 +231,16 @@ export default function LoanTab({
         <div>
           <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mb-1">Remarks / Comments</p>
           <p className="text-sm font-semibold text-foreground whitespace-pre-wrap">
-            {l.remark
-              || (l.application_stage === 'CANCELLED' ? l.cancellation_remarks : null)
-              || (l.application_stage === 'REJECTED' ? l.rejection_remarks : null)
-              || (l.application_stage === 'REWORK' ? l.rework_remarks : null)
-              || '—'}
+            {(() => {
+              const st = String(l.application_stage || '').toUpperCase();
+              const sr =
+                st === 'REWORK' ? l.rework_remarks :
+                st === 'REJECTED' ? l.rejection_remarks :
+                st === 'CANCELLED' ? l.cancellation_remarks :
+                st === 'APPROVED' ? l.approval_remarks :
+                null;
+              return [...new Set([sr, l.remark].map((v: any) => (v == null ? '' : String(v).trim())).filter(Boolean))].join(' | ') || '—';
+            })()}
           </p>
         </div>
       </Card>

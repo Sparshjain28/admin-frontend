@@ -599,6 +599,11 @@ export function DesktopLoansWorkflow() {
           'Team Leader Name': l.team_leader_name || '',
           'BM/ dsa name': l.branch_dsa_manager_name || l.branch_manager_name || '',
           'Sales Manager': l.sales_manager_name || '',
+          'Remarks / Comments': (() => {
+            const st = String(l.application_stage || '').toUpperCase();
+            const sr = st === 'REWORK' ? l.rework_remarks : st === 'REJECTED' ? l.rejection_remarks : st === 'CANCELLED' ? l.cancellation_remarks : st === 'APPROVED' ? l.approval_remarks : null;
+            return [...new Set([sr, l.remark].map((v: any) => (v == null ? '' : String(v).trim())).filter(Boolean))].join(' | ');
+          })(),
         };
       });
 

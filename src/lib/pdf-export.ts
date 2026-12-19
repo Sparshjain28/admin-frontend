@@ -162,6 +162,11 @@ function buildLoanHTML(loan: LoanData): string {
   ${sectionTitle('&#127974;', 'Lender Details')}
   ${row4('Lender', fmt(loan.financier_name || loan.selected_financier || loan.bank_name), 'Branch', fmt(loan.financier_branch_name), 'Sales Manager', fmt(loan.financier_executive_name), 'SM Mobile', fmt(loan.financier_executive_mobile))}
   ${row4('Area Manager', fmt(loan.financier_area_manager_name), 'AM Mobile', fmt(loan.financier_area_manager_mobile), 'Loan Amount Required', fmtCur(loan.loan_amount), 'Case Type', fmt(loan.case_type))}
+  <tr><td class="lbl">Remarks / Comments</td><td class="val" colspan="7">${fmt((() => {
+    const st = String(loan.application_stage || '').toUpperCase();
+    const sr = st === 'REWORK' ? loan.rework_remarks : st === 'REJECTED' ? loan.rejection_remarks : st === 'CANCELLED' ? loan.cancellation_remarks : st === 'APPROVED' ? loan.approval_remarks : null;
+    return [...new Set([sr, loan.remark].map((v: any) => (v == null ? '' : String(v).trim())).filter(Boolean))].join(' | ');
+  })())}</td></tr>
 
   ${loan.application_stage === 'APPROVED' || loan.application_stage === 'DISBURSED' || loan.application_stage === 'CANCELLED' || loan.status === 'approved' || loan.status === 'disbursed' || loan.status === 'cancelled' ? `
   ${sectionTitle('&#128203;', 'Deductions & Disbursement')}
