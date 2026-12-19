@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { isNotFoundError } from '@/lib/resourceUrl';
+import NotFound from './NotFound';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowLeft, FileText, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -67,7 +69,7 @@ export default function LoanPaymentRequest() {
       }
     },
     enabled: Boolean(id),
-    retry: 1,
+    retry: (count, err) => !isNotFoundError(err) && count < 1,
   });
 
   useEffect(() => {
@@ -173,6 +175,10 @@ export default function LoanPaymentRequest() {
         </div>
       </div>
     );
+  }
+
+  if (isError && isNotFoundError(error)) {
+    return <NotFound />;
   }
 
   if (isError || !data) {

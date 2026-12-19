@@ -8,6 +8,7 @@ import {
   PieChart, Pie, Cell, BarChart, Bar, Legend, LabelList
 } from 'recharts';
 import { useNavigate, Navigate } from 'react-router-dom';
+import { getLoanUrlId } from '@/lib/resourceUrl';
 import { downloadDashboardPDF } from '@/lib/dashboard-pdf-export';
 import Navbar from '@/components/Navbar';
 import { ScrollSection } from '@/components/ScrollSection';
@@ -516,7 +517,7 @@ export default function Dashboard() {
               burstTableData.SUBMITTED?.map((loan: any) => (
                 <div
                   key={loan.id}
-                  onClick={() => navigate(`/loans/${loan.id}`)}
+                  onClick={() => navigate(`/loans/${getLoanUrlId(loan)}`)}
                   className="border-b border-border/30 hover:bg-muted/30 transition-colors cursor-pointer p-3"
                 >
                   <div className="flex items-center justify-between">
@@ -555,7 +556,7 @@ export default function Dashboard() {
               burstTableData.LOGIN?.map((loan: any) => (
                 <div
                   key={loan.id}
-                  onClick={() => navigate(`/loans/${loan.id}`)}
+                  onClick={() => navigate(`/loans/${getLoanUrlId(loan)}`)}
                   className="border-b border-border/30 hover:bg-muted/30 transition-colors cursor-pointer p-3"
                 >
                   <div className="flex items-center justify-between">
@@ -594,7 +595,7 @@ export default function Dashboard() {
               burstTableData.IN_PROCESS?.map((loan: any) => (
                 <div
                   key={loan.id}
-                  onClick={() => navigate(`/loans/${loan.id}`)}
+                  onClick={() => navigate(`/loans/${getLoanUrlId(loan)}`)}
                   className="border-b border-border/30 hover:bg-muted/30 transition-colors cursor-pointer p-3"
                 >
                   <div className="flex items-center justify-between">

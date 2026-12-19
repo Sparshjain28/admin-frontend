@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { getLeadUrlId } from '@/lib/resourceUrl';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, API_URL, getAuthHeaders } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -477,7 +478,7 @@ toast.error(error.message || 'Failed to search leads');
             <div
               key={lead.id}
               className="bg-card w-full shadow-sm hover:shadow-md border border-border/50 rounded-2xl overflow-hidden active:scale-[0.99] transition-all duration-200"
-              onClick={() => navigate(`/leads/${lead.id}`)}
+              onClick={() => navigate(`/leads/${getLeadUrlId(lead)}`)}
             >
               <div className="p-5">
                 <div className="flex items-center justify-between mb-4">
@@ -538,7 +539,7 @@ toast.error(error.message || 'Failed to search leads');
               {/* Action Buttons */}
               <div className="grid grid-cols-2 divide-x divide-border/30 bg-muted/30 border-t border-border/30" onClick={e => e.stopPropagation()}>
                 <button
-                  onClick={() => navigate(`/leads/${lead.id}`)}
+                  onClick={() => navigate(`/leads/${getLeadUrlId(lead)}`)}
                   className="py-3 flex items-center justify-center gap-2 text-xs font-bold text-primary hover:bg-primary/5 transition-colors"
                 >
                   <Eye size={14} /> View
@@ -631,7 +632,7 @@ toast.error(error.message || 'Failed to search leads');
                     <td className="py-4 px-4">
                       <div className="flex items-center justify-end gap-1 px-1">
                         <button
-                          onClick={() => navigate(`/leads/${lead.id}`)}
+                          onClick={() => navigate(`/leads/${getLeadUrlId(lead)}`)}
                           className="p-2 rounded-lg hover:bg-primary/10 text-primary transition-all hover:scale-110"
                           title="View Details"
                         >

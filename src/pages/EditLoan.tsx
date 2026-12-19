@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { isNotFoundError, isUuid } from '@/lib/resourceUrl';
+import NotFound from './NotFound';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { CAR_MAKES, calculateEMI, formatCurrency } from '@/lib/mock-data';
@@ -379,17 +381,24 @@ export default function EditLoan() {
     enabled: ['admin', 'manager', 'sales_manager', 'branch_manager', 'team_leader', 'dsa'].includes(user?.role || '')
   });
 
-  const { data: loanData, isLoading } = useQuery({
+  const { data: loanData, isLoading, error: loanError } = useQuery({
     queryKey: ['loan', id],
     queryFn: async () => {
       const response = await fetch(`${API_URL}/loans/${id}`, {
         headers: getAuthHeaders()
       });
-      if (!response.ok) throw new Error('Failed to fetch loan');
+      if (!response.ok) throw new Error(`Failed to fetch loan (${response.status})`);
       return await response.json();
     },
     enabled: !!id,
+    retry: (count, err) => !isNotFoundError(err) && count < 1,
   });
+
+  useEffect(() => {
+    if (loanData?.public_id && isUuid(loanData.public_id) && id && id !== loanData.public_id) {
+      navigate(`/loans/edit/${loanData.public_id}${window.location.search}`, { replace: true });
+    }
+  }, [loanData?.public_id, id, navigate]);
 
   // Fetch existing documents for this loan
   const { data: existingDocuments = [] } = useQuery({
@@ -1019,6 +1028,10 @@ export default function EditLoan() {
 
   if (isLoading) {
     return <div className="py-8 text-center text-muted-foreground text-sm">Loading loan details…</div>;
+  }
+
+  if (isNotFoundError(loanError) || !loanData) {
+    return <NotFound />;
   }
 
   const inputClass = "w-full px-3 py-2 text-xs rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-accent/20 focus:border-accent transition-all";

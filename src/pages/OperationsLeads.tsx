@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
+import { getLoanUrlId } from "@/lib/resourceUrl";
 import { useAuth } from "@/contexts/AuthContext";
 import { api, API_URL, getAuthHeaders } from "@/lib/api";
 import {
@@ -688,7 +689,7 @@ setBillError(error.message || "Failed to map bill number and create payment requ
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      navigate(`/ops/loans/${loan.id}`);
+                      navigate(`/ops/loans/${getLoanUrlId(loan)}`);
                     }}
                     className="w-full flex items-center justify-center gap-2 py-2 bg-accent text-accent-foreground rounded-lg text-xs font-semibold hover:opacity-90 transition-opacity"
                   >
@@ -1019,7 +1020,7 @@ Created By                    </th>
                             </button>
                           )}
                           <button
-                            onClick={() => navigate(`/ops/loans/${loan.id}`)}
+                            onClick={() => navigate(`/ops/loans/${getLoanUrlId(loan)}`)}
                             className="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-accent text-accent-foreground rounded text-[9px] font-semibold hover:opacity-90 transition-opacity"
                           >
                              View

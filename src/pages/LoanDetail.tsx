@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
+import { getLoanUrlId, isNotFoundError, isUuid } from '@/lib/resourceUrl';
+import NotFound from './NotFound';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { api, API_URL, getAuthHeaders } from '@/lib/api';
@@ -122,7 +124,14 @@ export default function LoanDetail() {
     queryKey: ['loan', id],
     queryFn: () => api.get(`/loans/${id}`),
     enabled: !!id,
+    retry: (count, err) => !isNotFoundError(err) && count < 1,
   });
+
+  useEffect(() => {
+    if (loan?.public_id && isUuid(loan.public_id) && id && id !== loan.public_id) {
+      navigate(`/loans/${loan.public_id}${window.location.search}`, { replace: true });
+    }
+  }, [loan?.public_id, id, navigate]);
 
   const { data: reworkHistoryData } = useQuery({
     queryKey: ['loan-rework-history', id],
@@ -982,6 +991,10 @@ export default function LoanDetail() {
 
   if (isLoading) return <div className="py-20 text-center text-muted-foreground">Loading…</div>;
 
+  if (isNotFoundError(error) || (!error && !loan)) {
+    return <NotFound />;
+  }
+
   if (error) {
     console.error('Loan detail error:', error);
     return (
@@ -1444,12 +1457,12 @@ export default function LoanDetail() {
               </button>
             )}
             {!isExecutive && ['APPROVED', 'DISBURSED'].includes((loan as any).application_stage) && (
-              <button onMouseEnter={preloadFolioLedger} onPointerEnter={preloadFolioLedger} onClick={() => navigate(`/loans/${loan.id}/payments`)} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-green-600 text-white rounded-xl text-xs font-bold whitespace-nowrap shadow-sm active:scale-95 transition-all border border-transparent">
+              <button onMouseEnter={preloadFolioLedger} onPointerEnter={preloadFolioLedger} onClick={() => navigate(`/loans/${getLoanUrlId(loan)}/payments`)} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-green-600 text-white rounded-xl text-xs font-bold whitespace-nowrap shadow-sm active:scale-95 transition-all border border-transparent">
                 <IndianRupee size={12} /> RC Limits
               </button>
             )}
             {isAdmin && (
-              <button onClick={() => navigate(`/loans/edit/${loan.id}`)} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-blue-500 text-white rounded-xl text-xs font-bold whitespace-nowrap shadow-sm active:scale-95 transition-all border border-transparent">
+              <button onClick={() => navigate(`/loans/edit/${getLoanUrlId(loan)}`)} className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-blue-500 text-white rounded-xl text-xs font-bold whitespace-nowrap shadow-sm active:scale-95 transition-all border border-transparent">
                 <Edit2 size={12} /> Edit
               </button>
             )}
@@ -1651,7 +1664,7 @@ export default function LoanDetail() {
               <button
                 onMouseEnter={preloadFolioLedger}
                 onPointerEnter={preloadFolioLedger}
-                onClick={() => navigate(`/loans/${loan.id}/payments`)}
+                onClick={() => navigate(`/loans/${getLoanUrlId(loan)}/payments`)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-green-500 bg-card text-xs font-medium text-green-600 dark:text-green-400 hover:bg-green-500/10 transition-colors"
                 title="RC Limits"
               >
@@ -1752,7 +1765,7 @@ export default function LoanDetail() {
           )}
           {isAdmin && (
             <button
-              onClick={() => navigate(`/loans/edit/${loan.id}`)}
+              onClick={() => navigate(`/loans/edit/${getLoanUrlId(loan)}`)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-card text-xs font-medium text-foreground hover:bg-blue-500/10 hover:border-blue-500 transition-colors"
             >
               <Edit2 size={14} className="text-blue-500" />

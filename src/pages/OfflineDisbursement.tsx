@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { getLoanUrlId } from '@/lib/resourceUrl';
 import { cn } from '@/lib/utils';
 import { HierarchyDropdown } from '@/components/HierarchyDropdown';
 import { API_URL, getAuthHeaders } from '@/lib/api';
@@ -548,7 +549,7 @@ export default function OfflineDisbursement() {
     },
     onSuccess: (data) => {
       toast.success(`Disbursement successful! Loan ID: ${data.loan_number}`);
-      navigate(`/loans/${data.id}`);
+      navigate(`/loans/${getLoanUrlId(data)}`);
     },
     onError: (err: any) => {
       toast.error(`Error: ${err.message}`);

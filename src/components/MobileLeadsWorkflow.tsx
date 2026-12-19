@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
+import { getLoanUrlId } from "@/lib/resourceUrl";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -484,7 +485,7 @@ export default function MobileLeadsWorkflow() {
                           Connect with Customer
                         </a>
                         <button
-                          onClick={() => navigate(`/loans/${loan.id}`)}
+                          onClick={() => navigate(`/loans/${getLoanUrlId(loan)}`)}
                           className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-[10px] font-bold shadow-sm"
                         >
                           View Detail

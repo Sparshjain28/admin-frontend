@@ -15,6 +15,7 @@ interface Notification {
   message: string;
   notification_type: string;
   related_id: string | number | null;
+  related_public_id?: string | null;
   related_type: string | null;
   is_read: boolean;
   created_at: string;
@@ -211,8 +212,8 @@ export default function NotificationBell() {
                 const Icon = config.icon;
                 const metaLink = safeMetaLink(n.metadata?.link);
                 const linkTo = metaLink
-                  || (n.related_type === 'loan' ? `/loans/${n.related_id}`
-                  : n.related_type === 'lead' ? `/leads/${n.related_id}`
+                  || (n.related_type === 'loan' ? `/loans/${n.related_public_id || n.related_id}`
+                  : n.related_type === 'lead' ? `/leads/${n.related_public_id || n.related_id}`
                   : null);
                 const linkLabel = metaLink ? (n.metadata?.link_label || 'Open') : 'View Lead';
                 return (

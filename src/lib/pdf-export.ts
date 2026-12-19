@@ -562,7 +562,7 @@ export function getShareMessageText(loan: LoanData, docIds: string = ''): string
 
   lines.push('');
   lines.push(`To download all documents, please click here:`);
-  lines.push(`https://app.finonest.com/download-documents/${loan.id || ''}${docIds ? `?ids=${docIds}` : ''}`);
+  lines.push(`https://app.finonest.com/download-documents/${loan.public_id || loan.id || ''}${docIds ? `?ids=${docIds}` : ''}`);
   
   lines.push('');
   lines.push('For more details, contact Finonest India team.');

@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { getLoanUrlId } from '@/lib/resourceUrl';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { api, API_URL, getAuthHeaders } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -1051,7 +1052,7 @@ export function DesktopLoansWorkflow() {
             {paginatedLoans.map((loan: any) => (
             <div
               key={loan.id}
-              onClick={() => navigate(`/loans/${loan.id}`)}
+              onClick={() => navigate(`/loans/${getLoanUrlId(loan)}`)}
               className="bg-card w-full shadow-sm hover:shadow-md border border-border/50 rounded-2xl overflow-hidden p-5 active:scale-[0.99] transition-all duration-200 cursor-pointer"
             >
               <div className="flex items-start justify-between mb-3">
@@ -1094,7 +1095,7 @@ export function DesktopLoansWorkflow() {
                 {canEditLoan && (
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => navigate(`/loans/edit/${loan.id}`)}
+                    onClick={() => navigate(`/loans/edit/${getLoanUrlId(loan)}`)}
                     className="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border border-border bg-background text-xs font-semibold text-foreground hover:bg-blue-500/10 transition-colors"
                   >
                     <Edit2 size={14} className="text-blue-500" /> Edit
@@ -1262,7 +1263,7 @@ export function DesktopLoansWorkflow() {
               </thead>
               <tbody>
                 {paginatedLoans.map((loan: any) => (
-                  <tr key={loan.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors group cursor-pointer" onClick={() => navigate(`/loans/${loan.id}`)}>
+                  <tr key={loan.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors group cursor-pointer" onClick={() => navigate(`/loans/${getLoanUrlId(loan)}`)}>
                     <td className="py-2.5 pr-1 pl-4 whitespace-nowrap w-[110px] min-w-[110px]">
                       <p className="font-mono text-[10px] text-primary font-semibold">{loan.loan_number || loan.id}</p>
                       <p className="text-[9px] text-muted-foreground">
@@ -1350,7 +1351,7 @@ export function DesktopLoansWorkflow() {
 
                         {canEditLoan && (
                           <button
-                            onClick={() => navigate(`/loans/edit/${loan.id}`)}
+                            onClick={() => navigate(`/loans/edit/${getLoanUrlId(loan)}`)}
                             className="p-1 rounded-md border border-border bg-card text-xs font-medium text-foreground hover:bg-blue-500/10 transition-colors" title="Edit Loan">
                             <Edit2 size={11} className="text-blue-500" />
                           </button>

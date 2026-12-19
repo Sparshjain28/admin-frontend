@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { API_URL, getAuthHeaders } from '@/lib/api';
 import { useNavigate } from 'react-router-dom';
+import { getLoanUrlId } from '@/lib/resourceUrl';
 import {
   FileText, Search, RefreshCw, Layers, Clock, AlertCircle,
   Filter, Sparkles
@@ -96,7 +97,7 @@ export default function LoanOperationsDashboard() {
       }
       return updated;
     });
-    navigate(`/loans/${loan.id}`);
+    navigate(`/loans/${getLoanUrlId(loan)}`);
   };
 
   // Timer elapsed display
@@ -364,7 +365,7 @@ export default function LoanOperationsDashboard() {
                     filteredLogin.map((loan: any) => (
                       <div
                         key={loan.id}
-                        onClick={() => navigate(`/loans/${loan.id}`)}
+                        onClick={() => navigate(`/loans/${getLoanUrlId(loan)}`)}
                         className="border-b border-border/30 hover:bg-muted/30 transition-colors cursor-pointer p-3 group"
                       >
                         <div className="flex items-center justify-between">
@@ -406,7 +407,7 @@ export default function LoanOperationsDashboard() {
                     filteredInProcess.map((loan: any) => (
                       <div
                         key={loan.id}
-                        onClick={() => navigate(`/loans/${loan.id}`)}
+                        onClick={() => navigate(`/loans/${getLoanUrlId(loan)}`)}
                         className="border-b border-border/30 hover:bg-muted/30 transition-colors cursor-pointer p-3 group"
                       >
                         <div className="flex items-center justify-between">

@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
+import { getLeadUrlId, getLoanUrlId, isNotFoundError, isUuid } from '@/lib/resourceUrl';
+import NotFound from './NotFound';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase, API_URL, getAuthHeaders } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -73,7 +75,14 @@ throw error;
       }
     },
     enabled: !!id,
+    retry: (count, err) => !isNotFoundError(err) && count < 1,
   });
+
+  useEffect(() => {
+    if (lead?.public_id && isUuid(lead.public_id) && id && id !== lead.public_id) {
+      navigate(`/leads/${lead.public_id}${window.location.search}`, { replace: true });
+    }
+  }, [lead?.public_id, id, navigate]);
 
   const cloneMutation = useMutation({
     mutationFn: async (newFinancierId?: number) => {
@@ -92,7 +101,7 @@ throw error;
       toast.success('Lead successfully cloned for reapplication!');
       queryClient.invalidateQueries({ queryKey: ['leads'] });
       setShowReapplyModal(false);
-      navigate(`/leads/${data.leadId}`);
+      navigate(`/leads/${getLeadUrlId(data)}`);
     },
     onError: (err: any) => {
       toast.error(err.message || 'Error cloning lead');
@@ -148,6 +157,10 @@ Finonest India`;
   const labelClass = "block text-xs font-medium text-foreground/70 mb-1";
 
   if (isLoading) return <div className="py-20 text-center text-muted-foreground">Loading…</div>;
+
+  if (isNotFoundError(error) || (!error && !lead)) {
+    return <NotFound />;
+  }
 
   if (error) {
 return (
@@ -245,7 +258,7 @@ return (
               </button>
               {lead.is_converted_to_loan && lead.loan_application_status && (
                 <button
-                  onClick={() => navigate(`/loans/${lead.loan_application_status.loan_id}`)}
+                  onClick={() => navigate(`/loans/${getLoanUrlId(lead.loan_application_status)}`)}
                   className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-bold whitespace-nowrap shadow-sm active:scale-95 transition-all duration-150"
                 >
                   <ExternalLink size={12} /> View Loan
@@ -306,7 +319,7 @@ return (
               </div>
             </div>
             <button
-              onClick={() => navigate(`/loans/${lead.loan_application_status.loan_id}`)}
+              onClick={() => navigate(`/loans/${getLoanUrlId(lead.loan_application_status)}`)}
               className="shrink-0 flex items-center gap-1.5 px-3 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors"
             >
               <ExternalLink size={13} /> View Loan
@@ -486,7 +499,7 @@ return (
             isOpen={true}
             onClose={() => setShowStageModal(false)}
             currentStage={(lead.application_stage as ApplicationStage) || 'SUBMITTED'}
-            leadId={Number(id)}
+            leadId={lead.id}
             onStageUpdate={handleStageUpdate}
           />
         )}
@@ -505,10 +518,10 @@ return (
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
               <div className="lg:col-span-1">
-                <DocumentUpload leadId={Number(id)} />
+                <DocumentUpload leadId={lead.id} />
               </div>
               <div className="lg:col-span-2">
-                <DocumentList leadId={Number(id)} />
+                <DocumentList leadId={lead.id} />
               </div>
             </div>
           </section>
