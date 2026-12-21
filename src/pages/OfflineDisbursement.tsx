@@ -8,6 +8,11 @@ import { useNavigate } from 'react-router-dom';
 import { getLoanUrlId } from '@/lib/resourceUrl';
 import { cn } from '@/lib/utils';
 import { HierarchyDropdown } from '@/components/HierarchyDropdown';
+import RcUploadFallback, { type RcOcrResult } from '@/components/RcUploadFallback';
+
+const FUEL_OPTIONS = ['PETROL', 'DIESEL', 'CNG', 'ELECTRIC'];
+const OWNER_LABELS = ['', 'First Owner', 'Second Owner', 'Third Owner', 'Fourth Owner'];
+const asText = (v: unknown) => (v == null ? '' : String(v).trim());
 import { API_URL, getAuthHeaders } from '@/lib/api';
 
 export default function OfflineDisbursement() {
@@ -56,6 +61,9 @@ export default function OfflineDisbursement() {
   const [isVehicleFetched, setIsVehicleFetched] = useState(false);
   const [challans, setChallans] = useState<any[]>([]);
   const [lastSearchedRc, setLastSearchedRc] = useState('');
+  // RC API failed -> offer RC upload (OCR) or manual entry. 'ocr'/'manual' keep every vehicle field editable.
+  const [showRcUpload, setShowRcUpload] = useState(false);
+  const [vehicleSource, setVehicleSource] = useState<'api' | 'ocr' | 'manual' | null>(null);
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -411,6 +419,55 @@ export default function OfflineDisbursement() {
     setIsVehicleFetched(true);
   };
 
+  // Only a real yyyy-mm-dd goes into a date input; anything OCR could not parse stays blank for manual entry.
+  const asDateInput = (v: unknown) => {
+    const d = convertDate(asText(v));
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
+  };
+
+  const applyRcOcr = ({ details: d, readRegistrationNumber, numberMismatch }: RcOcrResult) => {
+    const fuel = asText(d.fuel_type).toUpperCase();
+    const financier = asText(d.financer);
+    const found: Record<string, string> = {
+      ownerName: asText(d.owner_name),
+      makerDescription: asText(d.maker_description),
+      makerModel: asText(d.maker_model),
+      engineNumber: asText(d.vehicle_engine_number).toUpperCase(),
+      chassisNumber: asText(d.vehicle_chasi_number).toUpperCase(),
+      fuelType: FUEL_OPTIONS.find((f) => fuel.includes(f)) || '',
+      manufacturingDate: asDateInput(d.manufacturing_date || d.manufacturing_date_formatted),
+      insuranceValidDate: asDateInput(d.insurance_upto),
+      puccValidUpto: asDateInput(d.pucc_upto),
+      financier,
+      financedStatus: financier || d.financed === true ? 'Financed' : '',
+      ownershipType: OWNER_LABELS[parseInt(asText(d.owner_number), 10)] || '',
+    };
+    const filled = Object.fromEntries(Object.entries(found).filter(([, v]) => v));
+    const count = Object.keys(filled).length;
+    setFormData((prev) => ({ ...prev, ...filled }));
+    setIsVehicleFetched(false); // OCR can misread, so nothing is locked
+    setVehicleSource('ocr');
+    setShowRcUpload(false);
+    setChallans([]);
+    if (count === 0) {
+      toast.error('Nothing could be read from the RC. Please fill the details manually.');
+      setVehicleSource('manual');
+    } else {
+      toast.success(`${count} field${count > 1 ? 's' : ''} filled from the RC. Please check them and fill the rest manually.`);
+    }
+    if (numberMismatch && readRegistrationNumber) {
+      toast.warning(`The RC shows ${readRegistrationNumber}, but the RC Number entered is ${formData.rcNumber.toUpperCase()}. Please check.`);
+    }
+  };
+
+  const startManualEntry = () => {
+    setShowRcUpload(false);
+    setIsVehicleFetched(false);
+    setVehicleSource('manual');
+    toast.info('Fill the vehicle details manually below.');
+    setTimeout(() => (document.querySelector('input[name="engineNumber"]') as HTMLInputElement | null)?.focus(), 0);
+  };
+
   const autoFetchChallan = async (rcNumber: string) => {
     try {
       let challanRes = await fetch(`${API_URL}/rc-verification/cache/challan/${encodeURIComponent(rcNumber)}`, { headers: auth() });
@@ -460,6 +517,8 @@ export default function OfflineDisbursement() {
         }
         updateVehicleData(liveJson.data.rc_details || liveJson.data);
         vehicleFound = true;
+        setShowRcUpload(false);
+        setVehicleSource('api');
 
         if (liveJson.data.challan_info?.challans) {
           setChallans(liveJson.data.challan_info.challans);
@@ -469,9 +528,11 @@ export default function OfflineDisbursement() {
         }
       } else {
         toast.error(liveJson.error || liveJson.message || 'RC Details not found');
+        setShowRcUpload(true);
       }
     } catch (e: any) {
       toast.error('Failed to fetch RC details');
+      setShowRcUpload(true);
     }
 
     setLoadingSearch(false);
@@ -725,8 +786,23 @@ export default function OfflineDisbursement() {
                   </button>
                 </div>
                 <p className="text-[10px] text-gray-500 mt-1">Checks DB first. Click again to force a live API pull.</p>
+                {vehicleSource === 'ocr' && (
+                  <p className="text-[11px] font-semibold text-amber-700 mt-1">Filled from the RC photo. Please check every field and fill the rest manually.</p>
+                )}
+                {vehicleSource === 'manual' && (
+                  <p className="text-[11px] font-semibold text-gray-600 mt-1">Manual entry: fill the vehicle details below.</p>
+                )}
               </div>
             </div>
+
+            {showRcUpload && (
+              <RcUploadFallback
+                rcNumber={formData.rcNumber}
+                onExtracted={applyRcOcr}
+                onManual={startManualEntry}
+                onClose={() => setShowRcUpload(false)}
+              />
+            )}
 
             <div>
               <label className={labelClass}>Engine Number</label>
