@@ -64,6 +64,7 @@ export default function OfflineDisbursement() {
   // RC API failed -> offer RC upload (OCR) or manual entry. 'ocr'/'manual' keep every vehicle field editable.
   const [showRcUpload, setShowRcUpload] = useState(false);
   const [vehicleSource, setVehicleSource] = useState<'api' | 'ocr' | 'manual' | null>(null);
+  const isRcManualEntry = vehicleSource === 'ocr' || vehicleSource === 'manual';
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -604,7 +605,9 @@ export default function OfflineDisbursement() {
 
       if (!res.ok) {
         const text = await res.text();
-        throw new Error(text || 'Failed to submit loan');
+        let message = text;
+        try { message = JSON.parse(text)?.error || JSON.parse(text)?.message || text; } catch { /* plain text */ }
+        throw new Error(message || 'Failed to submit loan');
       }
       return await res.json();
     },
@@ -655,6 +658,10 @@ export default function OfflineDisbursement() {
 
     if (formData.financedStatus === 'Financed') {
       requiredFields = requiredFields.concat([{ key: 'financier', label: 'Financier' }]);
+    }
+    // RC API did not answer (RC upload or manual entry): PUCC and insurance dates are often not on the RC, so optional.
+    if (isRcManualEntry) {
+      requiredFields = requiredFields.filter((f) => f.key !== 'puccValidUpto' && f.key !== 'insuranceValidDate');
     }
 
     for (const field of requiredFields) {
@@ -839,7 +846,7 @@ export default function OfflineDisbursement() {
               <input type="text" name="insuranceCompany" value={formData.insuranceCompany} onChange={handleChange} placeholder="Company" className={getDisabledClass(isVehicleFetched && !!formData.insuranceCompany)} readOnly={isVehicleFetched && !!formData.insuranceCompany} />
             </div>
             <div>
-              <label className={labelClass}>Insurance Valid Date</label>
+              <label className={labelClass}>Insurance Valid Date{isRcManualEntry && <span className="normal-case font-normal text-gray-400"> (optional)</span>}</label>
               <input type="date" name="insuranceValidDate" value={formData.insuranceValidDate} onChange={handleChange} className={getDisabledClass(isVehicleFetched && !!formData.insuranceValidDate)} readOnly={isVehicleFetched && !!formData.insuranceValidDate} />
             </div>
             <div>
@@ -851,7 +858,7 @@ export default function OfflineDisbursement() {
               <input type="date" name="rtoValidUpto" value={formData.rtoValidUpto} onChange={handleChange} className={inputClass} />
             </div>
             <div>
-              <label className={labelClass}>PUCC Valid Upto</label>
+              <label className={labelClass}>PUCC Valid Upto{isRcManualEntry && <span className="normal-case font-normal text-gray-400"> (optional)</span>}</label>
               <input type="date" name="puccValidUpto" value={formData.puccValidUpto} onChange={handleChange} className={inputClass} />
             </div>
             <div>

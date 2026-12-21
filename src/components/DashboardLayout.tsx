@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   LayoutDashboard, FileText, Users, Building2, UserCheck, BarChart3,
   LogOut, Menu, X, Car, Bell, CreditCard, Shield, ChevronLeft, ChevronRight, MapPin, UserPlus, Settings,
-  Wallet, Receipt, ShieldCheck, Sliders, ChevronDown, ChevronUp, Folder, Copy, Share2, UserCircle, Download, Eye, Calendar, Phone, Database, Zap, Globe, Calculator, Percent, Search
+  Wallet, Receipt, ShieldCheck, Sliders, ChevronDown, ChevronUp, Folder, Copy, Share2, UserCircle, Download, Eye, Calendar, Phone, Database, Zap, Globe, Calculator, Percent, Search, FilePlus
 } from 'lucide-react';
 import MobileBottomNav from './MobileBottomNav';
 import MobilePremiumDrawer from './MobilePremiumDrawer';
@@ -39,8 +39,9 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Leads', path: '/ops/leads', icon: <FileText size={18} />, roles: ['operation_team'] },
   { label: 'API Tools', path: '/ops/api-tools', icon: <Database size={18} />, roles: ['operation_team'] },
   {
-    label: 'Leads & Loans', path: '/loan', icon: <Folder size={18} />, roles: ['admin', 'manager', 'sales_manager', 'loan_operations'],
+    label: 'Leads & Loans', icon: <Folder size={18} />, roles: ['admin', 'manager', 'sales_manager', 'loan_operations'],
     children: [
+      { label: 'Generate New Lead', path: '/loan', icon: <FilePlus size={16} />, roles: ['admin', 'manager', 'sales_manager', 'loan_operations'] },
       { label: 'Leads', path: '/leads-list', icon: <UserPlus size={16} />, roles: ['admin', 'manager', 'sales_manager', 'loan_operations'] },
       { label: 'Loan Apps', path: '/loans', icon: <FileText size={16} />, roles: ['admin', 'manager', 'sales_manager', 'loan_operations'] },
       { label: 'Offline Disbursement', path: '/offline-disbursement', icon: <FileText size={16} />, roles: ['admin', 'sales_manager', 'loan_operations'] },
@@ -277,7 +278,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
         if (!hasPermission(child.permission)) return false;
 
-        if (allowedPaths && child.path && !allowedPaths.has(child.path))
+        if (allowedPaths && child.path && child.path !== '/loan' && !allowedPaths.has(child.path))
           return false;
 
         return true;

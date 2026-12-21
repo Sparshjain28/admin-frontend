@@ -33,7 +33,10 @@ function getPageBreadcrumbs(path: string, userRole?: string): RouteCrumb[] {
 
   // Leads & Loans
   if (path === "/loan") {
-    return [{ label: "Leads & Loans", path: leadsLoansPath }];
+    return [
+      { label: "Leads & Loans", path: leadsLoansPath },
+      { label: "Generate New Lead", path: "/loan" }
+    ];
   }
   if (path === "/leads-list") {
     return [
