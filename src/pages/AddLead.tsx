@@ -2323,14 +2323,6 @@ export default function AddLeadWizard() {
                         </FloatingSelect>
                       )}
 
-                      {form.profile === 'Business' && (
-                        <>
-                          <FloatingInput label="Business Name *" required value={form.businessName} onChange={e => update('businessName', e.target.value)} placeholder="Enter business name" />
-                          <FloatingInput label="Business Type *" required value={form.businessType} onChange={e => update('businessType', e.target.value)} placeholder="Enter business type" />
-                          <FloatingInput label="Business Vintage (Years) *" required type="number" value={form.businessVintage} onChange={e => update('businessVintage', e.target.value)} placeholder="Enter years" max="99" />
-                        </>
-                      )}
-
                       {form.profile === 'Professional' && (
                         <FloatingInput label="Practice Experience (In Yrs) *" required type="number" value={form.practiceExperience} onChange={e => update('practiceExperience', e.target.value)} placeholder="Enter years" max="99" />
                       )}
@@ -3083,9 +3075,18 @@ export default function AddLeadWizard() {
                       {form.profile !== 'Farmer' && readOnly('Office Setup', form.hasOfficeSetup)}
                       {form.profile === 'Business' && (
                         <>
-                          {readOnly('Business Name', form.businessName)}
-                          {readOnly('Business Type', form.businessType)}
-                          {readOnly('Business Vintage (Years)', form.businessVintage)}
+                          <div>
+                            <label className={labelClass}>Business Name *</label>
+                            <input className={inputClass} value={form.businessName} onChange={e => update('businessName', e.target.value)} placeholder="Enter business name" />
+                          </div>
+                          <div>
+                            <label className={labelClass}>Business Type *</label>
+                            <input className={inputClass} value={form.businessType} onChange={e => update('businessType', e.target.value)} placeholder="Enter business type" />
+                          </div>
+                          <div>
+                            <label className={labelClass}>Business Vintage (Years) *</label>
+                            <input type="number" className={inputClass} value={form.businessVintage} onChange={e => update('businessVintage', e.target.value)} placeholder="Enter years" max="99" />
+                          </div>
                         </>
                       )}
                       {form.profile === 'Professional' && readOnly('Practice Experience (In Yrs)', form.practiceExperience)}
