@@ -64,7 +64,9 @@ export default function OfflineDisbursement() {
   // RC API failed -> offer RC upload (OCR) or manual entry. 'ocr'/'manual' keep every vehicle field editable.
   const [showRcUpload, setShowRcUpload] = useState(false);
   const [vehicleSource, setVehicleSource] = useState<'api' | 'ocr' | 'manual' | null>(null);
-  const isRcManualEntry = vehicleSource === 'ocr' || vehicleSource === 'manual';
+  // PUCC / insurance dates are required only when the RC API filled the vehicle details;
+  // with RC upload, manual entry, a failed lookup or no lookup at all they are optional.
+  const isRcManualEntry = vehicleSource !== 'api';
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -530,10 +532,14 @@ export default function OfflineDisbursement() {
       } else {
         toast.error(liveJson.error || liveJson.message || 'RC Details not found');
         setShowRcUpload(true);
+        setVehicleSource(null);
+        setIsVehicleFetched(false);
       }
     } catch (e: any) {
       toast.error('Failed to fetch RC details');
       setShowRcUpload(true);
+      setVehicleSource(null);
+      setIsVehicleFetched(false);
     }
 
     setLoadingSearch(false);
