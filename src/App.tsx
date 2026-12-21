@@ -384,7 +384,7 @@ function AppRoutes() {
           </RoleProtectedRoute>
         } />
         <Route path="/rc-limits/payment" element={
-          <RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager', 'operation_team', 'loan_operations', 'accountant']}>
+          <RoleProtectedRoute allowedRoles={['accountant']}>
             <RCLimitPayments />
           </RoleProtectedRoute>
         } />

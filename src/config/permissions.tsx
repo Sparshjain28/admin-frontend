@@ -402,7 +402,7 @@ export const PAGES = [
     icon: <Wallet size={15} />,
     items: [
       { key: 'rc_limits_bills', label: 'Bills', path: '/rc-limits/bills', defaultRoles: ['admin', 'sales_manager', 'branch_manager', 'dsa', 'manager', 'accountant'] },
-      { key: 'rc_limits_payment', label: 'Payment', path: '/rc-limits/payment', defaultRoles: ['admin', 'sales_manager', 'branch_manager', 'dsa', 'manager', 'accountant'] },
+      { key: 'rc_limits_payment', label: 'Payment', path: '/rc-limits/payment', defaultRoles: ['accountant'] },
     ]
   },
   {

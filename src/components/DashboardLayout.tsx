@@ -54,7 +54,7 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'RC Limits', icon: <Wallet size={18} />, roles: ['admin', 'manager', 'sales_manager', 'operation_team', 'loan_operations', 'accountant'],
     children: [
       { label: 'Bills', path: '/rc-limits/bills', icon: <Receipt size={16} />, roles: ['admin', 'manager', 'sales_manager', 'operation_team', 'loan_operations', 'accountant'] },
-      { label: 'Payment', path: '/rc-limits/payment', icon: <CreditCard size={16} />, roles: ['admin', 'manager', 'sales_manager', 'operation_team', 'loan_operations', 'accountant'] }
+      { label: 'Payment', path: '/rc-limits/payment', icon: <CreditCard size={16} />, roles: ['accountant'] }
     ]
   },
   { label: 'Folio Accounts', path: '/accountant/folio', icon: <CreditCard size={18} />, roles: ['accountant'] },

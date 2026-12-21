@@ -390,8 +390,8 @@ export default function RCLimitBills() {
             </button>
           )}
 
-          {/* Admin Only: Stop Tally Connection Button (Placed on the right side of Tally status) */}
-          {isAdmin && (
+          {/* Admin Only: Stop/Resume Tally Connection Button (hidden when Tally Prime is offline) */}
+          {isAdmin && (tallyStatus?.connected || tallyStatus?.isStopped) && (
             <button
               type="button"
               onClick={handleToggleTallyConnection}

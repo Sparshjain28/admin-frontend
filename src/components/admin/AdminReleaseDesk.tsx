@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Download,
   CheckCircle2,
@@ -31,6 +32,8 @@ interface QueueItem {
   date: string;
   time: string;
   leadInfo: string;
+  loanId?: number | string | null;
+  loanUrlId?: number | string | null;
   billBalance?: string;
   vchNumber?: string;
 }
@@ -42,6 +45,7 @@ interface AdminReleaseDeskProps {
 export default function AdminReleaseDesk({
   onSwitchToBatches,
 }: AdminReleaseDeskProps) {
+  const navigate = useNavigate();
   // 1. Fetch live backend payments (from payout_ledger)
   const {
     data: rawPayments = [],
@@ -126,6 +130,8 @@ export default function AdminReleaseDesk({
             date: pDate,
             time: pTime,
             leadInfo: leadInfoParts.length > 0 ? leadInfoParts.join(' · ') : 'Loan payment request',
+            loanId: p.loan_id || p.linked_loan_id || null,
+            loanUrlId: p.loan_public_id || p.loan_id || p.linked_loan_id || null,
             vchNumber: p.tally_voucher_number || p.voucher_number || (p.tally_guid ? `VCH-${p.id}` : undefined),
           });
         }
@@ -383,6 +389,7 @@ export default function AdminReleaseDesk({
                     <th className="py-2.5 px-3">REQUEST</th>
                     <th className="py-2.5 px-3">TYPE</th>
                     <th className="py-2.5 px-3">PAYEE</th>
+                    <th className="py-2.5 px-3 text-center whitespace-nowrap">RC LEDGER</th>
                     <th className="py-2.5 px-3 text-right">AMOUNT</th>
                     <th className="py-2.5 px-3 text-right">VERIFIED BY</th>
                   </tr>
@@ -427,6 +434,24 @@ export default function AdminReleaseDesk({
                             <span className="text-emerald-700 font-bold">· {item.matchScore}%</span>
                           </div>
                         </td>
+                        <td
+                          className="py-3 px-3 text-center whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {item.loanUrlId || item.loanId ? (
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/rc-limits/bills/ledger/${item.loanUrlId || item.loanId}`)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-teal-50 hover:bg-teal-100 text-[#0d7489] hover:text-[#0b6173] border border-teal-300 hover:border-teal-400 text-xs font-bold transition shadow-2xs cursor-pointer group"
+                              title={`Open RC Bill Ledger for Loan #${item.loanId || item.loanUrlId}`}
+                            >
+                              <FileText className="w-3.5 h-3.5 text-[#0d7489] group-hover:scale-110 transition-transform" />
+                              <span>RC Ledger</span>
+                            </button>
+                          ) : (
+                            <span className="text-slate-300 text-xs font-medium">—</span>
+                          )}
+                        </td>
                         <td className="py-3 px-3 text-right font-bold text-slate-900 text-sm">
                           ₹{item.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </td>
@@ -439,7 +464,7 @@ export default function AdminReleaseDesk({
                   })}
                   {queueItems.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-slate-500">
+                      <td colSpan={7} className="py-12 text-center text-slate-500">
                         <div className="max-w-xs mx-auto space-y-1">
                           <p className="font-semibold text-slate-700">No payment requests found</p>
                           <p className="text-slate-400 text-[11px]">
