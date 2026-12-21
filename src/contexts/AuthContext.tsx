@@ -145,7 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [permissions, setPermissions] = useState<Record<string, any> | null>(null);
 
   function applyCookieSession({ user, permissions, csrfToken }: Awaited<ReturnType<typeof readCookieSession>>) {
-    setWebCsrfToken(csrfToken);
+    setWebCsrfToken(csrfToken, user?.id);
     setUser(user);
     setPermissions(permissions);
     setSession({ user, permissions });

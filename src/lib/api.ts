@@ -163,8 +163,13 @@ export function isAuthExemptPath(pathname: string): boolean {
 let isRedirectingToLogin = false;
 let webCsrfToken: string | null = null;
 
-export function setWebCsrfToken(token: string | null) {
+// The user the in-memory CSRF token was issued for, so a re-issued session is only adopted for the same user.
+let webSessionUserId: string | null = null;
+
+export function setWebCsrfToken(token: string | null, userId?: string | number | null) {
   webCsrfToken = token;
+  if (token === null) webSessionUserId = null;
+  else if (userId !== undefined) webSessionUserId = userId == null ? null : String(userId);
 }
 
 const separateCredentialPath = /^\/api\/(?:third-party|customer-portal|ai-calling|ai-agent|webhooks|website-sync|rto\/bot|v1\/public)(?:\/|$)/i;
@@ -200,8 +205,44 @@ function prepareCookiePortalRequest(input: RequestInfo | URL, init?: RequestInit
 
 // Direct callers keep their Response and parsing behavior. Only the portal's
 // own requests receive the in-memory CSRF token.
+// A session can be re-issued (login in another tab, MPIN set, phone change); the in-memory CSRF token
+// then belongs to the old session and every save fails with CSRF_TOKEN_INVALID. On that answer, read the
+// current session; only if it is still the SAME user, adopt its token and retry the request once.
+// If another user now owns the cookie (e.g. a different login in another tab) nothing is retried,
+// so this tab can never save one user's edit under another user's session.
+let csrfRefresh: Promise<boolean> | null = null;
+
+function refreshWebCsrfToken(send: typeof fetch): Promise<boolean> {
+  if (webSessionUserId === null) return Promise.resolve(false); // can't confirm the user: never retry
+  if (!csrfRefresh) {
+    // One answer carries both the token and the user it belongs to, so they always come from the same session.
+    csrfRefresh = send('/api/auth/csrf', prepareCookiePortalRequest('/api/auth/csrf', { method: 'GET' }))
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null)
+      .then((csrf) => {
+        const sameUser = webSessionUserId !== null && csrf?.userId != null && String(csrf.userId) === webSessionUserId;
+        if (!sameUser || typeof csrf?.csrfToken !== 'string' || !csrf.csrfToken) return false;
+        setWebCsrfToken(csrf.csrfToken);
+        return true;
+      })
+      .finally(() => { csrfRefresh = null; });
+  }
+  return csrfRefresh;
+}
+
+const canResend = (input: RequestInfo | URL, init?: RequestInit) =>
+  !(input instanceof Request) && !(typeof ReadableStream !== 'undefined' && init?.body instanceof ReadableStream);
+
 export function createCookiePortalFetch(send: typeof fetch): typeof fetch {
-  return (input, init) => send(input, prepareCookiePortalRequest(input, init));
+  return async (input, init) => {
+    const prepared = prepareCookiePortalRequest(input, init);
+    const response = await send(input, prepared);
+    const sentCsrf = new Headers(prepared?.headers).has('X-Finonest-CSRF-Token');
+    if (response.status !== 403 || !sentCsrf || !canResend(input, init)) return response;
+    const code = await response.clone().json().then((b) => b?.code).catch(() => null);
+    if (code !== 'CSRF_TOKEN_INVALID' || !(await refreshWebCsrfToken(send))) return response;
+    return send(input, prepareCookiePortalRequest(input, init));
+  };
 }
 
 export function clearAuthStorage(options?: { redirectOnUnauthorized?: boolean }) {
