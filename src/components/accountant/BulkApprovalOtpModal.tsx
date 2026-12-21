@@ -97,12 +97,8 @@ export default function BulkApprovalOtpModal({
 
     const fullPin = pin.join('');
     if (fullPin.length < 4) {
-      toast.error('Please enter complete 4-digit PIN.');
+      toast.error('Please enter your complete 4-digit Accountant MPIN.');
       pinInputsRef.current[fullPin.length]?.focus();
-      return;
-    }
-    if (fullPin !== '2828') {
-      toast.error('Invalid Security PIN. Please enter correct PIN (2828).');
       return;
     }
 
@@ -110,12 +106,12 @@ export default function BulkApprovalOtpModal({
       setSubmitting(true);
       await onConfirm(
         items,
-        'Bulk reviewed and verified by Accountant. Ready for Admin release.',
+        'L2 checklist verified and batch forwarded to Admin.',
         fullPin
       );
       onClose();
     } catch (err: any) {
-      toast.error(err.message || 'Failed to approve items');
+      toast.error(err?.response?.data?.error || err.message || 'Failed to push requests to Admin');
     } finally {
       setSubmitting(false);
     }
@@ -135,7 +131,7 @@ export default function BulkApprovalOtpModal({
           </button>
 
           <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-            Approve {items.length} Selected {items.length === 1 ? 'Request' : 'Requests'}
+            Push {items.length} Verified {items.length === 1 ? 'Request' : 'Requests'} to Admin
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Total Batch Amount:{' '}
@@ -186,13 +182,10 @@ export default function BulkApprovalOtpModal({
             )}
           </div>
 
-          {/* Security PIN with Hint */}
+          {/* Accountant MPIN Confirmation */}
           <div className="space-y-1.5 pt-1">
             <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
-              <span>Security PIN (4 digits)</span>
-              <span className="text-[10px] text-slate-500 font-normal bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-                PIN: 2828
-              </span>
+              <span>Accountant MPIN (4 digits) <span className="text-rose-500">*</span></span>
             </div>
             <div className="flex items-center gap-2.5">
               {pin.map((digit, idx) => (
@@ -201,11 +194,16 @@ export default function BulkApprovalOtpModal({
                   ref={(el) => (pinInputsRef.current[idx] = el)}
                   type="text"
                   inputMode="numeric"
+                  autoComplete="one-time-code"
+                  data-lpignore="true"
+                  data-form-type="other"
+                  name={`bulk-mpin-digit-${idx}`}
                   maxLength={1}
                   value={digit}
                   onChange={(e) => handlePinChange(idx, e.target.value)}
                   onKeyDown={(e) => handlePinKeyDown(idx, e)}
                   onPaste={handlePaste}
+                  style={{ WebkitTextSecurity: 'disc' } as React.CSSProperties}
                   className="w-11 h-12 text-center font-mono text-lg font-bold rounded-xl border-2 border-slate-300 focus:border-[#0d7489] focus:outline-none bg-white text-slate-900 shadow-2xs transition-colors"
                 />
               ))}
@@ -229,7 +227,7 @@ export default function BulkApprovalOtpModal({
             className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0d7489] hover:bg-[#0b6173] text-white text-xs font-bold shadow-sm transition disabled:opacity-50 cursor-pointer"
           >
             {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>Forward to Admin</span>
+            <span>Push to Admin</span>
           </button>
         </div>
       </div>

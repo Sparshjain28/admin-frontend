@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, FileText, CheckCircle2, ShieldCheck, Loader2 } from 'lucide-react';
+import { X, FileText, CheckCircle2, ShieldCheck, Loader2, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import type { PaymentsHubItem } from './paymentsHubTypes';
@@ -106,27 +106,27 @@ export default function RcPaymentReviewModal({
     otherOpenCode: '—',
     availableAfter: 0.0,
     isWithinLimit: true,
-    nameAtBank: (item.beneficiaryName || 'Beneficiary').toUpperCase(),
+    nameAtBank: (item.beneficiaryName || '—').toUpperCase(),
     samePayeeAmount24h: 'None',
-    fcLetterValidTill: 'On File',
-    financerOnRc: item.beneficiaryName || '—',
+    fcLetterValidTill: '—',
+    financerOnRc: item.lenderName || '—',
     loanAccountNumber: item.requestCode || '—',
     documents: [],
     trail: [
       {
         title: `Raised - ${item.dsaName || 'Initiator'}`,
-        time: item.requestTime || 'Recent',
+        time: item.requestTime || '—',
         meta: `₹${item.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })} requested${item.billNumber ? ` on Bill ${item.billNumber}` : ''}`,
       },
       {
         title: 'L1 approved - Sales Manager',
         time: 'Verified',
-        meta: 'Level-1 loan verification completed and recommended',
+        meta: 'Level-1 loan verification completed',
       },
       {
-        title: 'L2 - you (Accountant)',
-        time: 'now',
-        meta: 'Check, remark, PIN',
+        title: 'L2 - Accountant',
+        time: 'Pending',
+        meta: 'Pending L2 checklist & MPIN',
       },
     ],
   };
@@ -140,6 +140,7 @@ export default function RcPaymentReviewModal({
   });
 
   const isAlreadyApproved =
+    Boolean(item.isL2Reviewed) ||
     item.status === 'with_admin' ||
     item.status === 'paid_today' ||
     item.stageStatus === 'With Admin' ||
@@ -148,6 +149,13 @@ export default function RcPaymentReviewModal({
     item.slaLeftText === 'Paid';
 
   const [remark, setRemark] = useState('');
+  const [showAccountNumber, setShowAccountNumber] = useState(false);
+
+  useEffect(() => {
+    setRemark('');
+    setOtp(['', '', '', '']);
+    setShowAccountNumber(false);
+  }, [item?.id]);
 
   const [otp, setOtp] = useState(['', '', '', '']);
   const otpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
@@ -157,7 +165,7 @@ export default function RcPaymentReviewModal({
   const allChecksPassed = Object.values(checklist).every(Boolean);
 
   const handleOtpChange = (index: number, val: string) => {
-    const digit = val.slice(-1);
+    const digit = val.replace(/\D/g, '').slice(-1);
     const newOtp = [...otp];
     newOtp[index] = digit;
     setOtp(newOtp);
@@ -173,21 +181,17 @@ export default function RcPaymentReviewModal({
   };
 
   const handleApprove = async () => {
+    if (!allChecksPassed) {
+      toast.error('Please complete all L2 verification checklist items.');
+      return;
+    }
     if (!remark.trim()) {
       toast.error('Remark is mandatory for approval.');
       return;
     }
     const fullOtp = otp.join('');
     if (fullOtp.length < 4) {
-      toast.error('Please enter complete 4-digit PIN.');
-      return;
-    }
-    if (fullOtp !== '2828') {
-      toast.error('Invalid Security PIN. Please enter correct PIN (2828).');
-      return;
-    }
-    if (!allChecksPassed) {
-      toast.error('Please complete all L2 verification checklist items.');
+      toast.error('Please enter your 4-digit Accountant MPIN.');
       return;
     }
     try {
@@ -195,7 +199,7 @@ export default function RcPaymentReviewModal({
       await onApprove(item, remark.trim(), fullOtp);
       onClose();
     } catch (err: any) {
-      toast.error(err.message || 'Failed to approve');
+      toast.error(err.message || 'Failed to verify L2 review');
     } finally {
       setSubmittingAction(null);
     }
@@ -427,9 +431,36 @@ export default function RcPaymentReviewModal({
                   <span className="text-slate-500">Name</span>
                   <span className="text-slate-900 font-bold truncate max-w-[170px]">{item.beneficiaryName}</span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between items-center text-slate-600">
                   <span className="text-slate-500">A/c · IFSC</span>
-                  <span className="font-mono text-slate-900 font-semibold">**{item.accountMask} · {item.ifscCode}</span>
+                  <span className="inline-flex items-center gap-1 font-mono text-slate-900 font-semibold">
+                    {!item.accountMask && !item.accountNumber && !item.ifscCode ? (
+                      '—'
+                    ) : (
+                      <>
+                        {(item.accountNumber || item.accountMask) && (
+                          <span>
+                            {showAccountNumber && item.accountNumber
+                              ? item.accountNumber
+                              : `**${item.accountMask}`}
+                          </span>
+                        )}
+                        {item.accountNumber && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAccountNumber((prev) => !prev)}
+                            title={showAccountNumber ? 'Hide bank number' : 'Show bank number'}
+                            aria-label={showAccountNumber ? 'Hide bank number' : 'Show bank number'}
+                            className="p-0.5 rounded text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition cursor-pointer"
+                          >
+                            {showAccountNumber ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        )}
+                        {(item.accountNumber || item.accountMask) && item.ifscCode && <span>·</span>}
+                        {item.ifscCode && <span>{item.ifscCode}</span>}
+                      </>
+                    )}
+                  </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span className="text-slate-500">Name at bank</span>
@@ -515,19 +546,22 @@ export default function RcPaymentReviewModal({
                       <span>Remark (mandatory)</span>
                       <span className="text-rose-500">*</span>
                     </label>
-                    <input
-                      type="text"
+                    <textarea
+                      rows={1}
+                      autoComplete="off"
+                      data-lpignore="true"
+                      data-form-type="other"
+                      name="l2-rc-review-remark"
                       value={remark}
-                      onChange={(e) => setRemark(e.target.value)}
+                      onChange={(e) => setRemark(e.target.value.replace(/\r?\n/g, ' '))}
                       placeholder="Enter review remark..."
-                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#0d7489] bg-white"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#0d7489] bg-white resize-none overflow-hidden"
                     />
                   </div>
 
                   <div className="space-y-1 pt-1.5 border-t border-slate-200">
                     <div className="flex items-center justify-between text-[10px] font-bold text-slate-700">
-                      <span>Security PIN (4 digits)</span>
-                      <span className="text-[10px] text-slate-400 font-normal">PIN: 2828</span>
+                      <span>Accountant MPIN (4 digits) <span className="text-rose-500">*</span></span>
                     </div>
                     <div className="flex items-center gap-2">
                       {otp.map((digit, idx) => (
@@ -536,10 +570,15 @@ export default function RcPaymentReviewModal({
                           ref={(el) => (otpInputsRef.current[idx] = el)}
                           type="text"
                           inputMode="numeric"
+                          autoComplete="one-time-code"
+                          data-lpignore="true"
+                          data-form-type="other"
+                          name={`rc-mpin-digit-${idx}`}
                           maxLength={1}
                           value={digit}
                           onChange={(e) => handleOtpChange(idx, e.target.value)}
                           onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                          style={{ WebkitTextSecurity: 'disc' } as React.CSSProperties}
                           className="w-9 h-10 text-center font-mono text-base font-bold rounded-lg border border-slate-300 focus:border-[#0d7489] focus:outline-none bg-white text-slate-900 shadow-2xs"
                         />
                       ))}
@@ -573,14 +612,6 @@ export default function RcPaymentReviewModal({
                 <button
                   type="button"
                   disabled={!!submittingAction}
-                  onClick={handleSendBack}
-                  className="px-3.5 py-1.5 rounded-lg border border-amber-300 text-amber-800 bg-amber-50/50 hover:bg-amber-100 text-xs font-semibold transition disabled:opacity-50"
-                >
-                  {submittingAction === 'send_back' ? 'Sending back...' : 'Send back'}
-                </button>
-                <button
-                  type="button"
-                  disabled={!!submittingAction}
                   onClick={handleReject}
                   className="px-3.5 py-1.5 rounded-lg border border-rose-300 text-rose-700 bg-rose-50/50 hover:bg-rose-100 text-xs font-semibold transition disabled:opacity-50"
                 >
@@ -590,12 +621,12 @@ export default function RcPaymentReviewModal({
 
               <button
                 type="button"
-                disabled={!allChecksPassed || !remark.trim() || !!submittingAction}
+                disabled={!allChecksPassed || !remark.trim() || otp.join('').length < 4 || !!submittingAction}
                 onClick={handleApprove}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0d7489] hover:bg-[#0b6173] text-white text-xs font-bold shadow-xs transition disabled:opacity-50"
               >
                 {submittingAction === 'approve' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Approve &amp; Sync to Tally → Admin</span>
+                <span>{item.isL2Reviewed ? 'Update L2 Review (Verify MPIN)' : 'Approve L2 Checklist (Verify MPIN)'}</span>
               </button>
             </>
           )}

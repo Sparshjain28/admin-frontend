@@ -14,6 +14,10 @@ export type PaymentTypeFilter =
   | 'rc_rto'
   | 'rc_customer_payment'
   | 'rc_insurance'
+  | 'rc_seller_payment'
+  | 'rc_challan'
+  | 'rc_puc'
+  | 'rc_bill_mapping'
   | 'rc_other';
 
 export type QueueItemType =
@@ -22,6 +26,10 @@ export type QueueItemType =
   | 'RC_RTO_CHARGES'
   | 'RC_CUSTOMER_PAYMENT'
   | 'RC_INSURANCE'
+  | 'RC_SELLER_PAYMENT'
+  | 'RC_CHALLAN'
+  | 'RC_PUC'
+  | 'RC_BILL_MAPPING'
   | 'RC_PAYMENT';
 
 export interface PaymentsHubItem {
@@ -38,11 +46,12 @@ export interface PaymentsHubItem {
   // Beneficiary
   beneficiaryName: string;
   bankName: string;
+  accountNumber?: string;
   accountMask: string;
   ifscCode: string;
   verificationBadge: string;
   verificationText: string;
-  nameMatchScore: number;
+  nameMatchScore?: number | null;
   pennyDropDate?: string;
   bankDetailsChanged?: string;
 
@@ -63,6 +72,10 @@ export interface PaymentsHubItem {
   // Checks & Status
   checksCount: string;
   checksTone: 'emerald' | 'amber' | 'teal';
+  isL2Reviewed?: boolean;
+  accountantRemark?: string;
+  accountantApprovedBy?: number | null;
+  accountantApprovedAt?: string | null;
   stageStatus: string;
   slaLeftText: string;
   slaDurationText?: string;
@@ -75,8 +88,9 @@ export interface PaymentsHubItem {
   // Specific for Wallet Payout
   walletDetails?: {
     earningRef: string;
+    earningCount?: number;
     grossEarning: number;
-    tdsRate: number;
+    tdsRate: number | null;
     tdsAmount: number;
     tdsJv: string;
     netCredited: number;
@@ -86,6 +100,7 @@ export interface PaymentsHubItem {
     availableBefore: number;
     lockedAmount: number;
     availableAfter: number;
+    reconciles?: boolean;
     pan: string;
     panStatus: string;
     gst: string;

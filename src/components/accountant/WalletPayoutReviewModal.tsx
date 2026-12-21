@@ -1,5 +1,5 @@
-import React, { useState, useRef } from 'react';
-import { X, Loader2, CheckCircle2 } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { X, Loader2, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PaymentsHubItem } from './paymentsHubTypes';
 
@@ -21,22 +21,25 @@ export default function WalletPayoutReviewModal({
   if (!item) return null;
 
   const w = item.walletDetails || {
-    earningRef: item.sourceTitle || 'Commission Payout',
+    earningRef: item.sourceTitle || item.requestCode,
+    earningCount: 0,
     grossEarning: Number(item.amount) || 0,
     tdsRate: 0,
     tdsAmount: 0,
     tdsJv: '—',
     netCredited: Number(item.amount) || 0,
-    netCreditedDate: item.requestDate ? `${item.requestDate} ${item.requestTime || ''}`.trim() : 'Recent',
-    verifiedBy: item.sourceSubtitle || 'Verified by SM',
+    netCreditedDate: item.requestDate ? `${item.requestDate} ${item.requestTime || ''}`.trim() : '—',
+    verifiedBy: item.sourceSubtitle || '—',
+    pddStatus: '—',
     availableBefore: Number(item.amount) || 0,
     lockedAmount: Number(item.amount) || 0,
     availableAfter: 0,
-    pan: 'On file',
-    panStatus: 'verified',
-    gst: 'On file',
-    tallyPartyLedger: `${item.beneficiaryName || 'Beneficiary'} (DSA)`,
-    voucherAccount: item.bankName ? `${item.bankName} **${item.accountMask}` : 'Company Disbursement Account',
+    reconciles: true,
+    pan: 'Not provided',
+    panStatus: 'pending',
+    gst: '—',
+    tallyPartyLedger: item.beneficiaryName || '—',
+    voucherAccount: item.bankName && item.accountMask ? `${item.bankName} **${item.accountMask}` : 'Company Disbursement A/c',
   };
 
   const [checklist, setChecklist] = useState<Record<string, boolean>>({
@@ -47,6 +50,7 @@ export default function WalletPayoutReviewModal({
   });
 
   const isAlreadyApproved =
+    Boolean(item.isL2Reviewed) ||
     item.status === 'with_admin' ||
     item.status === 'paid_today' ||
     item.stageStatus === 'With Admin' ||
@@ -55,6 +59,13 @@ export default function WalletPayoutReviewModal({
     item.slaLeftText === 'Paid';
 
   const [remark, setRemark] = useState('');
+  const [showAccountNumber, setShowAccountNumber] = useState(false);
+
+  useEffect(() => {
+    setRemark('');
+    setOtp(['', '', '', '']);
+    setShowAccountNumber(false);
+  }, [item?.id]);
 
   const [otp, setOtp] = useState(['', '', '', '']);
   const otpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
@@ -64,7 +75,7 @@ export default function WalletPayoutReviewModal({
   const allChecksPassed = Object.values(checklist).every(Boolean);
 
   const handleOtpChange = (index: number, val: string) => {
-    const digit = val.slice(-1);
+    const digit = val.replace(/\D/g, '').slice(-1);
     const newOtp = [...otp];
     newOtp[index] = digit;
     setOtp(newOtp);
@@ -80,21 +91,17 @@ export default function WalletPayoutReviewModal({
   };
 
   const handleApprove = async () => {
+    if (!allChecksPassed) {
+      toast.error('Please complete all L2 verification checklist items.');
+      return;
+    }
     if (!remark.trim()) {
       toast.error('Remark is mandatory for approval.');
       return;
     }
     const fullOtp = otp.join('');
     if (fullOtp.length < 4) {
-      toast.error('Please enter complete 4-digit PIN.');
-      return;
-    }
-    if (fullOtp !== '2828') {
-      toast.error('Invalid Security PIN. Please enter correct PIN (2828).');
-      return;
-    }
-    if (!allChecksPassed) {
-      toast.error('Please complete all L2 verification checklist items.');
+      toast.error('Please enter your 4-digit Accountant MPIN.');
       return;
     }
     try {
@@ -102,7 +109,7 @@ export default function WalletPayoutReviewModal({
       await onApprove(item, remark.trim(), fullOtp);
       onClose();
     } catch (err: any) {
-      toast.error(err.message || 'Failed to approve');
+      toast.error(err.message || 'Failed to verify L2 review');
     } finally {
       setSubmittingAction(null);
     }
@@ -157,7 +164,13 @@ export default function WalletPayoutReviewModal({
             {item.requestCode} · ₹{item.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 truncate">
-            {item.beneficiaryName} · {item.dsaCode || 'DSA-JPR-0412'} · requested {item.requestDate} {item.requestTime}
+            {[
+              item.beneficiaryName,
+              item.dsaCode || '',
+              item.requestDate ? `requested ${item.requestDate} ${item.requestTime || ''}`.trim() : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </p>
 
           <div className="flex items-center gap-2 mt-2">
@@ -226,9 +239,15 @@ export default function WalletPayoutReviewModal({
                   </div>
                   <div className="flex justify-between items-center text-[10.5px] pt-0.5">
                     <span className="text-slate-500">Ledger vs request</span>
-                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Reconciles
-                    </span>
+                    {w.reconciles ?? w.availableAfter >= 0 ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Reconciles
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                        Exceeds available balance
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -236,21 +255,49 @@ export default function WalletPayoutReviewModal({
               {/* 3. Beneficiary */}
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1 text-xs">
                 <div className="font-bold text-slate-900 text-xs mb-1">Beneficiary</div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between items-center text-slate-600">
                   <span className="text-slate-500">Bank</span>
-                  <span className="font-mono text-slate-900 font-semibold">{item.bankName} **{item.accountMask}</span>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-slate-900 font-semibold">
+                    <span>
+                      {(() => {
+                        const accDisplay =
+                          showAccountNumber && item.accountNumber
+                            ? item.accountNumber
+                            : item.accountMask
+                            ? `**${item.accountMask}`
+                            : '';
+                        return item.bankName && item.bankName !== '—'
+                          ? [item.bankName, accDisplay].filter(Boolean).join(' ')
+                          : accDisplay || '—';
+                      })()}
+                    </span>
+                    {item.accountNumber && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAccountNumber((prev) => !prev)}
+                        title={showAccountNumber ? 'Hide bank number' : 'Show bank number'}
+                        aria-label={showAccountNumber ? 'Hide bank number' : 'Show bank number'}
+                        className="p-0.5 rounded text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 transition cursor-pointer"
+                      >
+                        {showAccountNumber ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    )}
+                  </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span className="text-slate-500">Name at bank</span>
-                  <span className="text-slate-900 font-bold truncate max-w-[160px]">{item.beneficiaryName} · 100%</span>
+                  <span className="text-slate-900 font-bold truncate max-w-[160px]">
+                    {item.beneficiaryName}
+                    {item.nameMatchScore != null ? ` · ${item.nameMatchScore}%` : ''}
+                  </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span className="text-slate-500">Penny-drop</span>
-                  <span className="text-slate-800">{item.pennyDropDate || '05 Oct 2026'}</span>
+                  <span className="text-slate-500">IFSC</span>
+                  <span className="font-mono text-slate-800">{item.ifscCode || '—'}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span className="text-slate-500">Details changed</span>
-                  <span className="text-slate-800">No (33d ago)</span>
+                  <span className="text-slate-500">Bank KYC</span>
+                  <span className="text-slate-800">{item.pennyDropDate || '—'}</span>
                 </div>
               </div>
             </div>
@@ -262,11 +309,13 @@ export default function WalletPayoutReviewModal({
                 <div className="font-bold text-slate-900 text-xs mb-1">Tax &amp; Tally</div>
                 <div className="flex justify-between text-slate-600">
                   <span className="text-slate-500">PAN</span>
-                  <span className="font-mono text-slate-900 font-semibold">{w.pan}</span>
+                  <span className="font-mono text-slate-900 font-semibold">
+                    {w.pan}{w.panStatus ? ` (${w.panStatus})` : ''}
+                  </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span className="text-slate-500">GST</span>
-                  <span className="text-slate-800">Not registered</span>
+                  <span className="text-slate-800">{w.gst || '—'}</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span className="text-slate-500">Tally ledger</span>
@@ -342,19 +391,22 @@ export default function WalletPayoutReviewModal({
                       <span>Remark (mandatory)</span>
                       <span className="text-rose-500">*</span>
                     </label>
-                    <input
-                      type="text"
+                    <textarea
+                      rows={1}
+                      autoComplete="off"
+                      data-lpignore="true"
+                      data-form-type="other"
+                      name="l2-wallet-review-remark"
                       value={remark}
-                      onChange={(e) => setRemark(e.target.value)}
+                      onChange={(e) => setRemark(e.target.value.replace(/\r?\n/g, ' '))}
                       placeholder="Enter review remark..."
-                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#0d7489] bg-white"
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#0d7489] bg-white resize-none overflow-hidden"
                     />
                   </div>
 
                   <div className="space-y-1 pt-1.5 border-t border-slate-200">
                     <div className="flex items-center justify-between text-[10px] font-bold text-slate-700">
-                      <span>Security PIN (4 digits)</span>
-                      <span className="text-[10px] text-slate-400 font-normal">PIN: 2828</span>
+                      <span>Accountant MPIN (4 digits) <span className="text-rose-500">*</span></span>
                     </div>
                     <div className="flex items-center gap-2">
                       {otp.map((digit, idx) => (
@@ -363,10 +415,15 @@ export default function WalletPayoutReviewModal({
                           ref={(el) => (otpInputsRef.current[idx] = el)}
                           type="text"
                           inputMode="numeric"
+                          autoComplete="one-time-code"
+                          data-lpignore="true"
+                          data-form-type="other"
+                          name={`wallet-mpin-digit-${idx}`}
                           maxLength={1}
                           value={digit}
                           onChange={(e) => handleOtpChange(idx, e.target.value)}
                           onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                          style={{ WebkitTextSecurity: 'disc' } as React.CSSProperties}
                           className="w-9 h-10 text-center font-mono text-base font-bold rounded-lg border border-slate-300 focus:border-[#0d7489] focus:outline-none bg-white text-slate-900 shadow-2xs"
                         />
                       ))}
@@ -400,14 +457,6 @@ export default function WalletPayoutReviewModal({
                 <button
                   type="button"
                   disabled={!!submittingAction}
-                  onClick={handleSendBack}
-                  className="px-3.5 py-1.5 rounded-lg border border-amber-300 text-amber-800 bg-amber-50/50 hover:bg-amber-100 text-xs font-semibold transition disabled:opacity-50"
-                >
-                  {submittingAction === 'send_back' ? 'Sending back...' : 'Send back'}
-                </button>
-                <button
-                  type="button"
-                  disabled={!!submittingAction}
                   onClick={handleReject}
                   className="px-3.5 py-1.5 rounded-lg border border-rose-300 text-rose-700 bg-rose-50/50 hover:bg-rose-100 text-xs font-semibold transition disabled:opacity-50"
                 >
@@ -417,12 +466,12 @@ export default function WalletPayoutReviewModal({
 
               <button
                 type="button"
-                disabled={!allChecksPassed || !remark.trim() || !!submittingAction}
+                disabled={!allChecksPassed || !remark.trim() || otp.join('').length < 4 || !!submittingAction}
                 onClick={handleApprove}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0d7489] hover:bg-[#0b6173] text-white text-xs font-bold shadow-xs transition disabled:opacity-50"
               >
                 {submittingAction === 'approve' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Approve &amp; Sync to Tally → Admin</span>
+                <span>{item.isL2Reviewed ? 'Update L2 Review (Verify MPIN)' : 'Approve L2 Checklist (Verify MPIN)'}</span>
               </button>
             </>
           )}

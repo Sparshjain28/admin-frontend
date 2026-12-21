@@ -97,7 +97,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   // State
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
-  const [viewFilter, setViewFilter] = useState<'pending' | 'submitted'>('pending');
+  const [viewFilter, setViewFilter] = useState<'pending' | 'submitted' | 'approved_payment'>('pending');
 
   // YES Tally Plugin Config State (Option A)
   const [transferMode, setTransferMode] = useState<'IMPS' | 'NEFT' | 'RTGS'>('IMPS');
@@ -457,12 +457,27 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     }, 150);
   };
 
-  // Filter for accountant-approved requests (ready/queued/failed) or submitted items
+  const isFullySyncedViaPlugin = (p: any) => {
+    const jobStatus = String(p?.plugin_job_status || '').toUpperCase();
+    const tallySt = String(p?.tally_status || '').toUpperCase();
+    const pStatus = String(p?.status || '').toLowerCase();
+    return (
+      jobStatus === 'SUBMITTED' &&
+      (Boolean(p?.tally_synced) ||
+        pStatus === 'completed' ||
+        tallySt === 'SUBMITTED_IN_PLUGIN' ||
+        tallySt === 'SYNCED')
+    );
+  };
+
+  // Filter for accountant-approved requests (ready/queued/failed), submitted, or fully plugin-synced items
   const readyRequests = useMemo(() => {
     if (!Array.isArray(rawPayments)) return [];
-    return rawPayments.filter((p: any) => {
+    const list = rawPayments.filter((p: any) => {
       const jobStatus = String(p.plugin_job_status || '').toUpperCase();
-      if (viewFilter === 'submitted') {
+      if (viewFilter === 'approved_payment') {
+        if (!isFullySyncedViaPlugin(p)) return false;
+      } else if (viewFilter === 'submitted') {
         if (jobStatus !== 'SUBMITTED') return false;
       } else {
         const isApproved =
@@ -481,11 +496,26 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       const purpose = String(p.purpose || p.txn_type || '').toLowerCase();
       return code.includes(q) || payee.includes(q) || bill.includes(q) || purpose.includes(q);
     });
+
+    if (viewFilter === 'approved_payment') {
+      return [...list].sort((a: any, b: any) => {
+        const ta = new Date(a.tally_synced_at || a.plugin_submitted_at || a.created_at || 0).getTime();
+        const tb = new Date(b.tally_synced_at || b.plugin_submitted_at || b.created_at || 0).getTime();
+        return tb - ta;
+      });
+    }
+
+    return list;
   }, [rawPayments, searchQuery, viewFilter]);
 
   const submittedCount = useMemo(() => {
     if (!Array.isArray(rawPayments)) return 0;
     return rawPayments.filter((p: any) => String(p.plugin_job_status || '').toUpperCase() === 'SUBMITTED').length;
+  }, [rawPayments]);
+
+  const approvedPaymentCount = useMemo(() => {
+    if (!Array.isArray(rawPayments)) return 0;
+    return rawPayments.filter((p: any) => isFullySyncedViaPlugin(p)).length;
   }, [rawPayments]);
 
   const totalReadyAmount = useMemo(() => {
@@ -1156,6 +1186,15 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               >
                 Submitted ({submittedCount})
               </button>
+              <button
+                type="button"
+                onClick={() => { setViewFilter('approved_payment'); setSelectedItems([]); }}
+                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
+                  viewFilter === 'approved_payment' ? 'bg-emerald-700 text-white' : 'text-emerald-700 hover:bg-emerald-50'
+                }`}
+              >
+                Approved Payment ({approvedPaymentCount})
+              </button>
             </div>
             <div className="relative w-56">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-slate-400" />
@@ -1258,7 +1297,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 <th className="px-3 py-2 w-8">
                   <input
                     type="checkbox"
-                    disabled={viewFilter === 'submitted' || selectableRequests.length === 0}
+                    disabled={viewFilter !== 'pending' || selectableRequests.length === 0}
                     checked={selectableRequests.length > 0 && selectedItems.length === selectableRequests.length}
                     onChange={handleSelectAll}
                     className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489]"
@@ -1271,7 +1310,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 <th className="px-3 py-2">Verification</th>
                 <th className="px-3 py-2">Queue</th>
                 <th className="px-3 py-2 text-center">Plugin Sync</th>
-                <th className="px-3 py-2 text-center">Action</th>
+                <th className="px-3 py-2 text-center">{viewFilter === 'approved_payment' ? 'Synced Info' : 'Action'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -1280,12 +1319,16 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                   <td colSpan={9} className="p-8 text-center text-slate-400">
                     <AlertCircle className="w-8 h-8 mx-auto text-slate-300 mb-2" />
                     <p className="font-semibold text-slate-700">
-                      {viewFilter === 'submitted'
+                      {viewFilter === 'approved_payment'
+                        ? 'No requests synced fully via Plugin Payment yet'
+                        : viewFilter === 'submitted'
                         ? 'No payments submitted via YES Tally Plugin yet'
                         : 'No Accountant-verified requests waiting for plugin payout'}
                     </p>
                     <p className="text-[11px] mt-0.5">
-                      {viewFilter === 'submitted'
+                      {viewFilter === 'approved_payment'
+                        ? 'Requests submitted and synced completely through the YES Bank Tally Plugin will appear here.'
+                        : viewFilter === 'submitted'
                         ? 'Payments submitted in Tally Ad-hoc Voucher will appear here.'
                         : 'Requests approved by Accountant will appear here ready for YES Tally Plugin.'}
                     </p>
@@ -1420,7 +1463,22 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       {/* Plugin Sync (F10 Ad-hoc Voucher using active session) */}
                       <td className="px-3 py-2 text-center">
                         {isDone ? (
-                          <span className="text-[11px] font-semibold text-emerald-700">Synced</span>
+                          <div className="inline-flex flex-col items-center">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{isFullySyncedViaPlugin(p) ? 'Synced Fully' : 'Synced'}</span>
+                            </span>
+                            {(p.tally_synced_at || p.plugin_submitted_at) && (
+                              <span className="text-[9.5px] text-slate-500">
+                                {new Date(p.tally_synced_at || p.plugin_submitted_at).toLocaleString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <button
                             type="button"
@@ -1441,7 +1499,14 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       {/* Decision Controls: Mark YES or NO */}
                       <td className="px-3 py-2 text-center">
                         {isDone ? (
-                          <span className="text-[11px] font-semibold text-emerald-700">Done</span>
+                          <div className="inline-flex flex-col items-center">
+                            <span className="text-[11px] font-semibold text-emerald-700">
+                              {viewFilter === 'approved_payment' ? (p.tally_voucher_number || p.utr_reference || 'Completed') : 'Done'}
+                            </span>
+                            {viewFilter === 'approved_payment' && p.admin_approved_by_name && (
+                              <span className="text-[9.5px] text-slate-500">{p.admin_approved_by_name}</span>
+                            )}
+                          </div>
                         ) : (
                           <div className="inline-flex items-center gap-1.5">
                             <button

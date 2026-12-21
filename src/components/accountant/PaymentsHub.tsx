@@ -15,6 +15,7 @@ import {
   Info,
   Sparkles,
   RotateCw,
+  ChevronDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, API_BASE_URL } from '@/lib/api';
@@ -67,6 +68,7 @@ export default function PaymentsHub() {
 
   const [activeTab, setActiveTab] = useState<PaymentsHubTab>('with_me');
   const [typeFilter, setTypeFilter] = useState<PaymentTypeFilter>('all');
+  const [showMoreTypes, setShowMoreTypes] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
@@ -114,6 +116,59 @@ export default function PaymentsHub() {
   // Document Viewer
   const [previewDoc, setPreviewDoc] = useState<{ url: string; fileName: string } | null>(null);
 
+  // Helper to compute real SLA state from timestamps (no synthetic fallbacks)
+  const computeRealSla = (opts: {
+    hubStatus: PaymentsHubItem['status'];
+    stageStartIso?: string | null;
+    slaDueIso?: string | null;
+    windowHours: number;
+    activePrefix: string;
+  }) => {
+    const { hubStatus, stageStartIso, slaDueIso, windowHours, activePrefix } = opts;
+    if (hubStatus === 'with_admin') {
+      return { isSlaBreached: false, slaDurationText: 'Admin batch', slaLeftText: 'L3 Admin batch', slaProgressPercent: 75 };
+    }
+    if (hubStatus === 'paid_today') {
+      return { isSlaBreached: false, slaDurationText: 'Paid', slaLeftText: 'Paid', slaProgressPercent: 100 };
+    }
+    if (hubStatus === 'sent_back') {
+      return { isSlaBreached: false, slaDurationText: 'Sent back', slaLeftText: 'Rejected / Sent back', slaProgressPercent: 0 };
+    }
+    const nowMs = Date.now();
+    const startMs = stageStartIso ? new Date(stageStartIso).getTime() : NaN;
+    const explicitDueMs = slaDueIso ? new Date(slaDueIso).getTime() : NaN;
+    const windowMs = windowHours * 3600 * 1000;
+    const dueMs = !Number.isNaN(explicitDueMs) ? explicitDueMs : !Number.isNaN(startMs) ? startMs + windowMs : NaN;
+    if (Number.isNaN(dueMs)) {
+      return { isSlaBreached: false, slaDurationText: 'In queue', slaLeftText: activePrefix, slaProgressPercent: 0 };
+    }
+    const remainingMs = dueMs - nowMs;
+    if (remainingMs <= 0) {
+      const overMs = Math.abs(remainingMs);
+      const overDays = Math.floor(overMs / 86400000);
+      const overHours = Math.floor((overMs % 86400000) / 3600000);
+      const overMins = Math.floor((overMs % 3600000) / 60000);
+      const dur = overDays > 0 ? `${overDays} d ${overHours} h` : overHours > 0 ? `${overHours} h ${overMins} m` : `${Math.max(1, overMins)} m`;
+      return {
+        isSlaBreached: true,
+        slaDurationText: dur,
+        slaLeftText: `SLA breached · ${dur}`,
+        slaProgressPercent: 100,
+      };
+    }
+    const remHours = Math.floor(remainingMs / 3600000);
+    const remMins = Math.floor((remainingMs % 3600000) / 60000);
+    const remText = remHours > 0 ? `${remHours} h ${remMins} m left` : `${Math.max(1, remMins)} m left`;
+    const totalWindow = !Number.isNaN(startMs) && dueMs > startMs ? dueMs - startMs : windowMs;
+    const elapsedPct = Math.min(99, Math.max(1, Math.round(((totalWindow - remainingMs) / totalWindow) * 100)));
+    return {
+      isSlaBreached: false,
+      slaDurationText: remText,
+      slaLeftText: `${activePrefix} · ${remText}`,
+      slaProgressPercent: elapsedPct,
+    };
+  };
+
   // 3. Transform live backend data into unified PaymentsHubItem model
   const items = useMemo<PaymentsHubItem[]>(() => {
     const list: PaymentsHubItem[] = [];
@@ -136,6 +191,7 @@ export default function PaymentsHub() {
         const isSeller = purposeUpper.includes('SELLER');
         const isChallan = purposeUpper.includes('CHALLAN');
         const isPuc = purposeUpper.includes('PUC');
+        const isBillMapping = purposeUpper.includes('BILL MAPPING');
 
         let itemType: QueueItemType = 'RC_PAYMENT';
         let badgeLabel = `RC - ${p.purpose || 'PAYMENT'}`;
@@ -158,76 +214,89 @@ export default function PaymentsHub() {
           badgeLabel = 'RC - INSURANCE';
           badgeClass = 'bg-indigo-50 text-indigo-700 border-indigo-200';
         } else if (isSeller) {
-          itemType = 'RC_PAYMENT';
+          itemType = 'RC_SELLER_PAYMENT';
           badgeLabel = 'RC - SELLER PAYMENT';
           badgeClass = 'bg-violet-50 text-violet-700 border-violet-200';
         } else if (isChallan) {
-          itemType = 'RC_PAYMENT';
+          itemType = 'RC_CHALLAN';
           badgeLabel = 'RC - CHALLAN';
           badgeClass = 'bg-amber-50 text-amber-800 border-amber-200';
         } else if (isPuc) {
-          itemType = 'RC_PAYMENT';
+          itemType = 'RC_PUC';
           badgeLabel = 'RC - PUC';
           badgeClass = 'bg-slate-100 text-slate-800 border-slate-300';
+        } else if (isBillMapping) {
+          itemType = 'RC_BILL_MAPPING';
+          badgeLabel = 'RC - BILL MAPPING';
+          badgeClass = 'bg-sky-50 text-sky-800 border-sky-200';
         }
 
-        // Map status cleanly:
-        // 'sales_manager_approval' => with_me (Accountant Pending L2)
-        // 'pending', 'bm_dsa_pending', 'bm_dsa_sm_pending' => waiting_sm
-        // 'accountant_approval', 'admin_approval' => with_admin
-        // 'completed' => paid_today
-        // 'rejected' => sent_back
+        // Map status cleanly
         const pStatus = String(p.status || '').toLowerCase();
         let hubStatus: 'with_me' | 'waiting_sm' | 'with_admin' | 'sent_back' | 'paid_today' | 'exception' = 'with_me';
         let stageStatus = 'With you';
-        let slaLeftText = 'With you · 18 h left';
 
         if (pStatus === 'sales_manager_approval') {
           hubStatus = 'with_me';
           stageStatus = 'With you';
-          slaLeftText = 'With you · 18 h left';
         } else if (pStatus === 'pending' || pStatus === 'bm_dsa_pending' || pStatus === 'bm_dsa_sm_pending') {
           hubStatus = 'waiting_sm';
           stageStatus = 'Waiting on SM';
-          slaLeftText = 'L1 SM review';
         } else if (pStatus === 'accountant_approval' || pStatus === 'admin_approval') {
           hubStatus = 'with_admin';
           stageStatus = 'With Admin';
-          slaLeftText = 'L3 Admin batch';
         } else if (pStatus === 'completed') {
           hubStatus = 'paid_today';
           stageStatus = 'Disbursed';
-          slaLeftText = 'Paid';
         } else if (pStatus === 'rejected') {
           hubStatus = 'sent_back';
           stageStatus = 'Sent back';
-          slaLeftText = 'Rejected';
         }
 
-        // SLA breach calculation: > 3 days old and still pending
         const createdDate = p.created_at || p.payment_date;
-        const diffMs = createdDate ? Date.now() - new Date(createdDate).getTime() : 0;
-        const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-        const diffHours = Math.floor((diffMs / (1000 * 60 * 60)) % 24);
-        const isSlaBreached = (hubStatus === 'with_me' || hubStatus === 'waiting_sm') && diffDays >= 3;
-
-        let slaDurationText = '18 h left';
-        if (isSlaBreached) {
-          slaLeftText = `SLA breached · ${diffDays} d ${diffHours} h`;
-          slaDurationText = `${diffDays} d ${diffHours} h`;
-        } else if (hubStatus === 'with_me') {
-          slaDurationText = '18 h left';
-        } else if (hubStatus === 'waiting_sm') {
-          slaDurationText = 'SM review';
-        } else if (hubStatus === 'with_admin') {
-          slaDurationText = 'Admin batch';
-        } else if (hubStatus === 'paid_today') {
-          slaDurationText = 'Paid';
-        } else if (hubStatus === 'sent_back') {
-          slaDurationText = 'Sent back';
-        }
+        const l2Start = p.sales_manager_approved_at || p.sm_approved_at || createdDate;
+        const slaInfo = computeRealSla({
+          hubStatus,
+          stageStartIso: hubStatus === 'with_me' ? l2Start : createdDate,
+          slaDueIso: hubStatus === 'with_me' ? p.accountant_sla_due_at : hubStatus === 'waiting_sm' ? p.sm_sla_due_at : null,
+          windowHours: hubStatus === 'waiting_sm' ? 4 : 24,
+          activePrefix: hubStatus === 'waiting_sm' ? 'SM review' : 'With you',
+        });
+        const isSlaBreached = slaInfo.isSlaBreached;
+        const slaDurationText = slaInfo.slaDurationText;
+        const slaLeftText = slaInfo.slaLeftText;
 
         const amt = parseFloat(p.payout_amount || p.amount || 0);
+        const createdMs = createdDate ? new Date(createdDate).getTime() : NaN;
+        const normalizedPayee = String(p.account_holder_name || p.payee_name || '').trim().toLowerCase();
+        const normalizedAcc = String(p.account_number || '').trim();
+        let samePayee24hCount = 0;
+        let samePayee24hSum = 0;
+        if (!Number.isNaN(createdMs) && (normalizedAcc || normalizedPayee)) {
+          rawPayments.forEach((other: any) => {
+            if (!other?.id || Number(other.id) === Number(p.id)) return;
+            if (String(other.status || '').toLowerCase() === 'rejected') return;
+            const otherTime = new Date(other.created_at || other.payment_date || '').getTime();
+            if (Number.isNaN(otherTime) || Math.abs(createdMs - otherTime) > 86400000) return;
+            const otherAcc = String(other.account_number || '').trim();
+            const otherPayee = String(other.account_holder_name || other.payee_name || '').trim().toLowerCase();
+            const matches = (normalizedAcc && otherAcc && normalizedAcc === otherAcc) || (normalizedPayee && otherPayee && normalizedPayee === otherPayee);
+            if (matches) {
+              samePayee24hCount += 1;
+              samePayee24hSum += parseFloat(other.payout_amount || other.amount || 0);
+            }
+          });
+        }
+        const samePayeeAmount24h = samePayee24hCount > 0 ? `₹${samePayee24hSum.toLocaleString('en-IN')} (${samePayee24hCount} req)` : 'None';
+
+        const isRcReviewed = Boolean(p.semi_approved);
+        const isRcFinalizedByL2 = hubStatus === 'with_admin' || hubStatus === 'paid_today';
+        const accLast4 = p.account_number ? String(p.account_number).slice(-4) : '';
+        const bankLabel = p.account_bank_name || p.bank_name || '';
+        const nameScoreNum = p.name_match_score != null && p.name_match_score !== '' ? Number(p.name_match_score) : null;
+        const smTimeIso = p.sales_manager_approved_at || p.sm_approved_at;
+        const accTimeIso = p.accountant_approved_at || p.semi_approved_at;
+        const admTimeIso = p.admin_approved_at || (pStatus === 'completed' ? p.approved_at : null);
 
         list.push({
           id: code,
@@ -236,50 +305,79 @@ export default function PaymentsHub() {
           type: itemType,
           typeBadgeLabel: badgeLabel,
           typeBadgeClass: badgeClass,
-          typeSubLabel: 'Customer loan payment',
+          typeSubLabel: p.bill_number ? `Bill ${p.bill_number}` : p.loan_number ? `Loan ${p.loan_number}` : p.payment_mode || 'RC disbursement',
           requestDate: createdDate
             ? new Date(createdDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
-            : 'Today',
+            : '—',
           requestTime: createdDate
             ? new Date(createdDate).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-            : '12:00',
-          beneficiaryName: p.account_holder_name || p.payee_name || p.customer_name || 'Beneficiary',
-          bankName: p.account_bank_name || p.bank_name || 'Bank',
-          accountMask: String(p.account_number || '••••').slice(-4),
+            : '—',
+          beneficiaryName: p.account_holder_name || p.payee_name || p.customer_name || '—',
+          bankName: bankLabel || '—',
+          accountNumber: p.account_number ? String(p.account_number) : '',
+          accountMask: accLast4,
           ifscCode: p.ifsc_code || '',
-          verificationBadge: p.name_match_score ? `name match ${p.name_match_score}%` : 'verified',
-          verificationText: `${p.account_bank_name || 'Bank'} **${String(p.account_number || '••••').slice(-4)}${p.name_match_score ? ` · name match ${p.name_match_score}%` : ''}`,
-          nameMatchScore: Number(p.name_match_score || 0),
-          sourceTitle: `${p.customer_name || p.applicant_name || 'Customer'} · #${p.loan_id || p.linked_loan_id || 'Loan'}`,
-          sourceSubtitle: `${p.bill_number ? 'Bill ' + p.bill_number : (p.rc_lender_name || 'Disbursement')}${p.user_name || p.created_by_name ? ` · raised by ${p.user_name || p.created_by_name}` : ''}`,
+          verificationBadge: p.account_exists ? 'bank verified' : 'unverified',
+          verificationText:
+            [
+              bankLabel,
+              accLast4 ? `**${accLast4}` : '',
+            ]
+              .filter(Boolean)
+              .join(' · ') || 'No bank details',
+          nameMatchScore: nameScoreNum,
+          pennyDropDate: p.account_verified_at
+            ? new Date(p.account_verified_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+            : undefined,
+          sourceTitle: `${p.customer_name || p.applicant_name || '—'} · ${p.loan_number || (p.loan_id || p.linked_loan_id ? `#${p.loan_id || p.linked_loan_id}` : 'No loan')}`,
+          sourceSubtitle: [
+            p.bill_number ? `Bill ${p.bill_number}` : p.rc_lender_name || '',
+            p.user_name || p.created_by_name ? `raised by ${p.user_name || p.created_by_name}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ') || '—',
           customerName: p.customer_name || p.applicant_name,
           loanId: p.loan_id || p.linked_loan_id,
           billNumber: p.bill_number || '',
           lenderName: p.rc_lender_name || p.bank_nbfc || '',
-          dsaName: p.user_name || p.created_by_name || 'DSA',
+          dsaName: p.user_name || p.created_by_name || '—',
           amount: amt,
-          amountMetaText: 'pending bill payment',
-          checksCount: isClosure ? 'FC letter OK' : '4 / 4 checks',
-          checksTone: isClosure ? 'teal' : 'emerald',
+          amountMetaText: p.utr_reference
+            ? `UTR ${p.utr_reference}`
+            : p.bill_number
+            ? `Bill ${p.bill_number}`
+            : p.loan_amount
+            ? `Loan ₹${Number(p.loan_amount).toLocaleString('en-IN')}`
+            : stageStatus,
+          checksCount: isRcFinalizedByL2
+            ? '5 / 5 Verified'
+            : isRcReviewed
+            ? '5 / 5 Reviewed'
+            : '0 / 5 Pending',
+          checksTone: isRcFinalizedByL2 || isRcReviewed ? 'emerald' : 'amber',
+          isL2Reviewed: isRcReviewed,
+          accountantRemark: p.accountant_remarks || '',
+          accountantApprovedBy: p.accountant_approved_by != null ? Number(p.accountant_approved_by) : null,
+          accountantApprovedAt: p.accountant_approved_at || null,
           stageStatus,
-          slaLeftText,
+          slaLeftText: isRcReviewed && hubStatus === 'with_me' ? 'L2 Verified · Select to push' : slaLeftText,
           slaDurationText,
           isSlaBreached,
-          slaProgressPercent: isSlaBreached ? 100 : hubStatus === 'with_me' ? 50 : 25,
+          slaProgressPercent: slaInfo.slaProgressPercent,
           status: isSlaBreached && activeTab === 'exceptions' ? 'exception' : hubStatus,
           rcDetails: {
-            billNumber: p.bill_number || '',
-            billTotalCredit: Number(p.bill_credit || p.loan_amount || p.amount || 0),
+            billNumber: p.bill_number || '—',
+            billTotalCredit: Number(p.bill_credit || p.loan_amount || 0),
             paidSoFar: 0,
             otherOpenAmount: 0,
-            otherOpenCode: 'None',
-            availableAfter: Math.max(0, Number(p.bill_credit || p.loan_amount || p.amount || 0) - amt),
-            isWithinLimit: true,
-            nameAtBank: String(p.account_holder_name || p.payee_name || p.customer_name || 'PAYEE').toUpperCase(),
-            samePayeeAmount24h: 'None',
-            fcLetterValidTill: p.fc_valid_till ? new Date(p.fc_valid_till).toLocaleDateString('en-IN') : 'N/A',
-            financerOnRc: p.rc_lender_name || p.bank_nbfc || '',
-            loanAccountNumber: p.loan_account_number || p.existing_loan_account || p.account_number || '',
+            otherOpenCode: '—',
+            availableAfter: Math.max(0, Number(p.bill_credit || p.loan_amount || 0) - amt),
+            isWithinLimit: Number(p.bill_credit || p.loan_amount || 0) >= amt,
+            nameAtBank: String(p.account_holder_name || p.payee_name || '—').toUpperCase(),
+            samePayeeAmount24h,
+            fcLetterValidTill: p.fc_valid_till ? new Date(p.fc_valid_till).toLocaleDateString('en-IN') : '—',
+            financerOnRc: p.rc_lender_name || p.existing_financer || p.bank_nbfc || '—',
+            loanAccountNumber: p.loan_account_number || p.existing_loan_account || p.account_number || '—',
             documents: Array.isArray(p.documents)
               ? p.documents.map((d: any) => ({
                   id: d.id,
@@ -291,24 +389,33 @@ export default function PaymentsHub() {
               : [],
             trail: [
               {
-                title: `Raised - ${p.user_name || p.created_by_name || 'DSA'}`,
-                time: createdDate ? new Date(createdDate).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '11:25',
-                meta: `₹${amt.toLocaleString('en-IN')} requested for ${p.purpose || 'payout'}`,
+                title: `Raised - ${p.user_name || p.created_by_name || 'Initiator'}`,
+                time: createdDate ? new Date(createdDate).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—',
+                meta: `₹${amt.toLocaleString('en-IN')} requested${p.purpose ? ` for ${p.purpose}` : ''}`,
               },
-              ...(p.sm_approved_by_name || pStatus === 'sales_manager_approval' || pStatus === 'accountant_approval' || pStatus === 'admin_approval' || pStatus === 'completed'
+              ...(p.sm2_approved_by_name || p.sm_approved_by_name || smTimeIso || hubStatus === 'with_me' || isRcFinalizedByL2
                 ? [
                     {
-                      title: `L1 approved - ${p.sm_approved_by_name || 'Sales Manager'}`,
-                      time: 'Recent',
-                      meta: 'Level-1 review verified and recommended',
+                      title: `L1 approved - ${p.sm2_approved_by_name || p.sm_approved_by_name || 'Sales Manager'}`,
+                      time: smTimeIso ? new Date(smTimeIso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Verified',
+                      meta: p.sales_manager_remarks || p.sm_remarks || 'Level-1 review verified',
                     },
                   ]
                 : []),
               {
-                title: 'L2 - you (Accountant)',
-                time: pStatus === 'accountant_approval' ? 'Approved' : 'Now',
-                meta: 'Check, remark, PIN',
+                title: p.accountant_approved_by_name ? `L2 approved - ${p.accountant_approved_by_name}` : 'L2 - Accountant',
+                time: accTimeIso ? new Date(accTimeIso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : isRcReviewed ? 'Reviewed' : 'Pending',
+                meta: p.accountant_remarks || (isRcReviewed ? 'Checklist & MPIN verified · Ready to push' : 'Pending L2 checklist & MPIN'),
               },
+              ...(p.admin_approved_by_name || admTimeIso
+                ? [
+                    {
+                      title: `L3 Admin - ${p.admin_approved_by_name || 'Admin'}`,
+                      time: admTimeIso ? new Date(admTimeIso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'Processed',
+                      meta: p.admin_remarks || (p.utr_reference ? `UTR ${p.utr_reference}` : 'Disbursed'),
+                    },
+                  ]
+                : []),
             ],
           },
           checklist: [
@@ -328,6 +435,77 @@ export default function PaymentsHub() {
       rawWithdrawals.forEach((w: any) => {
         if (!w.id) return;
         const code = w.request_id || `WR-${w.id}`;
+        const wStatus = String(w.withdrawal_status || '').toLowerCase();
+        let wHubStatus: PaymentsHubItem['status'] = 'with_me';
+        let wStageStatus = 'With you';
+        if (wStatus === 'accountant_approved') {
+          wHubStatus = 'with_admin';
+          wStageStatus = 'With Admin';
+        } else if (wStatus === 'withdrawal_paid') {
+          wHubStatus = 'paid_today';
+          wStageStatus = 'Disbursed';
+        } else if (wStatus === 'withdrawal_rejected') {
+          wHubStatus = 'sent_back';
+          wStageStatus = 'Sent back';
+        }
+        const wReviewed = Boolean(w.semi_approved);
+        const wFinalizedByL2 = wHubStatus === 'with_admin' || wHubStatus === 'paid_today';
+        const wSla = computeRealSla({
+          hubStatus: wHubStatus,
+          stageStartIso: w.created_at,
+          slaDueIso: w.accountant_sla_due_at,
+          windowHours: 24,
+          activePrefix: 'With you',
+        });
+
+        const amt = parseFloat(w.payout_amount || w.requested_amount || w.amount || 0);
+        const wEarnings = Array.isArray(w.earnings) ? w.earnings : [];
+        const firstEarning = wEarnings[0] || null;
+        const grossFromEarnings = wEarnings.reduce(
+          (sum: number, e: any) => sum + Number(e?.original_amount ?? e?.amount ?? e?.net_amount ?? 0),
+          0
+        );
+        const netFromEarnings = wEarnings.reduce(
+          (sum: number, e: any) => sum + Number(e?.net_amount ?? e?.amount ?? 0),
+          0
+        );
+        const grossEarning = grossFromEarnings > 0 ? grossFromEarnings : amt;
+        const tdsAmount =
+          w.tds_amount != null && w.tds_amount !== ''
+            ? Number(w.tds_amount)
+            : netFromEarnings > 0 && grossFromEarnings > netFromEarnings
+            ? Number((grossFromEarnings - netFromEarnings).toFixed(2))
+            : 0;
+        const tdsRate = grossEarning > 0 && tdsAmount > 0 ? Number(((tdsAmount / grossEarning) * 100).toFixed(2)) : 0;
+
+        const otherPending = Math.max(
+          0,
+          Number(w.wallet_pending_total || 0) - (wHubStatus === 'with_me' || wHubStatus === 'with_admin' ? amt : 0)
+        );
+        const availableBefore =
+          w.wallet_approved_balance != null
+            ? Math.max(0, Number(w.wallet_approved_balance) - Number(w.wallet_paid_total || 0) - otherPending)
+            : Number(w.wallet_balance ?? amt);
+        const availableAfter = Number(
+          (availableBefore - (wHubStatus === 'with_me' || wHubStatus === 'with_admin' ? amt : 0)).toFixed(2)
+        );
+        const reconciles = amt > 0 && availableAfter >= -0.01 && availableBefore >= amt - 0.01;
+
+        const earningRef =
+          wEarnings.length === 1
+            ? `Earning #${firstEarning.id}${firstEarning.loan_number ? ` · ${firstEarning.loan_number}` : ''}`
+            : wEarnings.length > 1
+            ? `${wEarnings.length} earnings (${wEarnings
+                .slice(0, 2)
+                .map((e: any) => `#${e.id}`)
+                .join(', ')}${wEarnings.length > 2 ? '…' : ''})`
+            : code;
+
+        const wAccLast4 = w.account_number ? String(w.account_number).slice(-4) : '';
+        const wBankLabel = w.account_bank_name || w.bank_name || '';
+        const wNameScore = w.name_match_score != null && w.name_match_score !== '' ? Number(w.name_match_score) : null;
+        const wBeneficiaryName = w.account_holder_name || w.partner_full_name || w.partner_name || '—';
+
         list.push({
           id: code,
           rawId: w.id,
@@ -335,47 +513,104 @@ export default function PaymentsHub() {
           type: 'WALLET_PAYOUT',
           typeBadgeLabel: 'WALLET PAYOUT',
           typeBadgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
-          typeSubLabel: w.purpose || 'DSA commission',
-          requestDate: w.created_at ? new Date(w.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : 'Today',
-          requestTime: w.created_at ? new Date(w.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '12:00',
-          beneficiaryName: w.partner_name || w.user_name || 'Partner',
-          bankName: w.bank_name || 'HDFC',
-          accountMask: String(w.account_number || '4821').slice(-4),
-          ifscCode: w.ifsc_code || 'HDFC0001234',
-          verificationBadge: 'penny-drop 100%',
-          verificationText: `${w.bank_name || 'Bank'} **${String(w.account_number || '0000').slice(-4)} · 100% verified`,
-          nameMatchScore: 100,
-          sourceTitle: `Earning EARN-${w.id}`,
-          sourceSubtitle: `${w.lender_name || 'Partner Payout'} · verified`,
-          dsaCode: w.dsa_code || 'DSA-001',
-          dsaName: w.partner_name,
-          amount: parseFloat(w.requested_amount || w.amount || 0),
-          amountMetaText: 'TDS processed',
-          checksCount: '4 / 4 checks',
-          checksTone: 'emerald',
-          stageStatus: 'With you',
-          slaLeftText: 'With you · 24 h left',
-          slaDurationText: '24 h left',
-          isSlaBreached: false,
-          slaProgressPercent: 30,
-          status: 'with_me',
+          typeSubLabel:
+            wEarnings.length > 0
+              ? `${wEarnings.length} earning${wEarnings.length > 1 ? 's' : ''}`
+              : w.partner_role
+              ? `${String(w.partner_role).toUpperCase()} payout`
+              : 'Wallet withdrawal',
+          requestDate: w.created_at
+            ? new Date(w.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
+            : '—',
+          requestTime: w.created_at
+            ? new Date(w.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+            : '—',
+          beneficiaryName: wBeneficiaryName,
+          bankName: wBankLabel || '—',
+          accountNumber: w.account_number ? String(w.account_number) : '',
+          accountMask: wAccLast4,
+          ifscCode: w.ifsc_code || '',
+          verificationBadge: w.bank_verified_at || w.partner_bank_verified ? 'Bank KYC verified' : 'KYC pending',
+          verificationText:
+            [
+              wBankLabel,
+              wAccLast4 ? `**${wAccLast4}` : '',
+              w.bank_verified_at || w.partner_bank_verified ? 'KYC verified' : 'Bank details',
+            ]
+              .filter(Boolean)
+              .join(' · ') || 'No bank details on file',
+          nameMatchScore: wNameScore,
+          pennyDropDate: w.bank_verified_at
+            ? new Date(w.bank_verified_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+            : w.partner_bank_verified
+            ? 'Verified'
+            : 'Pending verification',
+          sourceTitle:
+            wEarnings.length === 1
+              ? `Earning #${firstEarning.id}`
+              : wEarnings.length > 1
+              ? `${wEarnings.length} Earnings`
+              : code,
+          sourceSubtitle:
+            [
+              w.partner_full_name || w.partner_name || '',
+              w.dsa_code || '',
+              w.partner_role ? String(w.partner_role).toUpperCase() : '',
+            ]
+              .filter(Boolean)
+              .join(' · ') || 'Partner Payout',
+          dsaCode: w.dsa_code || '',
+          dsaName: w.partner_full_name || w.partner_name,
+          amount: amt,
+          amountMetaText: w.utr_reference
+            ? `UTR ${w.utr_reference}`
+            : tdsAmount > 0
+            ? `TDS ₹${tdsAmount.toLocaleString('en-IN')}`
+            : `${wEarnings.length || 0} earning${wEarnings.length === 1 ? '' : 's'}`,
+          checksCount: wFinalizedByL2
+            ? '4 / 4 Verified'
+            : wReviewed
+            ? '4 / 4 Reviewed'
+            : '0 / 4 Pending',
+          checksTone: wFinalizedByL2 || wReviewed ? 'emerald' : 'amber',
+          isL2Reviewed: wReviewed,
+          accountantRemark: w.accountant_remarks || '',
+          accountantApprovedBy: w.accountant_approved_by != null ? Number(w.accountant_approved_by) : null,
+          accountantApprovedAt: w.accountant_approved_at || null,
+          stageStatus: wStageStatus,
+          slaLeftText: wReviewed && wHubStatus === 'with_me' ? 'L2 Verified · Select to push' : wSla.slaLeftText,
+          slaDurationText: wSla.slaDurationText,
+          isSlaBreached: wSla.isSlaBreached,
+          slaProgressPercent: wSla.slaProgressPercent,
+          status: wSla.isSlaBreached && activeTab === 'exceptions' ? 'exception' : wHubStatus,
           walletDetails: {
-            earningRef: `CL-2026-${w.id} - Direct Payout`,
-            grossEarning: parseFloat(w.requested_amount || w.amount || 0) * 1.05,
-            tdsRate: 5,
-            tdsAmount: parseFloat(w.requested_amount || w.amount || 0) * 0.05,
-            tdsJv: 'JV-AUTO',
-            netCredited: parseFloat(w.requested_amount || w.amount || 0),
-            netCreditedDate: 'Today',
-            verifiedBy: 'Sales Manager · PDD verified',
-            availableBefore: parseFloat(w.requested_amount || w.amount || 0) * 1.5,
-            lockedAmount: parseFloat(w.requested_amount || w.amount || 0),
-            availableAfter: parseFloat(w.requested_amount || w.amount || 0) * 0.5,
-            pan: 'PAN-ON-FILE',
-            panStatus: 'operative',
-            gst: 'Registered',
-            tallyPartyLedger: `${w.partner_name || 'Partner'} · exists`,
-            voucherAccount: 'Payment · Yes Bank CA **0021',
+            earningRef,
+            earningCount: wEarnings.length,
+            grossEarning,
+            tdsRate,
+            tdsAmount,
+            tdsJv: w.tally_jv_number || '—',
+            netCredited: amt,
+            netCreditedDate: w.created_at
+              ? new Date(w.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+              : '—',
+            verifiedBy:
+              firstEarning?.sm_approved_by_name ||
+              firstEarning?.approved_by_name ||
+              'Wallet approval queue',
+            pddStatus: firstEarning?.pdd_status || '—',
+            availableBefore,
+            lockedAmount: amt,
+            availableAfter: Math.max(0, availableAfter),
+            reconciles,
+            pan: w.partner_pan || (w.partner_pan_verified ? 'Verified' : 'Not provided'),
+            panStatus: w.partner_pan_verified ? 'verified' : w.partner_pan ? 'on file' : 'pending',
+            gst: w.gst_number || '—',
+            tallyPartyLedger: w.partner_full_name || w.partner_name || '—',
+            voucherAccount:
+              w.debit_account_no ||
+              w.payout_bank_account ||
+              (w.tally_voucher_number ? `Voucher ${w.tally_voucher_number}` : 'Company Disbursement A/c'),
           },
           checklist: [
             { key: 'sm_verified', label: 'Earning linked and verified by SM', checked: false },
@@ -391,6 +626,19 @@ export default function PaymentsHub() {
     return list;
   }, [rawPayments, rawWithdrawals, activeTab]);
 
+  // Tab-scoped items (used for type filter pill counts AND filteredItems)
+  const tabScopedItems = useMemo(() => {
+    return items.filter((item) => {
+      if (activeTab === 'with_me') return item.status === 'with_me';
+      if (activeTab === 'waiting_sm') return item.status === 'waiting_sm';
+      if (activeTab === 'with_admin') return item.status === 'with_admin';
+      if (activeTab === 'sent_back') return item.status === 'sent_back';
+      if (activeTab === 'paid_today') return item.status === 'paid_today';
+      if (activeTab === 'exceptions') return Boolean(item.isSlaBreached);
+      return true;
+    });
+  }, [items, activeTab]);
+
   // Tab counts
   const tabCounts = useMemo(() => {
     return {
@@ -404,25 +652,33 @@ export default function PaymentsHub() {
     };
   }, [items]);
 
+  const TYPE_FILTER_OPTIONS: Array<{
+    key: Exclude<PaymentTypeFilter, 'all'>;
+    itemType: QueueItemType;
+    label: string;
+    activeClass: string;
+    idleClass: string;
+  }> = [
+    { key: 'wallet', itemType: 'WALLET_PAYOUT', label: 'Wallet payout', activeClass: 'bg-purple-700 text-white shadow-2xs', idleClass: 'text-purple-700 hover:bg-purple-50' },
+    { key: 'rc_customer_payment', itemType: 'RC_CUSTOMER_PAYMENT', label: 'RC - Customer payment', activeClass: 'bg-emerald-700 text-white shadow-2xs', idleClass: 'text-emerald-700 hover:bg-emerald-50' },
+    { key: 'rc_loan_closure', itemType: 'RC_LOAN_CLOSURE', label: 'RC - Loan closure', activeClass: 'bg-blue-700 text-white shadow-2xs', idleClass: 'text-blue-700 hover:bg-blue-50' },
+    { key: 'rc_rto', itemType: 'RC_RTO_CHARGES', label: 'RC - RTO', activeClass: 'bg-cyan-700 text-white shadow-2xs', idleClass: 'text-cyan-700 hover:bg-cyan-50' },
+    { key: 'rc_insurance', itemType: 'RC_INSURANCE', label: 'RC - Insurance', activeClass: 'bg-indigo-700 text-white shadow-2xs', idleClass: 'text-indigo-700 hover:bg-indigo-50' },
+    { key: 'rc_seller_payment', itemType: 'RC_SELLER_PAYMENT', label: 'RC - Seller payment', activeClass: 'bg-violet-700 text-white shadow-2xs', idleClass: 'text-violet-700 hover:bg-violet-50' },
+    { key: 'rc_challan', itemType: 'RC_CHALLAN', label: 'RC - Challan', activeClass: 'bg-amber-700 text-white shadow-2xs', idleClass: 'text-amber-700 hover:bg-amber-50' },
+    { key: 'rc_puc', itemType: 'RC_PUC', label: 'RC - PUC', activeClass: 'bg-slate-700 text-white shadow-2xs', idleClass: 'text-slate-700 hover:bg-slate-200/70' },
+    { key: 'rc_bill_mapping', itemType: 'RC_BILL_MAPPING', label: 'RC - Bill mapping', activeClass: 'bg-sky-700 text-white shadow-2xs', idleClass: 'text-sky-700 hover:bg-sky-50' },
+    { key: 'rc_other', itemType: 'RC_PAYMENT', label: 'RC - Other', activeClass: 'bg-slate-800 text-white shadow-2xs', idleClass: 'text-slate-600 hover:bg-slate-200/70' },
+  ];
+
   // Filter items based on activeTab, typeFilter, and searchQuery
   const filteredItems = useMemo(() => {
-    return items.filter((item) => {
-      // 1. Status Tab filter
-      if (activeTab === 'with_me' && item.status !== 'with_me') return false;
-      if (activeTab === 'waiting_sm' && item.status !== 'waiting_sm') return false;
-      if (activeTab === 'with_admin' && item.status !== 'with_admin') return false;
-      if (activeTab === 'sent_back' && item.status !== 'sent_back') return false;
-      if (activeTab === 'paid_today' && item.status !== 'paid_today') return false;
-      if (activeTab === 'exceptions' && !item.isSlaBreached) return false;
+    const selectedOpt = TYPE_FILTER_OPTIONS.find((opt) => opt.key === typeFilter);
+    return tabScopedItems.filter((item) => {
+      // Type filter
+      if (selectedOpt && item.type !== selectedOpt.itemType) return false;
 
-      // 2. Type filter
-      if (typeFilter === 'wallet' && item.type !== 'WALLET_PAYOUT') return false;
-      if (typeFilter === 'rc_loan_closure' && item.type !== 'RC_LOAN_CLOSURE') return false;
-      if (typeFilter === 'rc_rto' && item.type !== 'RC_RTO_CHARGES') return false;
-      if (typeFilter === 'rc_customer_payment' && item.type !== 'RC_CUSTOMER_PAYMENT') return false;
-      if (typeFilter === 'rc_insurance' && item.type !== 'RC_INSURANCE') return false;
-
-      // 3. Search Query
+      // Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const match =
@@ -437,7 +693,7 @@ export default function PaymentsHub() {
 
       return true;
     });
-  }, [items, activeTab, typeFilter, searchQuery]);
+  }, [tabScopedItems, typeFilter, searchQuery]);
 
   // Dynamic KPIs
   const withMeItems = useMemo(() => items.filter((i) => i.status === 'with_me'), [items]);
@@ -446,45 +702,97 @@ export default function PaymentsHub() {
   const withMeRcCount = useMemo(() => withMeItems.filter((i) => i.type !== 'WALLET_PAYOUT').length, [withMeItems]);
 
   const oldestBreachedItem = useMemo(() => {
-    return items.find((i) => i.isSlaBreached && (i.status === 'with_me' || i.status === 'waiting_sm')) || withMeItems[0] || items[0];
+    return (
+      items.find((i) => i.isSlaBreached && (i.status === 'with_me' || i.status === 'waiting_sm')) ||
+      withMeItems[0] ||
+      items.find((i) => i.status === 'waiting_sm') ||
+      null
+    );
   }, [items, withMeItems]);
 
-  const approvedTodayItems = useMemo(() => items.filter((i) => i.status === 'with_admin' || i.status === 'paid_today'), [items]);
+  const approvedTodayItems = useMemo(() => {
+    const todayStr = new Date().toLocaleDateString('en-CA');
+    const currentUserId = user?.id != null ? Number(user.id) : null;
+    return items.filter((i) => {
+      if (i.status !== 'with_admin' && i.status !== 'paid_today') return false;
+      if (!i.accountantApprovedAt) return false;
+      const d = new Date(i.accountantApprovedAt);
+      if (Number.isNaN(d.getTime())) return false;
+      if (d.toLocaleDateString('en-CA') !== todayStr) return false;
+      if (currentUserId != null && i.accountantApprovedBy != null) {
+        return Number(i.accountantApprovedBy) === currentUserId;
+      }
+      return true;
+    });
+  }, [items, user?.id]);
   const approvedTodayAmount = useMemo(() => approvedTodayItems.reduce((acc, i) => acc + i.amount, 0), [approvedTodayItems]);
 
   const lockedAllItems = useMemo(() => items.filter((i) => i.status !== 'paid_today' && i.status !== 'sent_back'), [items]);
   const lockedAllAmount = useMemo(() => lockedAllItems.reduce((acc, i) => acc + i.amount, 0), [lockedAllItems]);
 
+  const isSelectableForAdminPush = (item: PaymentsHubItem) =>
+    item.status === 'with_me' && Boolean(item.isL2Reviewed);
+
+  const selectableFilteredItems = useMemo(() => {
+    return filteredItems.filter(isSelectableForAdminPush);
+  }, [filteredItems]);
+
   const selectedItemsList = useMemo(() => {
-    return filteredItems.filter((i) => selectedIds.has(String(i.id)));
-  }, [filteredItems, selectedIds]);
+    return selectableFilteredItems.filter((i) => selectedIds.has(String(i.id)));
+  }, [selectableFilteredItems, selectedIds]);
 
   const selectedTotalAmount = useMemo(() => {
     return selectedItemsList.reduce((acc, i) => acc + i.amount, 0);
   }, [selectedItemsList]);
 
-  // Checkbox selection
+  // Checkbox selection (only L2 checklist+MPIN reviewed items can be selected to push to Admin)
   const handleToggleSelectAll = () => {
-    if (selectedIds.size === filteredItems.length && filteredItems.length > 0) {
+    if (selectableFilteredItems.length === 0) {
+      toast.info('Review each request one by one (L2 checklist & MPIN) before selecting to push to Admin.');
+      return;
+    }
+    if (selectedItemsList.length === selectableFilteredItems.length) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(filteredItems.map((i) => String(i.id))));
+      setSelectedIds(new Set(selectableFilteredItems.map((i) => String(i.id))));
     }
   };
 
-  const handleToggleSelectRow = (id: string, e: React.MouseEvent) => {
+  const toggleItemSelection = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleToggleSelectRow = (item: PaymentsHubItem, e: React.MouseEvent) => {
     e.stopPropagation();
-    const next = new Set(selectedIds);
-    if (next.has(id)) {
-      next.delete(id);
-    } else {
-      next.add(id);
+    if (!isSelectableForAdminPush(item)) {
+      toast.info(
+        item.status !== 'with_me'
+          ? 'Only reviewed requests in With me - L2 can be selected to push to Admin.'
+          : 'Open this request, complete the L2 checklist, and verify with MPIN first.'
+      );
+      return;
     }
-    setSelectedIds(next);
+    toggleItemSelection(String(item.id));
   };
 
-  // Row Click opens respective modal
+  // Row Click: toggle selection if already L2 semi-approved; otherwise open review modal
   const handleRowClick = (item: PaymentsHubItem) => {
+    if (item.isL2Reviewed) {
+      if (isSelectableForAdminPush(item)) {
+        toggleItemSelection(String(item.id));
+      } else {
+        toast.info(`${item.requestCode} is already L2 verified.`);
+      }
+      return;
+    }
     if (item.type === 'WALLET_PAYOUT') {
       setSelectedWalletItem(item);
     } else {
@@ -492,33 +800,49 @@ export default function PaymentsHub() {
     }
   };
 
-  // Action Handlers
-  const handleApproveItem = async (item: PaymentsHubItem, remark: string, otp: string) => {
+  // Step 1 Action Handler: One-by-one L2 Checklist + MPIN Verification (marks ready to select & push)
+  const handleReviewApproveItem = async (item: PaymentsHubItem, remark: string, mpin: string) => {
+    try {
+      await api.patch(`/accountant/payments/${item.rawId}/semi-approve`, {
+        mpin,
+        verifyMpin: true,
+        checklist_verified: true,
+        accountant_remarks: remark,
+      });
+
+      await queryClient.invalidateQueries({ queryKey: ['accountant-payments-hub'] });
+      await queryClient.invalidateQueries({ queryKey: ['accountant-withdrawals-hub'] });
+      await queryClient.invalidateQueries({ queryKey: ['account-payments'] });
+
+      toast.success(`${item.requestCode} L2 checklist & MPIN verified! Select reviewed requests to push to Admin.`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err.message || 'L2 verification failed');
+      throw err;
+    }
+  };
+
+  // Step 2 Action Handler: Push verified request(s) to Admin
+  const handlePushToAdminItem = async (item: PaymentsHubItem, remark: string, mpin: string) => {
     try {
       if (item.type === 'WALLET_PAYOUT') {
         await api.patch(`/payouts/withdrawals/${item.rawId}`, {
           status: 'accountant_approved',
-          remarks: remark,
-          otp,
-        }).catch(() => null);
+          remarks: item.accountantRemark || remark,
+          mpin,
+          verifyMpin: true,
+          requireL2Review: true,
+        });
       } else {
         await api.patch(`/accountant/payments/${item.rawId}/status`, {
           status: 'accountant_approval',
-          accountant_remarks: remark,
-          otp,
+          accountant_remarks: item.accountantRemark || remark,
+          mpin,
+          verifyMpin: true,
+          requireL2Review: true,
         });
       }
-
-      await queryClient.invalidateQueries({ queryKey: ['accountant-payments-hub'] });
-      await queryClient.invalidateQueries({ queryKey: ['account-payments'] });
-
-      const nextSelected = new Set(selectedIds);
-      nextSelected.delete(String(item.id));
-      setSelectedIds(nextSelected);
-
-      toast.success(`${item.requestCode} approved and synced to Remote Tally!`);
     } catch (err: any) {
-      toast.error(err?.response?.data?.error || err.message || 'Approval failed');
+      toast.error(err?.response?.data?.error || err.message || `Failed to push ${item.requestCode} to Admin`);
       throw err;
     }
   };
@@ -569,12 +893,20 @@ export default function PaymentsHub() {
     }
   };
 
-  const handleBulkApprove = async (selectedList: PaymentsHubItem[], remark: string, otp: string) => {
-    for (const it of selectedList) {
-      await handleApproveItem(it, remark, otp);
+  const handleBulkApprove = async (selectedList: PaymentsHubItem[], remark: string, mpin: string) => {
+    const unreviewed = selectedList.filter((it) => !isSelectableForAdminPush(it));
+    if (unreviewed.length > 0) {
+      toast.error('Only requests verified one by one (L2 checklist & MPIN) can be pushed to Admin.');
+      return;
     }
+    for (const it of selectedList) {
+      await handlePushToAdminItem(it, remark, mpin);
+    }
+    await queryClient.invalidateQueries({ queryKey: ['accountant-payments-hub'] });
+    await queryClient.invalidateQueries({ queryKey: ['accountant-withdrawals-hub'] });
+    await queryClient.invalidateQueries({ queryKey: ['account-payments'] });
     setSelectedIds(new Set());
-    toast.success(`Batch of ${selectedList.length} requests approved and forwarded to Admin!`);
+    toast.success(`Batch of ${selectedList.length} verified request(s) pushed to Admin!`);
   };
 
   const handleExport = () => {
@@ -894,77 +1226,70 @@ export default function PaymentsHub() {
       {/* 4. Secondary Filter Bar & Bulk Approve Button */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
         {/* Left: Type Filter Chips */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Type filters */}
-          <div className="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-300 text-xs">
-            <button
-              type="button"
-              onClick={() => setTypeFilter('all')}
-              className={`px-2 py-0.5 rounded-md font-bold text-xs transition ${
-                typeFilter === 'all'
-                  ? 'bg-slate-800 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              All types · {items.length}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTypeFilter('wallet')}
-              className={`px-2 py-0.5 rounded-md font-bold text-xs transition ${
-                typeFilter === 'wallet'
-                  ? 'bg-purple-700 text-white shadow-2xs'
-                  : 'text-purple-700 hover:bg-purple-50'
-              }`}
-            >
-              Wallet payout · {items.filter((i) => i.type === 'WALLET_PAYOUT').length}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTypeFilter('rc_customer_payment')}
-              className={`px-2 py-0.5 rounded-md font-bold text-xs transition ${
-                typeFilter === 'rc_customer_payment'
-                  ? 'bg-emerald-700 text-white shadow-2xs'
-                  : 'text-emerald-700 hover:bg-emerald-50'
-              }`}
-            >
-              RC - Customer payment · {items.filter((i) => i.type === 'RC_CUSTOMER_PAYMENT').length}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTypeFilter('rc_loan_closure')}
-              className={`px-2 py-0.5 rounded-md font-bold text-xs transition ${
-                typeFilter === 'rc_loan_closure'
-                  ? 'bg-blue-700 text-white shadow-2xs'
-                  : 'text-blue-700 hover:bg-blue-50'
-              }`}
-            >
-              RC - Loan closure · {items.filter((i) => i.type === 'RC_LOAN_CLOSURE').length}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTypeFilter('rc_rto')}
-              className={`px-2 py-0.5 rounded-md font-bold text-xs transition ${
-                typeFilter === 'rc_rto'
-                  ? 'bg-cyan-700 text-white shadow-2xs'
-                  : 'text-cyan-700 hover:bg-cyan-50'
-              }`}
-            >
-              RC - RTO · {items.filter((i) => i.type === 'RC_RTO_CHARGES').length}
-            </button>
-            <button
-              type="button"
-              onClick={() => setTypeFilter('rc_insurance')}
-              className={`px-2 py-0.5 rounded-md font-bold text-xs transition ${
-                typeFilter === 'rc_insurance'
-                  ? 'bg-indigo-700 text-white shadow-2xs'
-                  : 'text-indigo-700 hover:bg-indigo-50'
-              }`}
-            >
-              RC - Insurance · {items.filter((i) => i.type === 'RC_INSURANCE').length}
-            </button>
-          </div>
-        </div>
+        {(() => {
+          const primaryTypes = TYPE_FILTER_OPTIONS.slice(0, 5);
+          const extraTypes = TYPE_FILTER_OPTIONS.slice(5);
+          const isExtraActive = extraTypes.some((opt) => opt.key === typeFilter);
+          const renderTypeChip = (opt: (typeof TYPE_FILTER_OPTIONS)[number]) => {
+            const count = tabScopedItems.filter((i) => i.type === opt.itemType).length;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setTypeFilter(opt.key)}
+                className={`px-2 py-0.5 rounded-md font-bold text-xs transition ${
+                  typeFilter === opt.key ? opt.activeClass : opt.idleClass
+                }`}
+              >
+                {opt.label} · {count}
+              </button>
+            );
+          };
+
+          return (
+            <div className="flex flex-col items-start gap-1">
+              <div className="inline-flex flex-col gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-300 text-xs">
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setTypeFilter('all')}
+                    className={`px-2 py-0.5 rounded-md font-bold text-xs transition ${
+                      typeFilter === 'all'
+                        ? 'bg-slate-800 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    All types · {tabScopedItems.length}
+                  </button>
+                  {primaryTypes.map(renderTypeChip)}
+                  <button
+                    type="button"
+                    onClick={() => setShowMoreTypes((prev) => !prev)}
+                    aria-expanded={showMoreTypes}
+                    title={showMoreTypes ? 'Hide extra payment types' : 'Show more payment types'}
+                    className={`inline-flex items-center justify-center px-1.5 py-0.5 rounded-md transition cursor-pointer ${
+                      showMoreTypes || isExtraActive
+                        ? 'bg-white text-slate-900 border border-slate-300 shadow-2xs'
+                        : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
+                    }`}
+                  >
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                        showMoreTypes ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {showMoreTypes && (
+                  <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-slate-200">
+                    {extraTypes.map(renderTypeChip)}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Right: Search Box & Bulk Approve Action */}
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 self-end lg:self-auto w-full lg:w-auto justify-end">
@@ -986,7 +1311,7 @@ export default function PaymentsHub() {
             disabled={selectedItemsList.length === 0}
             onClick={() => {
               if (selectedItemsList.length === 0) {
-                toast.info('Please select at least one request from the table to approve.');
+                toast.info('Review requests one by one (checklist & MPIN), then select them to push to Admin.');
                 return;
               }
               setIsBulkOtpModalOpen(true);
@@ -994,8 +1319,8 @@ export default function PaymentsHub() {
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#0d7489] hover:bg-[#0b6173] text-white text-xs font-bold shadow-xs transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
           >
             <span>
-              Approve selected ({selectedItemsList.length}) · ₹
-              {selectedTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })} · PIN
+              Push to Admin ({selectedItemsList.length}) · ₹
+              {selectedTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })} · MPIN
             </span>
           </button>
         </div>
@@ -1009,9 +1334,15 @@ export default function PaymentsHub() {
               <th className="py-2 px-2.5 border-r border-slate-300 w-10 text-center">
                 <input
                   type="checkbox"
-                  checked={selectedIds.size === filteredItems.length && filteredItems.length > 0}
+                  checked={selectableFilteredItems.length > 0 && selectedItemsList.length === selectableFilteredItems.length}
+                  disabled={selectableFilteredItems.length === 0}
                   onChange={handleToggleSelectAll}
-                  className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489]"
+                  title={
+                    selectableFilteredItems.length > 0
+                      ? 'Select all L2-reviewed requests to push to Admin'
+                      : 'Complete one-by-one L2 review & MPIN on requests first'
+                  }
+                  className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489] disabled:opacity-40 disabled:cursor-not-allowed"
                 />
               </th>
               <th className="py-2 px-2.5 border-r border-slate-300 whitespace-nowrap">Request</th>
@@ -1033,7 +1364,8 @@ export default function PaymentsHub() {
               </tr>
             ) : (
               filteredItems.map((item) => {
-                const isSelected = selectedIds.has(String(item.id));
+                const canSelect = isSelectableForAdminPush(item);
+                const isSelected = canSelect && selectedIds.has(String(item.id));
 
                 return (
                   <tr
@@ -1046,13 +1378,21 @@ export default function PaymentsHub() {
                     {/* Checkbox */}
                     <td
                       className="py-1.5 px-2.5 border-r border-slate-200 text-center"
-                      onClick={(e) => handleToggleSelectRow(String(item.id), e)}
+                      onClick={(e) => handleToggleSelectRow(item, e)}
                     >
                       <input
                         type="checkbox"
                         checked={isSelected}
+                        disabled={!canSelect}
                         onChange={() => {}}
-                        className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489]"
+                        title={
+                          canSelect
+                            ? 'Select to push to Admin'
+                            : item.status !== 'with_me'
+                            ? 'Only L2-reviewed requests can be pushed to Admin'
+                            : 'Open request to verify L2 checklist & MPIN first'
+                        }
+                        className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489] disabled:opacity-40 disabled:cursor-not-allowed"
                       />
                     </td>
 
@@ -1174,24 +1514,12 @@ export default function PaymentsHub() {
         </table>
       </div>
 
-      {/* 6. Footer Notice ("HOW IT WORKS") */}
-      <div className="rounded-xl border border-slate-300 bg-slate-50/70 p-2.5 flex items-start gap-2 text-xs">
-        <span className="font-bold text-[#0d7489] uppercase tracking-wider shrink-0 text-[10px] mt-0.5">
-          HOW IT WORKS
-        </span>
-        <p className="text-slate-600 leading-relaxed text-[11px]">
-          Rows never mix checklists. A WALLET PAYOUT opens earning, wallet-ledger, TDS, GST and beneficiary checks (A2). An
-          RC LOAN PAYMENT opens bill balance, payee, documents and customer-consent checks. Both end in the same OTP, the
-          same Admin batch and the same UTR register.
-        </p>
-      </div>
-
       {/* Wallet Payout Review Modal */}
       {selectedWalletItem && (
         <WalletPayoutReviewModal
           item={selectedWalletItem}
           onClose={() => setSelectedWalletItem(null)}
-          onApprove={handleApproveItem}
+          onApprove={handleReviewApproveItem}
           onReject={handleRejectItem}
           onSendBack={handleSendBackItem}
         />
@@ -1203,7 +1531,7 @@ export default function PaymentsHub() {
           item={selectedRcItem}
           onClose={() => setSelectedRcItem(null)}
           onViewDoc={(doc) => setPreviewDoc({ url: doc.url, fileName: doc.name })}
-          onApprove={handleApproveItem}
+          onApprove={handleReviewApproveItem}
           onReject={handleRejectItem}
           onSendBack={handleSendBackItem}
           onOpenLedger={(item) => handleOpenRcLedger(item)}

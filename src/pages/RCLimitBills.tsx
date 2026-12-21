@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { FileSpreadsheet, GitCompareArrows, Receipt, CheckSquare, Layers, Power, CreditCard } from 'lucide-react';
+import { FileSpreadsheet, GitCompareArrows, Receipt, CheckSquare, Power, CreditCard } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -10,7 +10,6 @@ import PaymentsHub from '@/components/accountant/PaymentsHub';
 import { TallyCloudConnectionModal } from '@/components/accountant/TallyCloudConnectionModal';
 import BankInflowFoliosView from '@/components/rc-bills/BankInflowFoliosView';
 import BillMappingWorkbench from '@/components/rc-bills/BillMappingWorkbench';
-import TallyBillsWorkbench from '@/components/rc-bills/TallyBillsWorkbench';
 import SmApprovalsInbox from '@/pages/sm/SmApprovalsInbox';
 import AdminReleaseDesk from '@/components/admin/AdminReleaseDesk';
 import PaymentBatchesWorkbench from '@/components/admin/PaymentBatchesWorkbench';
@@ -21,7 +20,7 @@ import {
   toggleTallyConnection,
 } from '@/components/rc-bills/api';
 
-type BillsSectionTab = 'payments' | 'release_desk' | 'batches' | 'inflow' | 'mapping' | 'tally_bills' | 'plugin_payment';
+type BillsSectionTab = 'payments' | 'release_desk' | 'batches' | 'inflow' | 'mapping' | 'plugin_payment';
 
 export default function RCLimitBills() {
   const { user } = useAuth();
@@ -37,10 +36,8 @@ export default function RCLimitBills() {
 
   const paramTab = searchParams.get('tab') as BillsSectionTab | null;
   const initialTab: BillsSectionTab =
-    paramTab === 'tally_bills'
-      ? 'tally_bills'
-      : paramTab === 'plugin_payment'
-      ? 'plugin_payment'
+    isAdmin && paramTab === 'plugin_payment'
+      ? paramTab
       : isAdmin
       ? (paramTab === 'batches' ? paramTab : 'release_desk')
       : (paramTab === 'inflow' || paramTab === 'mapping' ? paramTab : 'payments');
@@ -153,14 +150,16 @@ export default function RCLimitBills() {
 
   useEffect(() => {
     if (paramTab) {
-      if (paramTab === 'tally_bills') {
-        setActiveTab('tally_bills');
-      } else if (paramTab === 'plugin_payment' && isAdmin) {
-        setActiveTab('plugin_payment');
+      if (paramTab === 'plugin_payment' && isAdmin) {
+        setActiveTab(paramTab);
       } else if (isAdmin && (paramTab === 'release_desk' || paramTab === 'batches')) {
         setActiveTab(paramTab);
+      } else if (isAdmin && (paramTab as string) === 'tally_bills') {
+        setActiveTab('release_desk');
       } else if (!isAdmin && (paramTab === 'payments' || paramTab === 'inflow' || paramTab === 'mapping')) {
         setActiveTab(paramTab);
+      } else if (!isAdmin && (paramTab as string) === 'tally_bills') {
+        setActiveTab('payments');
       }
     }
   }, [paramTab, isAdmin]);
@@ -303,21 +302,7 @@ export default function RCLimitBills() {
             </>
           )}
 
-          {/* Tally Bills Tab (Available for both Admin and Accountant) */}
-          <button
-            type="button"
-            onClick={() => switchTab('tally_bills')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              activeTab === 'tally_bills'
-                ? 'bg-[#0d7489] text-white shadow-xs'
-                : 'text-slate-600 hover:bg-white hover:text-slate-900'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" />
-            <span>Tally Bills</span>
-          </button>
-
-          {/* Plugin Payment Tab (Admin Only - Added right next to Tally Bills) */}
+          {/* Plugin Payment Tab (Admin Only) */}
           {isAdmin && (
             <button
               type="button"
@@ -454,9 +439,6 @@ export default function RCLimitBills() {
           onDataChanged={refreshBadges}
         />
       )}
-
-      {/* Tally Bills View (Both Admin & Accountant) */}
-      {activeTab === 'tally_bills' && <TallyBillsWorkbench />}
 
       {/* Tally Cloud Connection & Tunnel Modal */}
       <TallyCloudConnectionModal

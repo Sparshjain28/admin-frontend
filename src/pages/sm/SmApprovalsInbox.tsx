@@ -1029,21 +1029,6 @@ export default function SmApprovalsInbox() {
                       Approve &amp; forward
                     </button>
                   </div>
-
-                  {/* View Bill Mapping Status shortcut */}
-                  <div className="text-center pt-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTab('mapping_status');
-                        setSelectedLedgerBill(null);
-                      }}
-                      className="text-xs font-bold text-[#0d7489] hover:underline inline-flex items-center gap-1"
-                    >
-                      <span>View All Bills in Bill Mapping Status</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
                 </div>
               ) : (
                 <div className="p-8 sm:p-12 text-center text-slate-500 flex flex-col items-center justify-center min-h-[380px]">
