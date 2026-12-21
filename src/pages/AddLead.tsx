@@ -10,6 +10,13 @@ import { NEW_CAR_DOCS, NEW_CAR_DOC_ALIASES, newCarDocumentChecklist } from '@/li
 import ConsentModal from '@/components/ConsentModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { API_URL, getAuthHeaders } from '@/lib/api';
+import {
+  areBusinessFieldsValid,
+  sanitizeBusinessVintageInput,
+  validateBusinessName,
+  validateBusinessType,
+  validateBusinessVintage,
+} from '@/lib/businessValidation';
 
 const inputClass = "w-full px-4 py-3.5 text-sm font-medium rounded-[16px] border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#3B82F6]/20 focus:border-[#3B82F6] transition-all shadow-2xs";
 const selectClass = "w-full px-4 py-3.5 text-sm font-medium rounded-[16px] border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] appearance-none focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#3B82F6]/20 focus:border-[#3B82F6] transition-all shadow-2xs pr-10 cursor-pointer";
@@ -2366,95 +2373,6 @@ export default function AddLeadWizard() {
 
                   {/* OCR block moved up under Vehicle Number */}
 
-              {showDropdowns && (
-                <div>
-                  <FormSection title="Communication details" icon={Info}>
-                    <div>
-                      <label className={labelClass}>Email Address *</label>
-                      <div className="relative">
-                        <select required className={selectClass} value={selectedEmail} onChange={e => setSelectedEmail(e.target.value)}>
-                          <option value="">Select Email from CIBIL</option>
-                          {dropdowns.emails.map((e: string, i) => <option key={i} value={e}>{e}</option>)}
-                          <option value="other">Other (Manual Entry)</option>
-                        </select>
-                        <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" />
-                      </div>
-                    </div>
-                    {selectedEmail === 'other' && (
-                      <div>
-                        <label className={labelClass}>Enter Email *</label>
-                        <input required type="email" className={inputClass} value={manualEmail} onChange={e => setManualEmail(e.target.value)} placeholder="Enter email address" />
-                      </div>
-                    )}
-
-                    <div className="md:col-span-2">
-                      <label className={labelClass}>Current Address *</label>
-                      <div className="relative">
-                        <select required className={selectClass} value={selectedAddress} onChange={e => setSelectedAddress(e.target.value)}>
-                          <option value="">Select Address from CIBIL</option>
-                          {dropdowns.addresses.map((a: string, i) => <option key={i} value={a}>{a}</option>)}
-                          <option value="other">Other (Manual Entry)</option>
-                        </select>
-                        <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" />
-                      </div>
-                    </div>
-                    {selectedAddress === 'other' && (
-                      <div className="md:col-span-2">
-                        <label className={labelClass}>Enter Address manually *</label>
-                        <textarea required className={inputClass} rows={2} value={manualAddress} onChange={e => setManualAddress(e.target.value)} placeholder="Enter address" />
-                      </div>
-                    )}
-                    
-                    <div className="md:col-span-2">
-                      <label className={labelClass}>Residence Type *</label>
-                      <div className="relative">
-                        <select required className={selectClass} value={residenceType} onChange={e => setResidenceType(e.target.value)}>
-                          <option value="">Select Residence Type</option>
-                          <option value="Owned">Owned</option>
-                          <option value="Rented">Rented</option>
-                        </select>
-                        <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" />
-                      </div>
-                    </div>
-
-                    {autoLoans.length > 0 && (
-                      <div className="md:col-span-2 mt-4">
-                        <h4 className="text-xs font-semibold text-gray-900 mb-2 flex items-center gap-1.5"><CreditCard size={13} className="text-gray-400" /> Auto Loan Accounts ({autoLoans.length})</h4>
-                        <div className="overflow-x-auto rounded-md border border-gray-200">
-                          <table className="w-full text-left border-collapse">
-                            <thead>
-                              <tr className="bg-gray-50">
-                                <th className="p-2 text-[10px] uppercase font-semibold text-gray-500">Lender</th>
-                                <th className="p-2 text-[10px] uppercase font-semibold text-gray-500">Account No</th>
-                                <th className="p-2 text-[10px] uppercase font-semibold text-gray-500">Amount</th>
-                                <th className="p-2 text-[10px] uppercase font-semibold text-gray-500">Status</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100">
-                              {autoLoans.map((loan: any, i: number) => (
-                                <tr key={i} className="hover:bg-gray-50">
-                                  <td className="p-2 text-xs font-medium text-gray-900">{loan.subscriber_name}</td>
-                                  <td className="p-2 text-xs text-gray-500">{maskAccountNumber(loan.account_number)}</td>
-                                  <td className="p-2 text-xs font-medium text-blue-600">₹{loan.sanctioned_amount?.toLocaleString()}</td>
-                                  <td className="p-2">
-                                    <span className={`text-[10px] px-2 py-0.5 rounded font-semibold uppercase ${loan.account_status?.toLowerCase().includes('closed') || loan.close_date ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'}`}>
-                                      {loan.account_status?.toLowerCase().includes('closed') || loan.close_date ? 'Closed' : 'Active'}
-                                    </span>
-                                  </td>
-                                </tr>
-                              ))}
-                              {autoLoans.length === 0 && (
-                                <tr><td colSpan={4} className="p-4 text-center text-xs text-gray-400">No auto loans found.</td></tr>
-                              )}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    )}
-                  </FormSection>
-                </div>
-              )}
-
               <div className="flex items-start gap-3 py-2">
                 <input
                   type="checkbox"
@@ -2908,6 +2826,90 @@ export default function AddLeadWizard() {
                 </>
               )}
 
+              <div>
+                <FormSection title="Communication details" icon={Info}>
+                  <div>
+                    <label className={labelClass}>Email Address *</label>
+                    <div className="relative">
+                      <select required className={selectClass} value={selectedEmail} onChange={e => setSelectedEmail(e.target.value)}>
+                        <option value="">Select Email from CIBIL</option>
+                        {dropdowns.emails.map((e: string, i) => <option key={i} value={e}>{e}</option>)}
+                        <option value="other">Other (Manual Entry)</option>
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" />
+                    </div>
+                  </div>
+                  {selectedEmail === 'other' && (
+                    <div>
+                      <label className={labelClass}>Enter Email *</label>
+                      <input required type="email" className={inputClass} value={manualEmail} onChange={e => setManualEmail(e.target.value)} placeholder="Enter email address" />
+                    </div>
+                  )}
+
+                  <div className="md:col-span-2">
+                    <label className={labelClass}>Current Address *</label>
+                    <div className="relative">
+                      <select required className={selectClass} value={selectedAddress} onChange={e => setSelectedAddress(e.target.value)}>
+                        <option value="">Select Address from CIBIL</option>
+                        {dropdowns.addresses.map((a: string, i) => <option key={i} value={a}>{a}</option>)}
+                        <option value="other">Other (Manual Entry)</option>
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" />
+                    </div>
+                  </div>
+                  {selectedAddress === 'other' && (
+                    <div className="md:col-span-2">
+                      <label className={labelClass}>Enter Address manually *</label>
+                      <textarea required className={inputClass} rows={2} value={manualAddress} onChange={e => setManualAddress(e.target.value)} placeholder="Enter address" />
+                    </div>
+                  )}
+
+                  <div className="md:col-span-2">
+                    <label className={labelClass}>Residence Type *</label>
+                    <div className="relative">
+                      <select required className={selectClass} value={residenceType} onChange={e => setResidenceType(e.target.value)}>
+                        <option value="">Select Residence Type</option>
+                        <option value="Owned">Owned</option>
+                        <option value="Rented">Rented</option>
+                      </select>
+                      <ChevronDown className="w-4 h-4 text-[#64748B] pointer-events-none absolute right-4 top-1/2 -translate-y-1/2" />
+                    </div>
+                  </div>
+
+                  {autoLoans.length > 0 && (
+                    <div className="md:col-span-2 mt-4">
+                      <h4 className="text-xs font-semibold text-gray-900 mb-2 flex items-center gap-1.5"><CreditCard size={13} className="text-gray-400" /> Auto Loan Accounts ({autoLoans.length})</h4>
+                      <div className="overflow-x-auto rounded-md border border-gray-200">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-gray-50">
+                              <th className="p-2 text-[10px] uppercase font-semibold text-gray-500">Lender</th>
+                              <th className="p-2 text-[10px] uppercase font-semibold text-gray-500">Account No</th>
+                              <th className="p-2 text-[10px] uppercase font-semibold text-gray-500">Amount</th>
+                              <th className="p-2 text-[10px] uppercase font-semibold text-gray-500">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100">
+                            {autoLoans.map((loan: any, i: number) => (
+                              <tr key={i} className="hover:bg-gray-50">
+                                <td className="p-2 text-xs font-medium text-gray-900">{loan.subscriber_name}</td>
+                                <td className="p-2 text-xs text-gray-500">{maskAccountNumber(loan.account_number)}</td>
+                                <td className="p-2 text-xs font-medium text-blue-600">₹{loan.sanctioned_amount?.toLocaleString()}</td>
+                                <td className="p-2">
+                                  <span className={`text-[10px] px-2 py-0.5 rounded font-semibold uppercase ${loan.account_status?.toLowerCase().includes('closed') || loan.close_date ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'}`}>
+                                    {loan.account_status?.toLowerCase().includes('closed') || loan.close_date ? 'Closed' : 'Active'}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </FormSection>
+              </div>
+
               <div className="flex justify-between pt-2">
                 <button type="button" onClick={() => setStep(1)} className="px-5 py-2.5 rounded-md border border-gray-300 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors">
                   Back
@@ -2918,7 +2920,10 @@ export default function AddLeadWizard() {
                     goToStep(3);
                   }}
                   disabled={
-                    idvLoading || 
+                    idvLoading ||
+                    !(selectedEmail === 'other' ? manualEmail.trim() : selectedEmail.trim()) ||
+                    !(selectedAddress === 'other' ? manualAddress.trim() : selectedAddress.trim()) ||
+                    !residenceType ||
                     (form.case_type === 'new_car_purchase' && (!form.car_make || !form.car_model || !form.car_variant || !form.city || !form.price || !form.ex_showroom_price)) ||
                     (form.case_type !== 'used_car_purchase' && form.case_type !== 'new_car_purchase' && financeStatus !== 'Not Financed' && !selectedLoanId && autoLoans.length > 0)
                   }
@@ -3073,22 +3078,50 @@ export default function AddLeadWizard() {
                           Details) — shown here read-only rather than re-asked. */}
                       {readOnly('Profile', `${form.profile || ''}${form.professionalSubtype ? ` – ${form.professionalSubtype}` : ''}${form.freelancerSubtype ? ` – ${form.freelancerSubtype}` : ''}`)}
                       {form.profile !== 'Farmer' && readOnly('Office Setup', form.hasOfficeSetup)}
-                      {form.profile === 'Business' && (
-                        <>
-                          <div>
-                            <label className={labelClass}>Business Name *</label>
-                            <input className={inputClass} value={form.businessName} onChange={e => update('businessName', e.target.value)} placeholder="Enter business name" />
-                          </div>
-                          <div>
-                            <label className={labelClass}>Business Type *</label>
-                            <input className={inputClass} value={form.businessType} onChange={e => update('businessType', e.target.value)} placeholder="Enter business type" />
-                          </div>
-                          <div>
-                            <label className={labelClass}>Business Vintage (Years) *</label>
-                            <input type="number" className={inputClass} value={form.businessVintage} onChange={e => update('businessVintage', e.target.value)} placeholder="Enter years" max="99" />
-                          </div>
-                        </>
-                      )}
+                      {form.profile === 'Business' && (() => {
+                        const nameErr = form.businessName ? validateBusinessName(form.businessName) : null;
+                        const typeErr = form.businessType ? validateBusinessType(form.businessType) : null;
+                        const vintageErr = form.businessVintage ? validateBusinessVintage(form.businessVintage) : null;
+                        return (
+                          <>
+                            <div>
+                              <label className={labelClass}>Business Name *</label>
+                              <input
+                                className={`${inputClass}${nameErr ? ' border-red-400 focus:border-red-500 focus:ring-red-200' : ''}`}
+                                value={form.businessName}
+                                maxLength={100}
+                                onChange={e => update('businessName', e.target.value)}
+                                placeholder="Enter business name"
+                              />
+                              {nameErr && <p className="mt-1 text-xs text-red-600">{nameErr}</p>}
+                            </div>
+                            <div>
+                              <label className={labelClass}>Business Type *</label>
+                              <input
+                                className={`${inputClass}${typeErr ? ' border-red-400 focus:border-red-500 focus:ring-red-200' : ''}`}
+                                value={form.businessType}
+                                maxLength={80}
+                                onChange={e => update('businessType', e.target.value)}
+                                placeholder="Enter business type"
+                              />
+                              {typeErr && <p className="mt-1 text-xs text-red-600">{typeErr}</p>}
+                            </div>
+                            <div>
+                              <label className={labelClass}>Business Vintage (Years) *</label>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                className={`${inputClass}${vintageErr ? ' border-red-400 focus:border-red-500 focus:ring-red-200' : ''}`}
+                                value={form.businessVintage}
+                                maxLength={2}
+                                onChange={e => update('businessVintage', sanitizeBusinessVintageInput(e.target.value))}
+                                placeholder="0 - 99"
+                              />
+                              {vintageErr && <p className="mt-1 text-xs text-red-600">{vintageErr}</p>}
+                            </div>
+                          </>
+                        );
+                      })()}
                       {form.profile === 'Professional' && readOnly('Practice Experience (In Yrs)', form.practiceExperience)}
                       {form.profile === 'Other Income' && readOnly('Profession', form.otherIncomeType)}
                       {form.profile === 'Farmer' && (
@@ -3135,7 +3168,7 @@ export default function AddLeadWizard() {
                 <button type="button" onClick={() => goToStep(6)} disabled={
                   !form.incomeSource ||
                   (form.incomeSource === 'Salaried' && !(form.companyName && form.designation && form.netMonthlySalary && form.salarySlipAvailable && form.currentJobYears && form.totalWorkExp && form.salaryCreditMode)) ||
-                  (form.incomeSource === 'Self Employed' && !(form.profile && (form.profile === 'Farmer' || form.hasOfficeSetup) && ((form.profile === 'Business' && form.businessName && form.businessType && form.businessVintage) || (form.profile === 'Professional' && form.professionalSubtype && form.practiceExperience) || (form.profile === 'Freelancer/Agent' && form.freelancerSubtype) || (form.profile === 'Other Income' && form.otherIncomeType) || (form.profile === 'Farmer' && form.agricultureLandOwnership && form.dairyIncome && (form.dairyIncome !== 'Yes' || form.numberOfCattles) && form.jamabandhiAvailable)))) ||
+                  (form.incomeSource === 'Self Employed' && !(form.profile && (form.profile === 'Farmer' || form.hasOfficeSetup) && ((form.profile === 'Business' && areBusinessFieldsValid(form)) || (form.profile === 'Professional' && form.professionalSubtype && form.practiceExperience) || (form.profile === 'Freelancer/Agent' && form.freelancerSubtype) || (form.profile === 'Other Income' && form.otherIncomeType) || (form.profile === 'Farmer' && form.agricultureLandOwnership && form.dairyIncome && (form.dairyIncome !== 'Yes' || form.numberOfCattles) && form.jamabandhiAvailable)))) ||
                   !form.maritalStatus ||
                   (form.maritalStatus === 'Married' && !form.spouseName)
                 } className="px-6 py-2.5 rounded-md bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-60 flex items-center gap-2">Next: KYC Upload</button>
