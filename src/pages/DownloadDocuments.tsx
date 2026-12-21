@@ -41,6 +41,7 @@ export default function DownloadDocuments() {
         for (const docId of documentIds) {
           const downloadUrl = `${API_URL}/documents/${docId}/download?loan_id=${id}`;
           const response = await fetch(downloadUrl, WEB_COOKIE_AUTH_ENABLED ? { credentials: 'omit', cache: 'no-store' } : undefined);
+          if (response.status === 410) throw new Error('This link has expired. Document links are valid for 3 days, please ask for a new link.');
           if (!response.ok) throw new Error(`Failed to fetch document ${docId}`);
           const blob = await response.blob();
           

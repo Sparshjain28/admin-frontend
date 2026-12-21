@@ -3,6 +3,19 @@ import { jsPDF } from 'jspdf';
 import { toast } from 'sonner';
 import { api, API_URL, getAuthHeaders } from '@/lib/api';
 
+// Shared document links open on the share domain and stay valid for at most 3 days.
+const DOCUMENT_SHARE_URL = String(import.meta.env.VITE_DOCUMENT_SHARE_URL || 'https://img.fnst.pro').replace(/\/+$/, '');
+const SHARE_LINK_VALIDITY_NOTE = 'This link is valid for 3 days. After that, please ask for a new link.';
+const isShareToken = (v: unknown) => /^[a-f0-9]{32}$/.test(String(v || ''));
+const shareTokenList = (values: unknown[]) => values.filter(isShareToken).join(',');
+// Loan ref in the link: the UUID public_id (preferred, unguessable) or the legacy numeric id.
+const LOAN_REF_PATTERN = /^(\d{1,12}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+const buildDocumentsShareLink = (loanRef: unknown, tokens: string) => {
+  const ref = String(loanRef || '').trim().toLowerCase();
+  return tokens && LOAN_REF_PATTERN.test(ref) ? `${DOCUMENT_SHARE_URL}/d/${ref}?ids=${tokens}` : '';
+};
+
+
 interface LoanData {
   [key: string]: any;
 }
@@ -402,7 +415,7 @@ async function fetchDocumentFiles(docs: any[]): Promise<{ file: File; name: stri
         name: doc.file_name || 'document',
         docType: doc.document_type || 'unknown',
         docId: doc.id,
-        shareToken: doc.share_token || doc.id
+        shareToken: doc.share_token || undefined
       });
       
       console.log(`✅ Loaded document: ${shareFileName} (${mimeType}, ${blob.size} bytes)`);
@@ -566,9 +579,13 @@ export function getShareMessageText(loan: LoanData, docIds: string = ''): string
     `•  Reference / Advisor Name: ${advisorName}`,
   ];
 
-  lines.push('');
-  lines.push(`To download all documents, please click here:`);
-  lines.push(`https://app.finonest.com/download-documents/${loan.public_id || loan.id || ''}${docIds ? `?ids=${docIds}` : ''}`);
+  const documentsLink = buildDocumentsShareLink(LOAN_REF_PATTERN.test(String(loan.public_id || '')) ? loan.public_id : loan.id, shareTokenList(docIds.split(',')));
+  if (documentsLink) {
+    lines.push('');
+    lines.push(`To download all documents, please click here:`);
+    lines.push(documentsLink);
+    lines.push(SHARE_LINK_VALIDITY_NOTE);
+  }
   
   lines.push('');
   lines.push('For more details, contact Finonest India team.');
@@ -597,7 +614,7 @@ export async function shareLoanPDF(loan: LoanData, docs: any[] = []) {
       return;
     }
     
-    const docIdsStr = docFileObjs.map(d => d.shareToken || d.docId).filter(Boolean).join(',');
+    const docIdsStr = shareTokenList(docFileObjs.map(d => d.shareToken));
     try {
       // First try sharing with all files (PDF + documents)
       const filesToShare = [pdfFile];
@@ -719,7 +736,7 @@ export async function prepareLoanShareBundle(loan: LoanData, docs: any[] = []) {
     const loanNum = loan.loan_number || loan.id;
     const pdfFile = new File([pdfBlob], `${loanNum}_${customerName}.pdf`, { type: 'application/pdf' });
 
-    const docIdsStr = docs.map(d => d.share_token || d.id).filter(Boolean).join(',');
+    const docIdsStr = shareTokenList(docs.map(d => d.share_token));
     return {
       title: `Loan Application - ${loan.loan_number || loan.id}`,
       text: getShareMessageText(loan, docIdsStr),
@@ -747,11 +764,12 @@ export async function prepareDocumentShareBundle(docs: any[] = [], loanId?: stri
     }
     
     const files = imageFiles.map(docFile => docFile.file);
-    const docIdsStr = imageFiles.map(d => d.shareToken || d.docId).filter(Boolean).join(',');
+    const docIdsStr = shareTokenList(imageFiles.map(d => d.shareToken));
+    const documentsLink = buildDocumentsShareLink(loanId, docIdsStr);
     
     return {
       title: 'Loan Document Images',
-      text: `${imageFiles.length} loan document image${imageFiles.length > 1 ? 's' : ''}.\n\nTo download all documents, please click here:\nhttps://app.finonest.com/download-documents/${loanId || ''}${docIdsStr ? `?ids=${docIdsStr}` : ''}`,
+      text: `${imageFiles.length} loan document image${imageFiles.length > 1 ? 's' : ''}.${documentsLink ? `\n\nTo download all documents, please click here:\n${documentsLink}\n${SHARE_LINK_VALIDITY_NOTE}` : ''}`,
       files: files,
       docCount: imageFiles.length,
     };
