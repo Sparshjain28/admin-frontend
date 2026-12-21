@@ -365,6 +365,9 @@ export default function AddLeadWizard() {
   const loadId = leadId || reapplyLeadId;
   const initialStep = parseInt(searchParams.get('step') || '1');
   const isReapplyMode = !!reapplyLeadId || searchParams.get('reapply_loan') === 'true';
+  const isLoanOps = user?.role === 'loan_operations';
+  const [loanOpsSourcingConfirmed, setLoanOpsSourcingConfirmed] = useState(false);
+  const [sourcingSearch, setSourcingSearch] = useState('');
   const [step, setStep] = useState((loadId || isReapplyMode) ? initialStep : 1);
   const [isScrolled, setIsScrolled] = useState(false);
   const [showConsentModal, setShowConsentModal] = useState(false);
@@ -852,9 +855,32 @@ export default function AddLeadWizard() {
   const [showDropdowns, setShowDropdowns] = useState(false);
 
   // Assignment state
-  const { data: assignableUsers = [] } = useQuery({
-    queryKey: ['assignable-users-add-lead'],
+  const { data: assignableUsers = [], isLoading: assignableUsersLoading } = useQuery({
+    queryKey: ['assignable-users-add-lead', user?.role],
     queryFn: async () => {
+      if (isLoanOps) {
+        const res = await fetch(`${API_URL}/users/my-team/hierarchy`, {
+          headers: getAuthHeaders(),
+          credentials: 'include',
+        });
+        if (!res.ok) return [];
+        const tree = await res.json();
+        const flat: any[] = [];
+        const seen = new Set();
+        const walk = (nodes: any[]) => {
+          (nodes || []).forEach((n: any) => {
+            if (!seen.has(n.id)) {
+              seen.add(n.id);
+              flat.push(n);
+            }
+            if (Array.isArray(n.team_members) && n.team_members.length > 0) {
+              walk(n.team_members);
+            }
+          });
+        };
+        walk(Array.isArray(tree) ? tree : []);
+        return flat;
+      }
       const res = await fetch(`${API_URL}/users/hierarchy`, {
         headers: getAuthHeaders(),
       });
@@ -1516,10 +1542,14 @@ export default function AddLeadWizard() {
       // rc_front/rc_back) — so the loan officer doesn't have to upload the
       // same RC photos a second time for the document checklist.
       setForm(f => ({ ...f, vehicle_number: correctedVehicleNumber || f.vehicle_number, rcFront: rcOcrFront || f.rcFront, rcBack: rcOcrBack || f.rcBack }));
-      setShowRcOcrForm(false);
+      const missingModel = !String(data.rcData?.model_name || data.rcData?.full_rc_data?.maker_model || '').trim();
+      setShowRcOcrForm(missingModel);
       if (correctedVehicleNumber) {
         toast.success(`Vehicle number corrected to ${correctedVehicleNumber} (matches the uploaded RC) — everything else has been updated to match.`, { duration: 6000 });
-      } else {
+      }
+      if (missingModel) {
+        toast.warning('RC extracted, but vehicle model was missing. Please upload the RC back/clear photo so model details are captured.', { duration: 7000 });
+      } else if (!correctedVehicleNumber) {
         toast.success(data.rcData?.needsReview ? 'RC details extracted — please double-check (low confidence).' : 'RC details extracted successfully!');
       }
     },
@@ -1858,6 +1888,111 @@ export default function AddLeadWizard() {
               </div>
             )}
 
+            {isLoanOps && !loadId && !loanOpsSourcingConfirmed ? (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/50">
+                  <h3 className="text-sm font-bold text-slate-800">
+                    Select Sourcing Member (BM / DSA / TL / Executive)
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Select the mapped member under whom this lead will be created.
+                  </p>
+                </div>
+
+                <input
+                  type="text"
+                  placeholder="Search by name, ID or role..."
+                  value={sourcingSearch}
+                  onChange={e => setSourcingSearch(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm focus:outline-none focus:border-primary"
+                />
+
+                {assignableUsersLoading ? (
+                  <div className="py-10 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 size={16} className="animate-spin" /> Loading mapped team...
+                  </div>
+                ) : assignableUsers.length === 0 ? (
+                  <div className="py-10 text-center border border-dashed border-border rounded-xl text-sm text-muted-foreground">
+                    No Branch Manager or DSA mapped under your account yet.
+                  </div>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto divide-y divide-border border border-border rounded-xl bg-white">
+                    {assignableUsers
+                      .filter((u: any) => {
+                        const q = sourcingSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          (u.full_name || '').toLowerCase().includes(q) ||
+                          (u.user_id || '').toLowerCase().includes(q) ||
+                          (u.role || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((u: any) => {
+                        const isSelected = String(form.assignedTo) === String(u.id);
+                        return (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={() => update('assignedTo', String(u.id))}
+                            className={`w-full px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors ${
+                              isSelected ? 'bg-blue-50 border-l-4 border-l-blue-600' : 'hover:bg-slate-50'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-slate-800 truncate">
+                                {u.full_name || u.user_id}
+                              </p>
+                              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+                                <span className="uppercase font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                                  {(u.role || '').replace(/_/g, ' ')}
+                                </span>
+                                {u.user_id && <span className="font-mono">#{u.user_id}</span>}
+                                {u.branch_name && <span>• {u.branch_name}</span>}
+                              </div>
+                            </div>
+                            {isSelected && <CheckCircle size={18} className="text-blue-600 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
+
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="button"
+                    disabled={!form.assignedTo}
+                    onClick={() => setLoanOpsSourcingConfirmed(true)}
+                    className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-40 transition-colors"
+                  >
+                    Continue to Add Lead →
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {isLoanOps && !loadId && form.assignedTo && (
+                  <div className="mb-4 px-3.5 py-2.5 bg-blue-50 border border-blue-200 rounded-xl flex items-center justify-between gap-2">
+                    <div className="text-xs text-blue-900">
+                      <span className="font-semibold">Creating lead for: </span>
+                      <span>
+                        {(() => {
+                          const m = assignableUsers.find((u: any) => String(u.id) === String(form.assignedTo));
+                          return m ? `${m.full_name || m.user_id} (${(m.role || '').replace(/_/g, ' ')})` : form.assignedTo;
+                        })()}
+                      </span>
+                    </div>
+                    {step === 1 && !createdLeadIdRef.current && (
+                      <button
+                        type="button"
+                        onClick={() => setLoanOpsSourcingConfirmed(false)}
+                        className="text-xs font-semibold text-blue-700 hover:underline shrink-0"
+                      >
+                        Change
+                      </button>
+                    )}
+                  </div>
+                )}
+
             {step === 1 && (
               <form onSubmit={handleStep1Submit} className="space-y-4">
 
@@ -2086,7 +2221,7 @@ export default function AddLeadWizard() {
                     <option value="used_car_bt_topup">Used Car BT/Top-up</option>
                   </FloatingSelect>
 
-                  {assignableUsers.length > 0 && (
+                  {!isLoanOps && assignableUsers.length > 0 && (
                     <FloatingSelect
                       label="Assign to (Optional)"
                       value={form.assignedTo || ''}
@@ -3399,6 +3534,8 @@ export default function AddLeadWizard() {
                 </button>
               </div>
             </div>
+          )}
+            </>
           )}
 
         </div>

@@ -104,7 +104,13 @@ export default function MobilePremiumDrawer({
                         {item.children.map((child, cIdx) => (
                           <button
                             key={cIdx}
-                            onClick={() => { setSidebarOpen(false); navigate(child.path || '/'); }}
+                            onClick={() => {
+                              setSidebarOpen(false);
+                              const path = user?.role === 'loan_operations' && child.path === '/leads-list'
+                                ? '/leads-list?tab=drafts'
+                                : child.path || '/';
+                              navigate(path);
+                            }}
                             className="flex items-center p-2 rounded-lg cursor-pointer hover:bg-white/5 active:bg-white/10 text-white/80 hover:text-white transition-colors w-full text-left"
                           >
                             <span className="text-xs font-medium">{child.label}</span>

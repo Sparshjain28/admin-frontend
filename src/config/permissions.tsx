@@ -409,7 +409,7 @@ export const PAGES = [
     group: 'Operations',
     icon: <ShieldCheck size={15} />,
     items: [
-      { key: 'credit_reports', label: 'Credit Reports', path: '/credit-reports', defaultRoles: ['sales_manager', 'branch_manager', 'manager', 'dsa'] },
+      { key: 'credit_reports', label: 'Credit Reports', path: '/credit-reports', defaultRoles: ['sales_manager', 'branch_manager', 'manager', 'dsa', 'loan_operations'] },
       { key: 'link_loan_finder', path: '/link-loan-finder', defaultRoles: ['sales_manager', 'branch_manager'] },
     ]
   },
@@ -422,7 +422,7 @@ export const PAGES = [
       { key: 'users', label: 'Users', path: '/users', defaultRoles: ['sales_manager', 'manager'] },
       { key: 'branches', label: 'Branches', path: '/branches', defaultRoles: ['sales_manager', 'manager'] },
       { key: 'team', label: 'Team', path: '/team', defaultRoles: ['sales_manager', 'branch_manager', 'team_leader', 'dsa', 'manager', 'operation_team', 'loan_operations'] },
-      { key: 'find_lender', label: 'Find My Lender', path: '/find-lender', defaultRoles: ['sales_manager', 'branch_manager', 'dsa', 'team_leader', 'manager'] },
+      { key: 'find_lender', label: 'Find My Lender', path: '/find-lender', defaultRoles: ['sales_manager', 'branch_manager', 'dsa', 'team_leader', 'manager', 'loan_operations'] },
       { key: 'find_eligibility', label: 'Find My Eligibility', path: '/find-eligibility', defaultRoles: ['admin'] },
     ]
   },

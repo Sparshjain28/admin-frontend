@@ -580,7 +580,7 @@ export function DesktopLoansWorkflow() {
           'RC No.': l.vehicle_number || '',
           'State': stateComma === -1 ? '' : registeredAt.slice(stateComma + 1).trim(),
           'RTO': stateComma === -1 ? registeredAt : registeredAt.slice(0, stateComma).trim(),
-          'Vehicle Variant Name': l.model_variant_name || l.car_variant || l.maker_model || l.car_model || '',
+          'Vehicle Variant Name': l.model_variant_name || l.car_variant || l.maker_model || l.car_model || l.maker_name || '',
           'Bank Name': l.bank_name || '',
           'Case Type': l.case_type || '',
           'Exciting Financial Name': l.rto_financer || l.financier || l.old_hpn || '',
@@ -1284,11 +1284,11 @@ export function DesktopLoansWorkflow() {
                     </td>
                     <td className="py-2.5 px-1 whitespace-nowrap w-[150px] min-w-[150px]">
                       <div className="relative group/vehicle inline-block max-w-[140px]">
-                        <p className="text-foreground text-[10px] cursor-help font-medium transition-colors hover:text-primary truncate" title={loan.model_variant_name || loan.car_variant || loan.maker_model || loan.car_model || '—'}>
-                          {truncateVehicleName(loan.model_variant_name || loan.car_variant || loan.maker_model || loan.car_model)}
+                        <p className="text-foreground text-[10px] cursor-help font-medium transition-colors hover:text-primary truncate" title={loan.model_variant_name || loan.car_variant || loan.maker_model || loan.car_model || loan.maker_name || '—'}>
+                          {truncateVehicleName(loan.model_variant_name || loan.car_variant || loan.maker_model || loan.car_model || loan.maker_name)}
                         </p>
                         <div className="absolute left-0 bottom-full mb-1.5 px-2.5 py-1.5 bg-gray-900 text-white text-[10px] rounded shadow-md opacity-0 group-hover/vehicle:opacity-100 transition-opacity pointer-events-none z-50 whitespace-nowrap">
-                          {loan.model_variant_name || loan.car_variant || loan.maker_model || loan.car_model || '—'}
+                          {loan.model_variant_name || loan.car_variant || loan.maker_model || loan.car_model || loan.maker_name || '—'}
                         </div>
                       </div>
                       <p className="text-[9px] text-muted-foreground max-w-[140px] truncate" title={loan.vehicle_number || ''}>{loan.vehicle_number || '—'}</p>

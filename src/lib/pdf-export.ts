@@ -269,53 +269,156 @@ async function fetchHierarchy(loan: LoanData): Promise<{ name: string; designati
   }
 }
 
+async function fetchWithTimeout(input: string, init: RequestInit = {}, timeoutMs = 12000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function buildExportLoaderHTML(loan: LoanData): string {
+  const ref = fmt(loan.loan_number || loan.public_id || loan.id || 'Loan');
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Generating PDF - ${ref}</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, Helvetica, sans-serif; background: #f4f7fb; color: #1a3a6b; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .card { background: #fff; border: 1px solid #dbe4f0; border-radius: 14px; padding: 28px 34px; text-align: center; box-shadow: 0 8px 30px rgba(26,58,107,0.08); max-width: 420px; width: 100%; }
+  .spinner { width: 38px; height: 38px; border: 3px solid #e2e8f0; border-top-color: #1a3a6b; border-radius: 50%; margin: 0 auto 16px; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  h2 { font-size: 16px; margin-bottom: 6px; }
+  p { font-size: 12px; color: #64748b; }
+</style></head><body>
+  <div class="card">
+    <div class="spinner"></div>
+    <h2>Generating Loan PDF…</h2>
+    <p>Preparing application details and attached documents for <strong>${ref}</strong>. Please wait.</p>
+  </div>
+</body></html>`;
+}
+
+function buildExportErrorHTML(message: string): string {
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>PDF Export Failed</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Arial, Helvetica, sans-serif; background: #fef2f2; color: #7f1d1d; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .card { background: #fff; border: 1px solid #fecaca; border-radius: 14px; padding: 28px 34px; text-align: center; max-width: 420px; width: 100%; }
+  h2 { font-size: 16px; margin-bottom: 8px; }
+  p { font-size: 12px; color: #991b1b; margin-bottom: 16px; }
+  button { background: #1a3a6b; color: #fff; border: 0; border-radius: 8px; padding: 8px 18px; font-size: 12px; cursor: pointer; }
+</style></head><body>
+  <div class="card">
+    <h2>Could not generate PDF</h2>
+    <p>${escapeHtml(message)}</p>
+    <button onclick="window.close()">Close Tab</button>
+  </div>
+</body></html>`;
+}
+
 export function exportLoanPDF(loan: LoanData, docs: any[] = []) {
   const win = window.open('', '_blank');
-  if (!win) return;
+  if (!win) {
+    toast.error('Popup blocked. Please allow popups to export PDF.');
+    return;
+  }
   win.opener = null;
-  const leadId = loan.lead_id || loan.id;
-  Promise.all([fetchHierarchy(loan), fetchDocumentFiles(docs), fetchLeadProfile(leadId)]).then(async ([hierarchy, docFileObjs, profile]) => {
-    const loanWithHierarchy = { ...loan, _hierarchy: hierarchy.length > 0 ? hierarchy : undefined, _profile: profile };
-    const html = buildLoanHTML(loanWithHierarchy);
-    win.document.write(html);
+
+  // Show instant feedback so the user never sees a blank white tab.
+  try {
+    win.document.open();
+    win.document.write(buildExportLoaderHTML(loan));
     win.document.close();
+  } catch {
+    // ignore if browser blocks document write before navigation settles
+  }
 
-    // Append document images inline in the print window
-    if (docFileObjs.length > 0) {
-      const container = win.document.createElement('div');
-      container.style.cssText = 'margin-top:20px;';
-      const heading = win.document.createElement('h3');
-      heading.style.cssText = 'font-size:12px;font-weight:bold;color:#1a3a6b;margin-bottom:10px;';
-      heading.textContent = 'UPLOADED DOCUMENTS';
-      container.appendChild(heading);
+  const leadId = loan.lead_id || loan.id;
+  Promise.all([
+    fetchHierarchy(loan).catch(() => []),
+    fetchDocumentFiles(docs).catch(() => []),
+    fetchLeadProfile(leadId).catch(() => null),
+  ])
+    .then(async ([hierarchy, docFileObjs, profile]) => {
+      if (win.closed) return;
+      const loanWithHierarchy = { ...loan, _hierarchy: hierarchy.length > 0 ? hierarchy : undefined, _profile: profile };
+      const html = buildLoanHTML(loanWithHierarchy);
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
 
-      for (const docFile of docFileObjs) {
-        const wrapper = win.document.createElement('div');
-        wrapper.style.cssText = 'page-break-inside:avoid;margin-bottom:16px;border:1px solid #e0e4ea;border-radius:4px;overflow:hidden;';
+      const imageLoadPromises: Promise<void>[] = [];
 
-        const label = win.document.createElement('div');
-        label.style.cssText = 'background:#1a3a6b;color:#fff;padding:4px 10px;font-size:10px;font-weight:bold;';
-        label.textContent = docFile.docType;
-        wrapper.appendChild(label);
+      // Append document images inline in the print window
+      if (docFileObjs.length > 0) {
+        const container = win.document.createElement('div');
+        container.style.cssText = 'margin-top:20px;';
+        const heading = win.document.createElement('h3');
+        heading.style.cssText = 'font-size:12px;font-weight:bold;color:#1a3a6b;margin-bottom:10px;';
+        heading.textContent = 'UPLOADED DOCUMENTS';
+        container.appendChild(heading);
 
-        if (docFile.file.type.startsWith('image/')) {
-          const url = URL.createObjectURL(docFile.file);
-          const img = win.document.createElement('img');
-          img.src = url;
-          img.style.cssText = 'max-width:100%;display:block;';
-          wrapper.appendChild(img);
-        } else {
-          const note = win.document.createElement('p');
-          note.style.cssText = 'padding:8px;font-size:9px;color:#666;';
-          note.textContent = `${docFile.name} (PDF - see downloaded file)`;
-          wrapper.appendChild(note);
+        for (const docFile of docFileObjs) {
+          const wrapper = win.document.createElement('div');
+          wrapper.style.cssText = 'page-break-inside:avoid;margin-bottom:16px;border:1px solid #e0e4ea;border-radius:4px;overflow:hidden;';
+
+          const label = win.document.createElement('div');
+          label.style.cssText = 'background:#1a3a6b;color:#fff;padding:4px 10px;font-size:10px;font-weight:bold;';
+          label.textContent = docFile.docType;
+          wrapper.appendChild(label);
+
+          if (docFile.file.type.startsWith('image/')) {
+            const url = URL.createObjectURL(docFile.file);
+            const img = win.document.createElement('img');
+            img.src = url;
+            img.style.cssText = 'max-width:100%;display:block;';
+            imageLoadPromises.push(
+              new Promise<void>((resolve) => {
+                if (img.complete) return resolve();
+                img.onload = () => resolve();
+                img.onerror = () => resolve();
+              })
+            );
+            wrapper.appendChild(img);
+          } else {
+            const note = win.document.createElement('p');
+            note.style.cssText = 'padding:8px;font-size:9px;color:#666;';
+            note.textContent = `${docFile.name} (PDF - see downloaded file)`;
+            wrapper.appendChild(note);
+          }
+          container.appendChild(wrapper);
         }
-        container.appendChild(wrapper);
+        win.document.body.appendChild(container);
       }
-      win.document.body.appendChild(container);
-    }
-    setTimeout(() => win.print(), 800);
-  });
+
+      if (imageLoadPromises.length > 0) {
+        await Promise.race([
+          Promise.all(imageLoadPromises),
+          new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+        ]);
+      }
+
+      if (!win.closed) {
+        setTimeout(() => {
+          try { win.print(); } catch {}
+        }, 150);
+      }
+    })
+    .catch((err) => {
+      const msg = err?.message || 'Unexpected error while preparing the PDF.';
+      console.error('exportLoanPDF failed:', err);
+      toast.error(`Failed to export loan PDF: ${msg}`);
+      if (!win.closed) {
+        try {
+          win.document.open();
+          win.document.write(buildExportErrorHTML(msg));
+          win.document.close();
+        } catch {}
+      }
+    });
 }
 
 const PDF_DOC_LABELS: Record<string, string> = {
@@ -335,32 +438,34 @@ const PDF_DOC_LABELS: Record<string, string> = {
 };
 
 async function fetchDocumentFiles(docs: any[]): Promise<{ file: File; name: string; docType: string; docId: number; shareToken?: string }[]> {
-  const files: { file: File; name: string; docType: string; docId: number; shareToken?: string }[] = [];
   const headers = getAuthHeaders();
-  for (const doc of docs) {
+  const CONCURRENCY = 4;
+  const results: ({ file: File; name: string; docType: string; docId: number; shareToken?: string } | null)[] = new Array(docs.length).fill(null);
+
+  const loadSingleDoc = async (doc: any, index: number) => {
     try {
-      const res = await fetch(`${API_URL}/documents/${doc.id}/download`, {
+      const res = await fetchWithTimeout(`${API_URL}/documents/${doc.id}/download`, {
         headers,
         credentials: 'include',
-      });
+      }, 12000);
       if (!res.ok) {
         console.warn(`Failed to fetch document ${doc.id}: ${res.status}`);
-        continue;
+        return;
       }
-      
+
       const blob = await res.blob();
-      
+
       // Validate blob has content
       if (blob.size === 0) {
         console.warn(`Document ${doc.id} has empty blob`);
-        continue;
+        return;
       }
-      
+
       let finalBlob = blob;
       let mimeType = blob.type;
       const fileName = doc.file_name || `document-${doc.id}`;
       let fileExt = fileName.split('.').pop()?.toLowerCase();
-      
+
       // Fix MIME type if needed
       if (!mimeType || mimeType === 'application/octet-stream') {
         if (fileExt === 'jpg' || fileExt === 'jpeg') mimeType = 'image/jpeg';
@@ -377,7 +482,7 @@ async function fetchDocumentFiles(docs: any[]): Promise<{ file: File; name: stri
           const canvas = document.createElement('canvas');
           let { width, height } = imgBitmap;
           const MAX_DIMENSION = 800;
-          
+
           if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
             if (width > height) {
               height = Math.round((height * MAX_DIMENSION) / width);
@@ -387,7 +492,7 @@ async function fetchDocumentFiles(docs: any[]): Promise<{ file: File; name: stri
               height = MAX_DIMENSION;
             }
           }
-          
+
           canvas.width = width;
           canvas.height = height;
           const ctx = canvas.getContext('2d');
@@ -404,26 +509,32 @@ async function fetchDocumentFiles(docs: any[]): Promise<{ file: File; name: stri
           console.warn('Image compression failed', e);
         }
       }
-      
+
       const docLabel = PDF_DOC_LABELS[doc.document_type] || doc.document_type?.replace(/_/g, ' ') || 'Document';
       const cleanFileName = fileExt && !fileName.toLowerCase().endsWith(fileExt) ? `${fileName}.${fileExt}` : fileName;
       const shareFileName = `${docLabel}-${cleanFileName}`;
-      
+
       const file = new File([finalBlob], shareFileName, { type: mimeType });
-      files.push({
+      results[index] = {
         file,
         name: doc.file_name || 'document',
         docType: doc.document_type || 'unknown',
         docId: doc.id,
         shareToken: doc.share_token || undefined
-      });
-      
+      };
+
       console.log(`✅ Loaded document: ${shareFileName} (${mimeType}, ${blob.size} bytes)`);
     } catch (error) {
       console.error(`Failed to fetch document ${doc.id}:`, error);
     }
+  };
+
+  for (let i = 0; i < docs.length; i += CONCURRENCY) {
+    const batch = docs.slice(i, i + CONCURRENCY);
+    await Promise.allSettled(batch.map((doc, offset) => loadSingleDoc(doc, i + offset)));
   }
-  return files;
+
+  return results.filter((item): item is { file: File; name: string; docType: string; docId: number; shareToken?: string } => item !== null);
 }
 
 // Function to share individual documents with better mobile support

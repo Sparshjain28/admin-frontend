@@ -38,15 +38,12 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', path: '/ops/dashboard', icon: <LayoutDashboard size={18} />, roles: ['operation_team', 'ops_team'] },
   { label: 'Leads', path: '/ops/leads', icon: <FileText size={18} />, roles: ['operation_team'] },
   { label: 'API Tools', path: '/ops/api-tools', icon: <Database size={18} />, roles: ['operation_team'] },
-  // Loan Operations items - direct items without leads dropdown
-  { label: 'Loan Apps', path: '/loans', icon: <FileText size={18} />, roles: ['loan_operations'] },
-  { label: 'Offline Disbursement', path: '/offline-disbursement', icon: <FileText size={18} />, roles: ['loan_operations'] },
   {
-    label: 'Leads & Loans', path: '/loan', icon: <Folder size={18} />, roles: ['admin', 'manager', 'sales_manager'],
+    label: 'Leads & Loans', path: '/loan', icon: <Folder size={18} />, roles: ['admin', 'manager', 'sales_manager', 'loan_operations'],
     children: [
-      { label: 'Leads', path: '/leads-list', icon: <UserPlus size={16} />, roles: ['admin', 'manager', 'sales_manager'] },
-      { label: 'Loan Apps', path: '/loans', icon: <FileText size={16} />, roles: ['admin', 'manager', 'sales_manager'] },
-      { label: 'Offline Disbursement', path: '/offline-disbursement', icon: <FileText size={16} />, roles: ['admin', 'sales_manager'] },
+      { label: 'Leads', path: '/leads-list', icon: <UserPlus size={16} />, roles: ['admin', 'manager', 'sales_manager', 'loan_operations'] },
+      { label: 'Loan Apps', path: '/loans', icon: <FileText size={16} />, roles: ['admin', 'manager', 'sales_manager', 'loan_operations'] },
+      { label: 'Offline Disbursement', path: '/offline-disbursement', icon: <FileText size={16} />, roles: ['admin', 'sales_manager', 'loan_operations'] },
     ]
   },
   { label: 'Team', path: '/team', icon: <Users size={18} />, roles: ['manager', 'sales_manager', 'operation_team', 'loan_operations'] },
@@ -63,19 +60,19 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Folio Accounts', path: '/accountant/folio', icon: <CreditCard size={18} />, roles: ['accountant'] },
   { label: 'Payouts', path: '/payouts', icon: <Receipt size={18} />, roles: ['accountant'] },
   {
-    label: 'Operations', icon: <ShieldCheck size={18} />, roles: ['admin', 'manager', 'sales_manager', 'ops_team', 'operation_team'],
+    label: 'Operations', icon: <ShieldCheck size={18} />, roles: ['admin', 'manager', 'sales_manager', 'ops_team', 'operation_team', 'loan_operations'],
     children: [
-      { label: 'Credit Report', path: '/credit-reports', icon: <FileText size={16} />, roles: ['admin', 'sales_manager', 'manager'] },
+      { label: 'Credit Report', path: '/credit-reports', icon: <FileText size={16} />, roles: ['admin', 'sales_manager', 'manager', 'loan_operations'] },
       { label: 'Link Loan Finder', path: '/link-loan-finder', icon: <Shield size={16} />, roles: ['admin', 'sales_manager'] },
     ]
   },
   { label: 'PDD Management', path: '/pdd-management', icon: <FileText size={18} />, roles: ['admin', 'sales_manager', 'operation_team', 'loan_operations'] },
   {
-    label: 'Find My Tool', icon: <Search size={18} />, roles: ['admin', 'manager', 'sales_manager'],
+    label: 'Find My Tool', icon: <Search size={18} />, roles: ['admin', 'manager', 'sales_manager', 'loan_operations'],
     children: [
-      { label: 'Find My Lender', path: '/find-lender', icon: <MapPin size={16} />, roles: ['admin', 'manager', 'sales_manager'] },
+      { label: 'Find My Lender', path: '/find-lender', icon: <MapPin size={16} />, roles: ['admin', 'manager', 'sales_manager', 'loan_operations'] },
       { label: 'Find My Eligibility', path: '/find-eligibility', icon: <Calculator size={16} />, roles: ['admin'] },
-      { label: 'Find My Car Value', path: '/find-car-value', icon: <Car size={16} />, roles: ['admin', 'manager', 'sales_manager'] },
+      { label: 'Find My Car Value', path: '/find-car-value', icon: <Car size={16} />, roles: ['admin', 'manager', 'sales_manager', 'loan_operations'] },
     ]
   },
   {
@@ -290,7 +287,6 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
       return {
         ...item,
-        path: (user.role === 'loan_operations' && item.path === '/loan') ? '/loans' : item.path,
         children,
       };
     }
@@ -505,8 +501,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                     onClick={() => {
                       toggleGroup(item.label);
                       if (item.path) {
-                        const targetPath = (user.role === 'loan_operations' && item.path === '/loan') ? '/loans' : item.path;
-                        navigate(targetPath);
+                        navigate(item.path);
                       }
                     }}
                     title={collapsed ? item.label : undefined}

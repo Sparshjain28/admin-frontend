@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import {
   Home,
   List,
+  UserPlus,
   Wallet,
   Menu,
 } from "lucide-react";
@@ -31,7 +32,7 @@ export default function MobileBottomNav() {
     const path = location.pathname.toLowerCase();
     if (path === "/dashboard" || path === "/loan-ops/dashboard" || path === "/ops/dashboard" || path === "/") return 0;
     if (path === "/loans" || path.startsWith("/loans") || path === "/offline-disbursement" || path === "/leads-list" || path.startsWith("/leads") || path === "/ops/leads") return 1;
-    if (path === "/payouts" || path.startsWith("/payouts")) return 2;
+    if (isLoanOps ? path === "/add-lead" || path === "/add-lead/" : path.startsWith("/payouts")) return 2;
     return -1;
   };
 
@@ -52,15 +53,15 @@ export default function MobileBottomNav() {
     },
     {
       index: 1,
-      label: isLoanOps ? "Loans" : "Leads",
+      label: "Leads",
       icon: List,
-      path: isLoanOps ? "/loans" : isAccountant ? "/ops/leads" : "/leads-list",
+      path: isAccountant ? "/ops/leads" : "/leads-list",
     },
     {
       index: 2,
-      label: "Payouts",
-      icon: Wallet,
-      path: "/payouts",
+      label: isLoanOps ? "Add Lead" : "Payouts",
+      icon: isLoanOps ? UserPlus : Wallet,
+      path: isLoanOps ? "/add-lead" : "/payouts",
     },
   ];
 
@@ -125,6 +126,9 @@ export default function MobileBottomNav() {
             return (
               <button
                 key={tab.index}
+                type="button"
+                aria-label={tab.label}
+                aria-current={isSelected ? "page" : undefined}
                 onClick={() => navigate(tab.path)}
                 className="absolute top-0 h-[52px] flex items-center justify-center overflow-hidden active:scale-95"
                 style={{

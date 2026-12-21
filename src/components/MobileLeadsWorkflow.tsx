@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import React, { useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { getLoanUrlId } from "@/lib/resourceUrl";
 import { toast } from "sonner";
 import {
@@ -21,15 +21,54 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/lib/api";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { STAGE_LABELS } from "@/types/applicationStages";
+
+type LeadsTab = "loans" | "drafts";
+
+const emptyFilters = { status: "", caseType: "" };
+const loanCaseTypes = [
+  { value: "Purchase", label: "Purchase" },
+  { value: "Refinance", label: "Refinance" },
+  { value: "BT", label: "BT" },
+  { value: "top-up,top_up,top up,topup", label: "Top-Up" },
+];
+
+type LoanPage = { data: any[]; total: number; totalPages: number };
 
 export default function MobileLeadsWorkflow() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<"loans" | "drafts">("loans"); // Default to loans tab
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const activeTab: LeadsTab = requestedTab === "drafts" ? "drafts" : "loans";
   const [searchQuery, setSearchQuery] = useState("");
+  const [filters, setFilters] = useState<Record<LeadsTab, typeof emptyFilters>>({
+    loans: emptyFilters,
+    drafts: emptyFilters,
+  });
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [pendingFilters, setPendingFilters] = useState(emptyFilters);
+  const activeFilters = filters[activeTab];
+  const hasActiveFilters = Boolean(activeFilters.status || activeFilters.caseType);
+  const search = searchQuery.trim();
   const [expandedCardId, setExpandedCardId] = useState<string | number | null>(
     null,
   );
+
+  function selectTab(tab: LeadsTab) {
+    const nextParams = new URLSearchParams(searchParams);
+    if (tab === "loans") nextParams.delete("tab");
+    else nextParams.set("tab", tab);
+    setSearchParams(nextParams, { replace: true, preventScrollReset: true });
+    setExpandedCardId(null);
+  }
 
   // Fetch standard Leads using the official api utility
   const { data: leads = [], isLoading: leadsLoading } = useQuery<any[]>({
@@ -40,56 +79,54 @@ export default function MobileLeadsWorkflow() {
     enabled: !!user && activeTab !== "loans",
   });
 
-  // Fetch real Loan Applications, paginated — this used to call api.get("/loans")
-  // with no page/limit at all, which on the current loans table (3000+ rows,
-  // each pulled through ~20 joins) genuinely times out server-side after 60s
-  // (verified directly against production data), which is exactly why this
-  // tab hung on "Loading your files...". Paginating reuses the same
-  // page/limit support the desktop Loans list already relies on, and search
-  // is sent to the backend too (it already supports a `search` param) so
-  // results aren't limited to whatever page happens to be loaded.
-  const [loansPage, setLoansPage] = useState(1);
-  const [loadedLoans, setLoadedLoans] = useState<any[]>([]);
-  const loansSearchRef = React.useRef(searchQuery);
-
-  const { data: loansPageData, isLoading: loansPageLoading } = useQuery<{
-    data: any[]; total: number; totalPages: number;
-  }>({
-    queryKey: ["loans", loansPage, activeTab === "loans" ? searchQuery : ""],
-    queryFn: async () => {
-      const params = new URLSearchParams({ page: String(loansPage), limit: "20" });
-      if (searchQuery.trim()) params.set("search", searchQuery.trim());
-      return api.get(`/loans?${params.toString()}`);
+  const {
+    data: loanPages,
+    isLoading: loansLoading,
+    isLoadingError: loansError,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    refetch: refetchLoans,
+  } = useInfiniteQuery({
+    queryKey: ["loans", "mobile-leads", user?.id, search, filters.loans],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams({ page: String(pageParam), limit: "20" });
+      if (search) params.set("search", search);
+      if (filters.loans.status) params.set("application_stage", filters.loans.status);
+      if (filters.loans.caseType) params.set("case_type", filters.loans.caseType);
+      return api.get<LoanPage>(`/loans?${params.toString()}`);
     },
+    getNextPageParam: (lastPage, _pages, lastPageParam) =>
+      lastPageParam < lastPage.totalPages ? lastPageParam + 1 : undefined,
     enabled: !!user && activeTab === "loans",
   });
 
-  // Reset to page 1 and clear accumulated results when the search term
-  // changes (or the tab is (re)entered) — otherwise "Load More" would keep
-  // appending onto results from a stale search.
-  useEffect(() => {
-    if (activeTab !== "loans") return;
-    if (loansSearchRef.current !== searchQuery) {
-      loansSearchRef.current = searchQuery;
-      setLoadedLoans([]);
-      setLoansPage(1);
+  const filteredLoans = React.useMemo(() => {
+    const byId = new Map<number | string, any>();
+    for (const page of loanPages?.pages ?? []) {
+      for (const loan of page.data || []) {
+        if (!byId.has(loan.id)) byId.set(loan.id, loan);
+      }
     }
-  }, [activeTab, searchQuery]);
+    return [...byId.values()];
+  }, [loanPages]);
 
-  useEffect(() => {
-    if (!loansPageData) return;
-    setLoadedLoans((prev) => {
-      const incoming = loansPageData.data || [];
-      if (loansPage === 1) return incoming;
-      const seen = new Set(prev.map((l: any) => l.id));
-      return [...prev, ...incoming.filter((l: any) => !seen.has(l.id))];
-    });
-  }, [loansPageData, loansPage]);
+  const statusOptions = {
+    loans: Object.entries(STAGE_LABELS).map(([value, label]) => ({ value, label })),
+    drafts: [
+      { value: "lead", label: "Draft Lead" },
+      { value: "saved", label: "Saved Draft" },
+    ],
+  }[activeTab];
 
-  const loansLoading = loansPageLoading && loadedLoans.length === 0;
-  const loansData = loadedLoans;
-  const hasMoreLoans = !!loansPageData && loadedLoans.length < (loansPageData.total || 0);
-  const loadMoreLoans = () => setLoansPage((p) => p + 1);
+  const filterLabel = activeTab === "loans" ? "Application Stage" : "Draft Type";
+
+  function applyFilters(nextFilters: typeof emptyFilters) {
+    setFilters((current) => ({ ...current, [activeTab]: nextFilters }));
+    setExpandedCardId(null);
+    setFiltersOpen(false);
+  }
 
   // Fetch Drafts ("Save for later") using the official api utility
   const { data: drafts = [], isLoading: draftsLoading } = useQuery<any[]>({
@@ -99,11 +136,6 @@ export default function MobileLeadsWorkflow() {
     },
     enabled: !!user && activeTab === "drafts",
   });
-
-  // Search is now applied server-side (sent as a `search` param on the
-  // paginated /loans call above), so loansData already reflects it — no
-  // need to re-filter client-side here anymore.
-  const filteredLoans = loansData;
 
   // Combine draft leads and standalone drafts under the "Drafts" tab
   const combinedDrafts = React.useMemo(() => {
@@ -214,8 +246,12 @@ export default function MobileLeadsWorkflow() {
       );
     }
 
+    if (filters.drafts.status) {
+      items = items.filter((draft) => (draft.isLeadDraft ? "lead" : "saved") === filters.drafts.status);
+    }
+
     return items;
-  }, [leads, drafts, activeTab, user, searchQuery]);
+  }, [leads, drafts, activeTab, user, searchQuery, filters.drafts.status]);
 
   const renderEmptyState = () => (
     <div className="flex flex-col items-center justify-center py-20 px-6 text-center">
@@ -223,8 +259,9 @@ export default function MobileLeadsWorkflow() {
         No Applications Found
       </h3>
       <p className="text-sm text-slate-500 max-w-[280px] mb-6 leading-relaxed">
-        Try modifying your search query or add a new application to start
-        earning.
+        {search || hasActiveFilters
+          ? "Try a different search or clear your filters."
+          : "Add a new application to get started."}
       </p>
       <button
         onClick={() => navigate("/add-lead")}
@@ -277,12 +314,81 @@ export default function MobileLeadsWorkflow() {
           <ArrowLeft size={20} />
         </button>
         <h1 className="text-lg font-bold text-slate-800">Leads</h1>
-        <button
-          onClick={() => toast.info("Filters coming soon!")}
-          className="w-10 h-10 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-600 hover:bg-indigo-100/70 transition-colors shadow-sm"
-        >
-          <Filter size={18} />
-        </button>
+        <Sheet open={filtersOpen} onOpenChange={(open) => {
+          if (open) setPendingFilters(activeFilters);
+          setFiltersOpen(open);
+        }}>
+          <SheetTrigger asChild>
+            <button
+              type="button"
+              aria-label={hasActiveFilters ? "Filters (active)" : "Filters"}
+              className={`flex size-11 items-center justify-center rounded-full shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                hasActiveFilters
+                  ? "bg-indigo-600 text-white hover:bg-indigo-700"
+                  : "bg-indigo-50 text-indigo-600 hover:bg-indigo-100"
+              }`}
+            >
+              <Filter size={18} aria-hidden="true" />
+            </button>
+          </SheetTrigger>
+          <SheetContent
+            side="top"
+            className="max-h-[85dvh] overflow-y-auto rounded-b-2xl border-slate-100 bg-white px-4 pb-5 pt-[calc(1rem+env(safe-area-inset-top,0px))]
+              [&>button]:top-[calc(1rem+env(safe-area-inset-top,0px))] [&>button]:flex [&>button]:size-11 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-full
+              [&>button]:text-indigo-600 [&>button]:focus:ring-indigo-500 [&>button[data-state=open]]:bg-indigo-50"
+          >
+            <SheetTitle className="flex min-h-11 items-center pr-12 text-slate-800">Filters</SheetTitle>
+            <SheetDescription className="sr-only">Filter the leads in the current tab.</SheetDescription>
+            <form
+              className="mt-4 space-y-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                applyFilters(pendingFilters);
+              }}
+            >
+              <label className="block space-y-1.5 text-sm font-semibold text-slate-700">
+                <span>{filterLabel}</span>
+                <select
+                  value={pendingFilters.status}
+                  onChange={(event) => setPendingFilters({ ...pendingFilters, status: event.target.value })}
+                  className="block h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-normal text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  <option value="">All</option>
+                  {statusOptions.map(({ value, label }) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
+              {activeTab === "loans" && (
+                <label className="block space-y-1.5 text-sm font-semibold text-slate-700">
+                  <span>Case Type</span>
+                  <select
+                    value={pendingFilters.caseType}
+                    onChange={(event) => setPendingFilters({ ...pendingFilters, caseType: event.target.value })}
+                    className="block h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-normal text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    <option value="">All Case Types</option>
+                    {loanCaseTypes.map(({ value, label }) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => applyFilters(emptyFilters)}
+                  className="min-h-11 flex-1 rounded-xl border border-indigo-100 bg-indigo-50 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+                >
+                  Reset
+                </button>
+                <button type="submit" className="min-h-11 flex-1 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700">
+                  Apply Filters
+                </button>
+              </div>
+            </form>
+          </SheetContent>
+        </Sheet>
       </div>
 
       {/* --- SEGMENTED TABS --- */}
@@ -290,10 +396,9 @@ export default function MobileLeadsWorkflow() {
         <div className="flex gap-2 overflow-x-auto no-scrollbar py-2 border-b border-slate-200">
           {/* Loans Tab */}
           <button
-            onClick={() => {
-              setActiveTab("loans");
-              setExpandedCardId(null);
-            }}
+            type="button"
+            aria-pressed={activeTab === "loans"}
+            onClick={() => selectTab("loans")}
             className={`flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${activeTab === "loans"
                 ? "bg-indigo-600 text-white shadow-sm"
                 : "text-slate-500 bg-white border border-slate-100"
@@ -307,10 +412,9 @@ export default function MobileLeadsWorkflow() {
 
           {/* Drafts Tab */}
           <button
-            onClick={() => {
-              setActiveTab("drafts");
-              setExpandedCardId(null);
-            }}
+            type="button"
+            aria-pressed={activeTab === "drafts"}
+            onClick={() => selectTab("drafts")}
             className={`flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${activeTab === "drafts"
                 ? "bg-indigo-600 text-white shadow-sm"
                 : "text-slate-500 bg-white border border-slate-100"
@@ -358,8 +462,21 @@ export default function MobileLeadsWorkflow() {
           )}
 
         {/* --- REAL LOAN APPLICATIONS CARDS --- */}
+        {activeTab === "loans" && loansError && (
+          <div className="space-y-2 py-10 text-center">
+            <p role="alert" className="text-sm font-semibold text-foreground">Could not load loan applications.</p>
+            <button
+              type="button"
+              onClick={() => void refetchLoans()}
+              className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold text-indigo-600"
+            >
+              Try Again
+            </button>
+          </div>
+        )}
         {activeTab === "loans" &&
           !loansLoading &&
+          !loansError &&
           (filteredLoans.length === 0
             ? renderEmptyState()
             : filteredLoans.map((loan) => {
@@ -497,14 +614,14 @@ export default function MobileLeadsWorkflow() {
               );
             }))}
 
-        {activeTab === "loans" && hasMoreLoans && (
+        {activeTab === "loans" && hasNextPage && (
           <button
             type="button"
-            onClick={loadMoreLoans}
-            disabled={loansPageLoading}
+            onClick={() => void fetchNextPage()}
+            disabled={isFetchingNextPage}
             className="w-full py-3 rounded-2xl border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-60"
           >
-            {loansPageLoading ? "Loading..." : `Load More (${loadedLoans.length} of ${loansPageData?.total ?? 0})`}
+            {isFetchingNextPage ? "Loading..." : `Load More (${filteredLoans.length} of ${loanPages?.pages[0]?.total ?? 0})`}
           </button>
         )}
 

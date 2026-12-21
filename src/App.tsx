@@ -239,11 +239,7 @@ function AppRoutes() {
           path="/loan"
           element={
             <ProtectedRoute>
-              {user?.role === 'loan_operations' ? (
-                <Navigate to="/loans" replace />
-              ) : (
-                <LoanSelection />
-              )}
+              <LoanSelection />
             </ProtectedRoute>
           }
         />
@@ -325,7 +321,7 @@ function AppRoutes() {
         } />
         <Route path="/add-lead" element={<ProtectedRoute><AddLead /></ProtectedRoute>} />
         <Route path="/leads-list" element={
-          <RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}>
+          <RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager', 'loan_operations']}>
             <LeadsList />
           </RoleProtectedRoute>
         } />
@@ -394,7 +390,7 @@ function AppRoutes() {
         } />
 
         <Route path="/admin/api-management" element={<RoleProtectedRoute allowedRoles={['admin']}><LoansApiIntegration /></RoleProtectedRoute>} />
-        <Route path="/find-car-value" element={<RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager']}><FindMyCarValue /></RoleProtectedRoute>} />
+        <Route path="/find-car-value" element={<RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager', 'loan_operations']}><FindMyCarValue /></RoleProtectedRoute>} />
         <Route path="/link-loan-finder" element={<RoleProtectedRoute allowedRoles={['admin', 'sales_manager']}><LinkLoanFinder /></RoleProtectedRoute>} />
         <Route path="/find-lender" element={<ProtectedRoute><FindMyLender /></ProtectedRoute>} />
         <Route path="/find-eligibility" element={

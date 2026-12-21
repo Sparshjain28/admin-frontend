@@ -44,7 +44,7 @@ function Avatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' }) {
 }
 
 // ─── Single hierarchy node ────────────────────────────────────────────────────
-const UserHierarchyNode = ({ user, level = 0, onRemoveFromTeam, onRestore, isInactive }: any) => {
+const UserHierarchyNode = ({ user, level = 0, onRemoveFromTeam, onRestore, isInactive, canRemove = true, hidePhone = false }: any) => {
   const [expanded, setExpanded] = useState(true);
   const children: any[] = user.team_members || [];
   const hasChildren = children.length > 0;
@@ -87,10 +87,12 @@ const UserHierarchyNode = ({ user, level = 0, onRemoveFromTeam, onRestore, isIna
 
           {/* Phone + role row */}
           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-            <span className="flex items-center gap-1 text-xs text-muted-foreground">
-              <Phone size={11} className="shrink-0" />
-              {user.phone}
-            </span>
+            {!hidePhone && user.phone && (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <Phone size={11} className="shrink-0" />
+                {user.phone}
+              </span>
+            )}
             <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-md ${roleColor}`}>
               {ROLE_LABELS[user.role as UserRole] || user.role}
             </span>
@@ -139,7 +141,7 @@ const UserHierarchyNode = ({ user, level = 0, onRemoveFromTeam, onRestore, isIna
         )}
 
         {/* Remove button */}
-        {!isInactive && (
+        {canRemove && !isInactive && (
           <button
             onClick={e => {
               e.stopPropagation();
@@ -180,6 +182,8 @@ const UserHierarchyNode = ({ user, level = 0, onRemoveFromTeam, onRestore, isIna
               onRemoveFromTeam={onRemoveFromTeam}
               onRestore={onRestore}
               isInactive={isInactive}
+              canRemove={canRemove}
+              hidePhone={hidePhone}
             />
           ))}
         </div>
@@ -452,15 +456,22 @@ export default function TeamUsers() {
     return eligible;
   }, [flatTeam, userToRemove, viewTab]);
 
-  const { filteredHierarchy, roleCounts, totalCount } = useMemo(() => {
-    const filtered = flatTeam.filter((u: any) => {
+  const { filteredHierarchy, roleCounts, cardCounts, totalCount } = useMemo(() => {
+    const searchFiltered = flatTeam.filter((u: any) => {
       const q = search.toLowerCase();
-      const matchSearch =
+      return (
         u.full_name?.toLowerCase().includes(q) ||
         u.phone?.toLowerCase().includes(q) ||
-        u.user_id?.toLowerCase().includes(q);
-      return matchSearch && (roleFilter === 'all' || u.role === roleFilter);
+        u.user_id?.toLowerCase().includes(q)
+      );
     });
+
+    const allCounts = searchFiltered.reduce((acc: Record<string, number>, u: any) => {
+      if (u.role) acc[u.role] = (acc[u.role] || 0) + 1;
+      return acc;
+    }, {});
+
+    const filtered = searchFiltered.filter((u: any) => roleFilter === 'all' || u.role === roleFilter);
 
     const counts = filtered.reduce((acc: Record<string, number>, u: any) => {
       if (u.role) acc[u.role] = (acc[u.role] || 0) + 1;
@@ -468,6 +479,7 @@ export default function TeamUsers() {
     }, {});
 
     const filteredSet = new Set(filtered.map((u: any) => u.id));
+    const searchSet = new Set(searchFiltered.map((u: any) => u.id));
 
     const roleOrder: Record<string, number> = {
       'sales_manager': 1,
@@ -484,6 +496,17 @@ export default function TeamUsers() {
       return (a.full_name || '').localeCompare(b.full_name || '');
     };
 
+    const filterBySearchOnly = (nodes: any[]): any[] =>
+      nodes
+        .filter((n: any) => {
+          const hasSearchMatch = (x: any): boolean =>
+            searchSet.has(x.id) ||
+            (x.team_members || []).some((m: any) => hasSearchMatch(m));
+          return hasSearchMatch(n);
+        })
+        .map((n: any) => ({ ...n, team_members: filterBySearchOnly(n.team_members || []) }))
+        .sort(sortByRole);
+
     const filterTree = (nodes: any[]): any[] =>
       nodes
         .filter((n: any) => {
@@ -492,17 +515,30 @@ export default function TeamUsers() {
             (x.team_members || []).some((m: any) => hasMatch(m));
           return hasMatch(n);
         })
-        .map((n: any) => ({ ...n, team_members: filterTree(n.team_members || []) }))
+        .map((n: any) => ({
+          ...n,
+          team_members:
+            user?.role === 'loan_operations' && roleFilter !== 'all' && filteredSet.has(n.id)
+              ? filterBySearchOnly(n.team_members || [])
+              : filterTree(n.team_members || []),
+        }))
         .sort(sortByRole);
 
     return {
       filteredHierarchy: isManager ? filterTree(teamData) : filtered.sort(sortByRole),
       roleCounts: counts,
+      cardCounts: allCounts,
       totalCount: filtered.length,
     };
-  }, [teamData, flatTeam, search, roleFilter, isManager]);
+  }, [teamData, flatTeam, search, roleFilter, isManager, user?.role]);
 
-  const roleEntries = Object.entries(ROLE_LABELS).filter(([role]) => roleCounts[role] > 0);
+  const roleEntries = Object.entries(ROLE_LABELS).filter(([role]) => {
+    if (!(cardCounts[role] > 0)) return false;
+    if (user?.role === 'loan_operations') {
+      return role === 'branch_manager' || role === 'dsa';
+    }
+    return true;
+  });
 
   return (
     <div>
@@ -530,7 +566,7 @@ export default function TeamUsers() {
               </div>
             )}
         </div>
-        {isManager && viewTab === 'active' && (
+        {isManager && viewTab === 'active' && user?.role !== 'loan_operations' && (
           <button
             onClick={() => {
               setNewUser(u => ({ ...u, role: allowedRoles[0] || 'executive' }));
@@ -551,31 +587,33 @@ export default function TeamUsers() {
 
 
       {/* Tab Navigation */}
-      <div className="flex flex-wrap items-center gap-2 mb-6">
-        <button
-          onClick={() => setViewTab('active')}
-          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${viewTab === 'active'
-              ? 'bg-accent text-accent-foreground shadow-sm'
-              : 'bg-muted text-muted-foreground hover:bg-muted/80'
-            }`}
-        >
-          Active Team
-        </button>
-        <button
-          onClick={() => setViewTab('inactive')}
-          className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${viewTab === 'inactive'
-              ? 'bg-accent text-accent-foreground shadow-sm'
-              : 'bg-muted text-muted-foreground hover:bg-muted/80'
-            }`}
-        >
-          Inactive Users
-        </button>
-        {user?.role === 'admin' && (
-          <Link to="/reactivation-requests" className="rounded-lg bg-muted px-4 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted/80">
-            Reactivation requests
-          </Link>
-        )}
-      </div>
+      {user?.role !== 'loan_operations' && (
+        <div className="flex flex-wrap items-center gap-2 mb-6">
+          <button
+            onClick={() => setViewTab('active')}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${viewTab === 'active'
+                ? 'bg-accent text-accent-foreground shadow-sm'
+                : 'bg-muted text-muted-foreground hover:bg-muted/80'
+              }`}
+          >
+            Active Team
+          </button>
+          <button
+            onClick={() => setViewTab('inactive')}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${viewTab === 'inactive'
+                ? 'bg-accent text-accent-foreground shadow-sm'
+                : 'bg-muted text-muted-foreground hover:bg-muted/80'
+              }`}
+          >
+            Inactive Users
+          </button>
+          {user?.role === 'admin' && (
+            <Link to="/reactivation-requests" className="rounded-lg bg-muted px-4 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted/80">
+              Reactivation requests
+            </Link>
+          )}
+        </div>
+      )}
 
       {/* ── Role stat cards ── */}
       {roleEntries.length > 0 && (
@@ -585,9 +623,9 @@ export default function TeamUsers() {
               key={role}
               onClick={() => setRoleFilter(roleFilter === role ? 'all' : role)}
               className={`stat-card cursor-pointer text-center select-none transition-all
-                ${roleFilter === role ? 'ring-2 ring-accent bg-accent/5' : 'hover:bg-muted/50'}`}
+                ${roleFilter === role ? 'ring-2 ring-primary bg-primary/10 shadow-sm' : 'hover:bg-muted/50'}`}
             >
-              <p className="text-xl font-bold text-foreground">{roleCounts[role]}</p>
+              <p className="text-xl font-bold text-foreground">{cardCounts[role]}</p>
               <p className="text-xs text-muted-foreground font-medium mt-0.5">{label}</p>
             </div>
           ))}
@@ -671,6 +709,8 @@ export default function TeamUsers() {
                 onRemoveFromTeam={handleRemoveClick}
                 onRestore={(id: number) => restoreUser.mutate(id)}
                 isInactive={viewTab === 'inactive'}
+                canRemove={user?.role !== 'loan_operations'}
+                hidePhone={user?.role === 'loan_operations'}
               />
             ))}
           </div>

@@ -69,9 +69,6 @@ const getLoanStageLabel = (stage: string) => {
 };
 
 export default function LeadsList() {
-  const navigate = useNavigate();
-  const { user } = useAuth();
-
   // Mobile layout detector hook
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   useEffect(() => {
@@ -80,9 +77,12 @@ export default function LeadsList() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  if (isMobile) {
-    return <MobileLeadsWorkflow />;
-  }
+  return isMobile ? <MobileLeadsWorkflow /> : <DesktopLeadsList />;
+}
+
+function DesktopLeadsList() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
   const [search, setSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);

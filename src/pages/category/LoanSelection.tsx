@@ -104,7 +104,7 @@ export default function LoanSelection() {
               key={item.id}
               onClick={() => {
                 setSelectedSubCategory(item.id);
-                navigate(`/add-lead?case_type=${encodeURIComponent(item.name)}`);
+                navigate(item.path || `/add-lead?case_type=${encodeURIComponent(item.name)}`);
               }}
               className={`rounded-xl border-2 p-5 text-left transition-all duration-300 ${
                 selectedSubCategory === item.id
