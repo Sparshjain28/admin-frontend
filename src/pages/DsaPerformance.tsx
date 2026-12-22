@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import {
   ArrowLeft,
   Layers,
@@ -26,7 +27,9 @@ import {
   ExternalLink,
   Users,
   Search,
-  ArrowDownRight
+  ArrowDownRight,
+  UserPlus,
+  X
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -43,6 +46,7 @@ interface DsaInfo {
   refer_code: string;
   created_at: string;
   branch_name: string | null;
+  assigned_loan_ops_id?: number | null;
   loan_ops_name: string | null;
   loan_ops_phone: string | null;
   accountant_name: string | null;
@@ -109,6 +113,9 @@ export interface TeamMember {
   reporting_to: number | null;
   reporting_to_name: string | null;
   reporting_to_role: string | null;
+  assigned_loan_ops_id?: number | null;
+  loan_ops_name?: string | null;
+  loan_ops_phone?: string | null;
   hierarchy_level: number;
   created_at: string;
   photo_path: string | null;
@@ -281,7 +288,38 @@ export default function DsaPerformance() {
 
   // KYC status of the team: only for admin and sales manager (the server refuses everyone else).
   const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const showKyc = user?.role === 'admin' || user?.role === 'sales_manager';
+  const queryClient = useQueryClient();
+
+  const [editingTl, setEditingTl] = useState<TeamMember | null>(null);
+  const [selectedLoanOpsId, setSelectedLoanOpsId] = useState<string>('');
+
+  const { data: assignableStaff } = useQuery<{
+    loanOperations: Array<{ id: number; full_name: string; phone: string }>;
+  }>({
+    queryKey: ['assignable-staff'],
+    queryFn: () => api.get('/brokers/assignable-staff'),
+    enabled: isAdmin,
+  });
+
+  const assignTlLoanOpsMutation = useMutation({
+    mutationFn: ({ tlId, loanOpsId }: { tlId: number; loanOpsId: number | null }) =>
+      api.put(`/brokers/dsa/${tlId}/assign-team`, { assigned_loan_ops_id: loanOpsId }),
+    onSuccess: (_data, variables) => {
+      toast.success(
+        variables.loanOpsId
+          ? 'Team Leader mapped to Loan Operations'
+          : 'Override cleared — TL now inherits BM Loan Operations'
+      );
+      setEditingTl(null);
+      queryClient.invalidateQueries({ queryKey: ['dsa-performance', id] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || 'Failed to update Loan Operations mapping');
+    },
+  });
+
   const { data: teamKyc } = useQuery<{ members: Record<string, KycSummary> }>({
     queryKey: ['dsa-team-kyc', id],
     queryFn: () => api.get(`/brokers/dsa/${id}/team-kyc`),
@@ -1081,6 +1119,7 @@ export default function DsaPerformance() {
                   <th className="py-2.5 px-3">Contact</th>
                   <th className="py-2.5 px-3">Reporting To</th>
                   <th className="py-2.5 px-3 text-center">Status</th>
+                  {isAdmin && <th className="py-2.5 px-3">Loan Ops</th>}
                   {showKyc && <th className="py-2.5 px-3 text-center">KYC</th>}
                   <th className="py-2.5 px-3 text-right">Joined Date</th>
                 </tr>
@@ -1088,7 +1127,7 @@ export default function DsaPerformance() {
               <tbody className="divide-y divide-border/60">
                 {filteredTeamMembers.length === 0 ? (
                   <tr>
-                    <td colSpan={showKyc ? 8 : 7} className="text-center py-8 text-muted-foreground">
+                    <td colSpan={(showKyc ? 8 : 7) + (isAdmin ? 1 : 0)} className="text-center py-8 text-muted-foreground">
                       <Users size={22} className="mx-auto mb-1.5 text-muted-foreground/60" />
                       <p className="font-semibold text-foreground text-xs">
                         {team.members.length === 0
@@ -1106,6 +1145,11 @@ export default function DsaPerformance() {
                   filteredTeamMembers.map((member, idx) => {
                     const isTL = member.role === 'team_leader';
                     const isExec = member.role === 'executive';
+                    const parentTl = member.reporting_to
+                      ? team.members.find(m => m.id === member.reporting_to && m.assigned_loan_ops_id)
+                      : undefined;
+                    const inheritedLoanOpsName = parentTl?.loan_ops_name || dsa?.loan_ops_name || null;
+                    const inheritedSource = parentTl ? 'TL' : 'BM';
 
                     return (
                       <tr
@@ -1182,6 +1226,52 @@ export default function DsaPerformance() {
                           </span>
                         </td>
 
+                        {/* Loan Ops Mapping Override (Admin Only) */}
+                        {isAdmin && (
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            {isTL ? (
+                              <div className="flex items-center gap-1.5">
+                                {member.assigned_loan_ops_id ? (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/25"
+                                    title="Direct override — only this Loan Ops sees this TL's files"
+                                  >
+                                    <ShieldCheck size={11} />
+                                    {member.loan_ops_name || `ID ${member.assigned_loan_ops_id}`}
+                                  </span>
+                                ) : (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-muted text-muted-foreground border border-border/70"
+                                    title="Inherits BM's assigned Loan Ops"
+                                  >
+                                    {inheritedLoanOpsName ? `BM: ${inheritedLoanOpsName}` : 'Unassigned'}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingTl(member);
+                                    setSelectedLoanOpsId(member.assigned_loan_ops_id ? String(member.assigned_loan_ops_id) : '');
+                                  }}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold text-primary hover:bg-primary/10 border border-primary/20 transition-colors"
+                                  title={member.assigned_loan_ops_id ? 'Change or clear Loan Ops override' : 'Assign specific Loan Ops to this TL'}
+                                >
+                                  <UserPlus size={10} />
+                                  {member.assigned_loan_ops_id ? 'Edit' : 'Assign'}
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-muted-foreground">
+                                {member.assigned_loan_ops_id
+                                  ? member.loan_ops_name || `ID ${member.assigned_loan_ops_id}`
+                                  : inheritedLoanOpsName
+                                    ? `${inheritedLoanOpsName} (via ${inheritedSource})`
+                                    : 'Unassigned'}
+                              </span>
+                            )}
+                          </td>
+                        )}
+
                         {showKyc && (
                           <td className="py-2.5 px-3 whitespace-nowrap">
                             <TeamKycCell dsaId={id!} memberId={member.id} name={member.full_name} kyc={teamKyc?.members[member.id]} />
@@ -1201,6 +1291,104 @@ export default function DsaPerformance() {
           </div>
         </div>
       </div>
+
+      {/* Admin-only modal: Assign / Clear TL Loan Operations override */}
+      {isAdmin && editingTl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => !assignTlLoanOpsMutation.isPending && setEditingTl(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-foreground font-heading">
+                  Assign Loan Operations (TL Override)
+                </h3>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {editingTl.full_name} — #{editingTl.user_id || editingTl.id}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingTl(null)}
+                className="p-1 rounded-lg hover:bg-muted text-muted-foreground"
+                disabled={assignTlLoanOpsMutation.isPending}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-muted/50 border border-border/70 p-3 text-xs text-muted-foreground space-y-1">
+              <p>
+                <strong className="text-foreground">BM Default:</strong>{' '}
+                {dsa?.loan_ops_name || 'Unassigned'}
+              </p>
+              <p>
+                Assigning a Loan Ops here gives <strong className="text-foreground">only that Loan Ops</strong>{' '}
+                access to this TL and their executives&apos; files (overrides the BM mapping).
+              </p>
+            </div>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-semibold text-foreground">Loan Operations User</span>
+              <select
+                value={selectedLoanOpsId}
+                onChange={(e) => setSelectedLoanOpsId(e.target.value)}
+                className="w-full h-10 rounded-xl border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                disabled={assignTlLoanOpsMutation.isPending}
+              >
+                <option value="">
+                  Use BM default ({dsa?.loan_ops_name || 'Unassigned'})
+                </option>
+                {(assignableStaff?.loanOperations || []).map((lo) => (
+                  <option key={lo.id} value={String(lo.id)}>
+                    {lo.full_name} ({lo.phone})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              {editingTl.assigned_loan_ops_id && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    assignTlLoanOpsMutation.mutate({ tlId: editingTl.id, loanOpsId: null })
+                  }
+                  disabled={assignTlLoanOpsMutation.isPending}
+                  className="mr-auto px-3 py-2 rounded-xl border border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-semibold transition-colors disabled:opacity-50"
+                >
+                  Clear Override
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setEditingTl(null)}
+                disabled={assignTlLoanOpsMutation.isPending}
+                className="px-3.5 py-2 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:bg-muted transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  assignTlLoanOpsMutation.mutate({
+                    tlId: editingTl.id,
+                    loanOpsId: selectedLoanOpsId ? Number(selectedLoanOpsId) : null,
+                  })
+                }
+                disabled={assignTlLoanOpsMutation.isPending}
+                className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+              >
+                {assignTlLoanOpsMutation.isPending ? 'Saving...' : 'Save Mapping'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

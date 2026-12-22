@@ -902,6 +902,13 @@ export default function AddLeadWizard() {
   const [selectedAddress, setSelectedAddress] = useState('');
   const [residenceType, setResidenceType] = useState('');
   const [manualAddress, setManualAddress] = useState('');
+  const [manualLandmark, setManualLandmark] = useState('');
+  const [manualPincode, setManualPincode] = useState('');
+  const combinedManualAddress = [
+    manualAddress.trim(),
+    manualLandmark.trim() ? `Landmark: ${manualLandmark.trim()}` : '',
+    manualPincode.trim() ? `Pincode: ${manualPincode.trim()}` : '',
+  ].filter(Boolean).join(', ');
 
   // Step 2 State
   const [rcData, setRcData] = useState<any>(null);
@@ -1124,7 +1131,7 @@ export default function AddLeadWizard() {
     reapply_from_lead_id: (isReapplyMode && loadId) ? loadId : undefined, // Support cloning from reapply
     reapply_from_loan_id: searchParams.get('reapply_loan') === 'true' ? (JSON.parse(sessionStorage.getItem('reapply_loan_data') || '{}').id) : undefined,
     selectedEmail: selectedEmail === 'other' ? manualEmail : selectedEmail,
-    selectedAddress: selectedAddress === 'other' ? manualAddress : selectedAddress,
+    selectedAddress: selectedAddress === 'other' ? combinedManualAddress : selectedAddress,
     residenceType,
     selectedLoanId,
     loanStatus: loanStatusFilter,
@@ -1254,7 +1261,7 @@ export default function AddLeadWizard() {
         manufacturing_date: rawMfgDate,
 
         // Address & Email Details
-        current_address: selectedAddress === 'other' ? manualAddress : selectedAddress,
+        current_address: selectedAddress === 'other' ? combinedManualAddress : selectedAddress,
         email: selectedEmail === 'other' ? manualEmail : selectedEmail,
 
         // Vehicle Details from RC API (a new car has no RC: its make / model / variant / fuel are the car picked above)
@@ -2858,10 +2865,40 @@ export default function AddLeadWizard() {
                     </div>
                   </div>
                   {selectedAddress === 'other' && (
-                    <div className="md:col-span-2">
-                      <label className={labelClass}>Enter Address manually *</label>
-                      <textarea required className={inputClass} rows={2} value={manualAddress} onChange={e => setManualAddress(e.target.value)} placeholder="Enter address" />
-                    </div>
+                    <>
+                      <div className="md:col-span-2">
+                        <label className={labelClass}>Enter Address manually *</label>
+                        <textarea required className={inputClass} rows={2} value={manualAddress} onChange={e => setManualAddress(e.target.value)} placeholder="Enter address" />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Landmark *</label>
+                        <input
+                          required
+                          type="text"
+                          className={inputClass}
+                          value={manualLandmark}
+                          onChange={e => setManualLandmark(e.target.value)}
+                          placeholder="Enter nearby landmark"
+                          maxLength={100}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelClass}>Pincode *</label>
+                        <input
+                          required
+                          type="text"
+                          inputMode="numeric"
+                          className={`${inputClass}${manualPincode.length > 0 && manualPincode.length !== 6 ? ' border-red-400 focus:border-red-500 focus:ring-red-200' : ''}`}
+                          value={manualPincode}
+                          onChange={e => setManualPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="6-digit pincode"
+                          maxLength={6}
+                        />
+                        {manualPincode.length > 0 && manualPincode.length !== 6 && (
+                          <p className="mt-1 text-xs text-red-600">Enter a valid 6-digit pincode</p>
+                        )}
+                      </div>
+                    </>
                   )}
 
                   <div className="md:col-span-2">
@@ -2923,6 +2960,7 @@ export default function AddLeadWizard() {
                     idvLoading ||
                     !(selectedEmail === 'other' ? manualEmail.trim() : selectedEmail.trim()) ||
                     !(selectedAddress === 'other' ? manualAddress.trim() : selectedAddress.trim()) ||
+                    (selectedAddress === 'other' && (!manualLandmark.trim() || !/^\d{6}$/.test(manualPincode.trim()))) ||
                     !residenceType ||
                     (form.case_type === 'new_car_purchase' && (!form.car_make || !form.car_model || !form.car_variant || !form.city || !form.price || !form.ex_showroom_price)) ||
                     (form.case_type !== 'used_car_purchase' && form.case_type !== 'new_car_purchase' && financeStatus !== 'Not Financed' && !selectedLoanId && autoLoans.length > 0)
@@ -2972,7 +3010,7 @@ export default function AddLeadWizard() {
               rcData={rcData}
               caseType={form.case_type}
               address={
-                (selectedAddress === 'other' ? manualAddress : selectedAddress) ||
+                (selectedAddress === 'other' ? combinedManualAddress : selectedAddress) ||
                 dropdowns.addresses?.[0] ||
                 rcData?.full_rc_data?.present_address ||
                 rcData?.present_address ||
@@ -3357,7 +3395,7 @@ export default function AddLeadWizard() {
                     <div><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Case Type</span><span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-700">{form.case_type.replace(/_/g, ' ')}</span></div>
 
                     <div className="col-span-2"><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Email Address</span><span className="font-medium text-sm text-gray-900">{selectedEmail === 'other' ? manualEmail : selectedEmail || 'N/A'}</span></div>
-                    <div className="col-span-2 md:col-span-2"><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Current Address</span><span className="font-medium text-sm text-gray-900">{selectedAddress === 'other' ? manualAddress : selectedAddress || 'N/A'} {residenceType ? `(${residenceType})` : ''}</span></div>
+                    <div className="col-span-2 md:col-span-2"><span className="text-gray-400 text-[11px] uppercase tracking-wider font-medium block mb-1">Current Address</span><span className="font-medium text-sm text-gray-900">{selectedAddress === 'other' ? combinedManualAddress : selectedAddress || 'N/A'} {residenceType ? `(${residenceType})` : ''}</span></div>
 
                     <div className="col-span-2 md:col-span-4 border-t border-gray-100 my-2"></div>
 

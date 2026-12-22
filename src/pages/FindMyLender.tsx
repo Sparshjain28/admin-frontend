@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { MapPin, Search, Phone, User, Building2, Loader2, AlertCircle, CheckCircle2, Map, X } from 'lucide-react';
+import { MapPin, Search, Phone, User, Building2, Loader2, AlertCircle, CheckCircle2, Map, X, ChevronDown, ChevronUp, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { Navigate } from 'react-router-dom';
 import { API_URL, getAuthHeaders } from '@/lib/api';
@@ -37,6 +37,14 @@ interface LenderBranch {
   latitude?: number;
   longitude?: number;
   is_serviceable?: boolean;
+}
+
+interface LenderSalesManager {
+  name: string | null;
+  mobile: string | null;
+  nearest_distance_km: number | null;
+  branch_count: number;
+  branch_names: string[];
 }
 
 interface Lender {
@@ -294,6 +302,7 @@ function OSMMap({ customerLat, customerLng, branches }: { customerLat: number; c
 
 export default function FindMyLender() {
   const { user } = useAuth();
+  const isLoanOps = user?.role === 'loan_operations';
   const [address, setAddress] = useState('');
   const [caseType, setCaseType] = useState('');
   const [loading, setLoading] = useState(false);
@@ -305,8 +314,76 @@ export default function FindMyLender() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [showMap, setShowMap] = useState(false);
+  const [expandedBankId, setExpandedBankId] = useState<number | null>(null);
+  const [smByCacheKey, setSmByCacheKey] = useState<Record<string, { loading: boolean; error: string | null; data: LenderSalesManager[]; checkedBranches: number }>>({});
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
+
+  const getSmCacheKey = (bankId: number) =>
+    `${bankId}|${coordinates?.lat ?? ''}|${coordinates?.lng ?? ''}|${caseType || ''}`;
+
+  const fetchLenderSalesManagers = async (bankId: number, force = false) => {
+    if (!isLoanOps || !coordinates) return;
+    const key = getSmCacheKey(bankId);
+    const existing = smByCacheKey[key];
+    if (!force && existing && (existing.loading || (!existing.error && existing.data))) {
+      return;
+    }
+
+    setSmByCacheKey(prev => ({
+      ...prev,
+      [key]: { loading: true, error: null, data: [], checkedBranches: 0 },
+    }));
+
+    try {
+      const params = new URLSearchParams({
+        lat: String(coordinates.lat),
+        lng: String(coordinates.lng),
+        radius: '50',
+      });
+      if (caseType) params.set('case_type', caseType);
+
+      const response = await fetch(`${API_URL}/find-lender/${bankId}/sales-managers?${params.toString()}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { ...getAuthHeaders() },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data?.error || 'Failed to load sales managers');
+      }
+
+      setSmByCacheKey(prev => ({
+        ...prev,
+        [key]: {
+          loading: false,
+          error: null,
+          data: Array.isArray(data.sales_managers) ? data.sales_managers : [],
+          checkedBranches: Number(data.checked_branches_count) || 0,
+        },
+      }));
+    } catch (err: any) {
+      setSmByCacheKey(prev => ({
+        ...prev,
+        [key]: {
+          loading: false,
+          error: err?.message || 'Failed to load sales managers',
+          data: [],
+          checkedBranches: 0,
+        },
+      }));
+    }
+  };
+
+  const handleToggleLenderCard = (bankId: number) => {
+    if (!isLoanOps) return;
+    if (expandedBankId === bankId) {
+      setExpandedBankId(null);
+      return;
+    }
+    setExpandedBankId(bankId);
+    void fetchLenderSalesManagers(bankId);
+  };
 
   useEffect(() => {
     setCoordinates({ lat: 26.8925, lng: 75.8048 });
@@ -432,6 +509,8 @@ export default function FindMyLender() {
       );
       setBranchesWithCoords(branchesWithCoords);
       setLenders(eligibleLenders);
+      setExpandedBankId(null);
+      setSmByCacheKey({});
       setSearched(true);
 
       if (eligibleLenders.length === 0) {
@@ -618,10 +697,25 @@ export default function FindMyLender() {
             ) : (
               <>
                 <div className="space-y-3">
-                  {lenders.map((lender, idx) => (
-                    <div key={idx} className="glass-card p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
+                  {lenders.map((lender, idx) => {
+                    const isExpanded = isLoanOps && expandedBankId === lender.bank_id;
+                    const smEntry = isLoanOps ? smByCacheKey[getSmCacheKey(lender.bank_id)] : undefined;
+                    return (
+                    <div key={lender.bank_id || idx} className="glass-card p-4">
+                      <div
+                        className={`flex items-center justify-between gap-3 ${isLoanOps ? 'cursor-pointer select-none' : ''}`}
+                        onClick={isLoanOps ? () => handleToggleLenderCard(lender.bank_id) : undefined}
+                        role={isLoanOps ? 'button' : undefined}
+                        tabIndex={isLoanOps ? 0 : undefined}
+                        aria-expanded={isLoanOps ? isExpanded : undefined}
+                        onKeyDown={isLoanOps ? (e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleToggleLenderCard(lender.bank_id);
+                          }
+                        } : undefined}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
                           {lender.logo_url && (
                             <div className="w-12 h-12 rounded-xl bg-muted flex-shrink-0 overflow-hidden flex items-center justify-center border border-border">
                               <img
@@ -634,20 +728,124 @@ export default function FindMyLender() {
                               />
                             </div>
                           )}
-                          <div>
-                            <h3 className="text-base font-bold text-foreground">{lender.bank_name}</h3>
+                          <div className="min-w-0">
+                            <h3 className="text-base font-bold text-foreground truncate">{lender.bank_name}</h3>
+                            {isLoanOps && (
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                {isExpanded ? 'Hide Sales Managers' : 'Click to view Sales Managers (nearest 3 branches)'}
+                              </p>
+                            )}
                           </div>
                         </div>
-                        {lender.branches.length > 0 && (
-                          <div className="text-right">
-                            <span className="px-2 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
-                              Nearest: {Math.min(...lender.branches.map(b => b.distance ?? 999)).toFixed(2)} km
+                        <div className="flex items-center gap-2 shrink-0">
+                          {lender.branches.length > 0 && (
+                            <div className="text-right">
+                              <span className="px-2 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
+                                Nearest: {Math.min(...lender.branches.map(b => b.distance ?? 999)).toFixed(2)} km
+                              </span>
+                            </div>
+                          )}
+                          {isLoanOps && (
+                            <span className="text-muted-foreground">
+                              {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                             </span>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
+
+                      {isLoanOps && isExpanded && (
+                        <div className="mt-3 pt-3 border-t border-border/60">
+                          {smEntry?.loading ? (
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+                              <Loader2 size={14} className="animate-spin text-primary" />
+                              Loading Sales Managers...
+                            </div>
+                          ) : smEntry?.error ? (
+                            <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                              <span>{smEntry.error}</span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void fetchLenderSalesManagers(lender.bank_id, true);
+                                }}
+                                className="font-semibold underline shrink-0"
+                              >
+                                Retry
+                              </button>
+                            </div>
+                          ) : !smEntry || smEntry.data.length === 0 ? (
+                            <p className="text-xs text-muted-foreground py-2">
+                              No Sales Manager mapped for the nearest 3 branches.
+                            </p>
+                          ) : (
+                            <div className="space-y-2">
+                              {smEntry.data.map((sm, smIdx) => (
+                                <div
+                                  key={`${sm.mobile || sm.name || smIdx}`}
+                                  className="rounded-xl border border-border/70 bg-muted/30 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                                >
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                                        <User size={14} className="text-primary shrink-0" />
+                                        {sm.name || 'Sales Manager'}
+                                      </span>
+                                      {sm.nearest_distance_km !== null && (
+                                        <span className="px-1.5 py-0.5 rounded bg-background border border-border text-[10px] font-medium text-muted-foreground">
+                                          {sm.nearest_distance_km.toFixed(2)} km
+                                        </span>
+                                      )}
+                                      {sm.branch_count > 1 && (
+                                        <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-semibold">
+                                          Covers {sm.branch_count} nearby branches
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-[11px] text-muted-foreground truncate">
+                                      {sm.branch_names.join(' • ')}
+                                    </p>
+                                  </div>
+
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {sm.mobile ? (
+                                      <>
+                                        <a
+                                          href={`tel:${sm.mobile.replace(/\s+/g, '')}`}
+                                          onClick={(e) => e.stopPropagation()}
+                                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-opacity"
+                                        >
+                                          <Phone size={12} />
+                                          {sm.mobile}
+                                        </a>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            navigator.clipboard.writeText(sm.mobile || '');
+                                            toast.success('Phone number copied');
+                                          }}
+                                          className="p-1.5 rounded-lg border border-border bg-background hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                                          title="Copy mobile number"
+                                        >
+                                          <Copy size={13} />
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <span className="text-xs text-muted-foreground italic">
+                                        Number unavailable
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               </>
             )}
