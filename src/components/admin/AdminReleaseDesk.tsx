@@ -650,22 +650,9 @@ export default function AdminReleaseDesk({
               <span>Preview Batch Vouchers · ₹{totalBatchAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
             </button>
 
-            {/* Sub actions */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => toast.info('Request marked for send-back to Accountant')}
-                className="rounded-lg border border-slate-300 bg-white py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-              >
-                Send back
-              </button>
-              <button
-                type="button"
-                onClick={() => toast.error('Request rejected')}
-                className="rounded-lg border border-rose-200 bg-rose-50/50 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100/60 transition"
-              >
-                Reject
-              </button>
+            {/* Release batch guidance */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+              Use <span className="font-semibold text-slate-800">Plugin Payment</span> to cancel or execute payout releases with MPIN verification.
             </div>
 
             <p className="text-[10px] text-slate-400 leading-tight">
