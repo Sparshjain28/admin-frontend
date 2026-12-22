@@ -15,7 +15,6 @@ import {
   Layers,
   Send,
   AlertCircle,
-  Power,
   Plug,
   Zap,
   Timer,
@@ -100,10 +99,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   const [viewFilter, setViewFilter] = useState<'pending' | 'submitted' | 'approved_payment'>('pending');
 
   // YES Tally Plugin Config State (Option A)
-  const [transferMode, setTransferMode] = useState<'IMPS' | 'NEFT' | 'RTGS'>('IMPS');
+  const [transferMode, setTransferMode] = useState<'NEFT' | 'RTGS'>('NEFT');
   const [batchKeepRowMode, setBatchKeepRowMode] = useState(true);
   const [debitAccount, setDebitAccount] = useState('Yes Bank');
-  const [debitAccountNo, setDebitAccountNo] = useState('');
+  const [debitAccountNo, setDebitAccountNo] = useState('048363700002651');
   const [approvalRemarks, setApprovalRemarks] = useState('');
 
   // 4-Digit YES Tally Plugin MPIN State (not hardcoded)
@@ -414,7 +413,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   const resetModalInputs = () => {
     setOtp(['', '', '', '']);
     setAdminPin(['', '', '', '', '', '']);
-    setTransferMode('IMPS');
+    setTransferMode('NEFT');
     setApprovalRemarks('');
     setTimeout(() => {
       otpInputsRef.current[0]?.focus();
@@ -429,7 +428,8 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   const openPluginSyncModal = (item: any) => {
     setPluginSyncModalItem(item);
     setAdminPin(['', '', '', '', '', '']);
-    setTransferMode((String(item?.transfer_mode || 'IMPS').toUpperCase() as 'IMPS' | 'NEFT' | 'RTGS') || 'IMPS');
+    const itemMode = String(item?.transfer_mode || '').toUpperCase();
+    setTransferMode(itemMode === 'RTGS' ? 'RTGS' : 'NEFT');
     setApprovalRemarks('');
     setTimeout(() => {
       adminPinInputsRef.current[0]?.focus();
@@ -450,7 +450,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     setIsBatchPluginSyncModalOpen(true);
     setAdminPin(['', '', '', '', '', '']);
     setBatchKeepRowMode(true);
-    setTransferMode('IMPS');
+    setTransferMode('NEFT');
     setApprovalRemarks('');
     setTimeout(() => {
       adminPinInputsRef.current[0]?.focus();
@@ -623,7 +623,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       const res = await api.post(`/accountant/payments/${submitModalItem.id}/plugin-submit`, {
         transfer_mode: transferMode,
         debit_account: debitAccount.trim() || 'Yes Bank',
-        debit_account_no: debitAccountNo.trim() || undefined,
+        debit_account_no: debitAccountNo.trim() || '048363700002651',
         plugin_mpin: pins.enteredMpin,
         admin_pin: pins.enteredAdminPin,
         remarks: approvalRemarks.trim() || undefined,
@@ -657,7 +657,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       const res = await api.post(`/accountant/payments/${pluginSyncModalItem.id}/plugin-sync`, {
         transfer_mode: transferMode,
         debit_account: debitAccount.trim() || 'Yes Bank',
-        debit_account_no: debitAccountNo.trim() || undefined,
+        debit_account_no: debitAccountNo.trim() || '048363700002651',
         admin_pin: enteredAdminPin,
         remarks: approvalRemarks.trim() || undefined,
       });
@@ -695,7 +695,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         payment_ids: selectedItems,
         transfer_mode: effectiveMode,
         debit_account: debitAccount.trim() || 'Yes Bank',
-        debit_account_no: debitAccountNo.trim() || undefined,
+        debit_account_no: debitAccountNo.trim() || '048363700002651',
         admin_pin: enteredAdminPin,
         remarks: approvalRemarks.trim() || undefined,
       });
@@ -728,7 +728,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         payment_ids: selectedItems,
         transfer_mode: transferMode,
         debit_account: debitAccount.trim() || 'Yes Bank',
-        debit_account_no: debitAccountNo.trim() || undefined,
+        debit_account_no: debitAccountNo.trim() || '048363700002651',
         plugin_mpin: pins.enteredMpin,
         admin_pin: pins.enteredAdminPin,
         remarks: approvalRemarks.trim() || undefined,
@@ -849,7 +849,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     </div>
   );
 
-  const renderTransferConfigPanel = (footerNote: string, allowKeepExisting = false) => (
+  const renderTransferConfigPanel = (footerNote?: string, allowKeepExisting = false) => (
     <div className="bg-slate-50/80 p-4 rounded-xl border border-slate-200 space-y-3 flex flex-col justify-between">
       <div className="space-y-3">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200/70">
@@ -876,11 +876,11 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
               }`}
             >
-              Keep Each Request&apos;s Existing Mode (IMPS / NEFT / RTGS)
+              Keep Each Request&apos;s Existing Mode (NEFT / RTGS)
             </button>
           )}
-          <div className="grid grid-cols-3 gap-2">
-            {(['IMPS', 'NEFT', 'RTGS'] as const).map((mode) => (
+          <div className="grid grid-cols-2 gap-2">
+            {(['NEFT', 'RTGS'] as const).map((mode) => (
               <button
                 key={mode}
                 type="button"
@@ -914,11 +914,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
           </div>
           <div>
             <label className="block text-[10.5px] font-semibold text-slate-600 mb-1">
-              Debit Account No.
+              Debit Account No. *
             </label>
             <input
               type="text"
-              placeholder="Uses server default when blank"
               value={debitAccountNo}
               onChange={(e) => setDebitAccountNo(e.target.value)}
               className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-mono focus:ring-1 focus:ring-[#0d7489] focus:outline-none"
@@ -940,10 +939,12 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         </div>
       </div>
 
-      <div className="bg-teal-50/60 p-2.5 rounded-lg border border-teal-200 text-[11px] text-[#0d7489] flex items-center gap-2">
-        <ShieldCheck className="w-4 h-4 shrink-0" />
-        <span>{footerNote}</span>
-      </div>
+      {footerNote && (
+        <div className="bg-teal-50/60 p-2.5 rounded-lg border border-teal-200 text-[11px] text-[#0d7489] flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 shrink-0" />
+          <span>{footerNote}</span>
+        </div>
+      )}
     </div>
   );
 
@@ -965,20 +966,6 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               </span>
             </div>
             <div className="h-5 w-px bg-slate-200" />
-            <button
-              type="button"
-              onClick={handleToggleAgentWorkflow}
-              disabled={isTogglingAgent}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
-                isAgentStopped
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-                  : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
-              }`}
-              title={isAgentStopped ? 'Resume VM Agent workflow' : 'Stop VM Agent workflow'}
-            >
-              <Power className="w-3.5 h-3.5" />
-              <span>{isTogglingAgent ? 'Updating...' : isAgentStopped ? 'Resume Agent' : 'Stop Agent'}</span>
-            </button>
             <button
               type="button"
               onClick={() => refetchPayments()}
@@ -1556,7 +1543,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                     Approve &amp; Queue for YES Tally Plugin (Ad-hoc Voucher)
                   </h3>
                   <p className="text-[11px] text-slate-500 font-normal">
-                    Select Transfer Mode (IMPS / NEFT / RTGS) and enter the 4-digit Plugin MPIN to submit on Remote Tally.
+                    Select Transfer Mode (NEFT / RTGS) and enter the 4-digit Plugin MPIN to submit on Remote Tally.
                   </p>
                 </div>
               </div>
@@ -1612,7 +1599,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 {renderMpinPanel('Entered in YES Tally Plugin login prompt when the VM Agent submits this Ad-hoc Voucher.')}
               </div>
 
-              {/* RIGHT COLUMN: Transfer Mode (IMPS / NEFT / RTGS) & Debit Bank */}
+              {/* RIGHT COLUMN: Transfer Mode (NEFT / RTGS) & Debit Bank */}
               {renderTransferConfigPanel(
                 `VM Agent will open YES Tally Plugin, fill Ad-hoc Voucher (${transferMode}), and press Enter to submit.`
               )}
@@ -1669,7 +1656,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                     Batch Approve &amp; Queue for YES Tally Plugin
                   </h3>
                   <p className="text-[11px] text-slate-500 font-normal">
-                    Choose Transfer Mode (IMPS / NEFT / RTGS) and enter 4-digit Plugin MPIN to queue selected requests.
+                    Choose Transfer Mode (NEFT / RTGS) and enter 4-digit Plugin MPIN to queue selected requests.
                   </p>
                 </div>
               </div>
@@ -2204,9 +2191,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 )}
               </div>
 
-              {renderTransferConfigPanel(
-                `VM Agent will press F10 on the already-open YESBANKPL screen, fill Ad-hoc Voucher (${transferMode}) with ${pluginSyncModalItem.request_id || `RCP-${pluginSyncModalItem.id}`} in Remarks, and submit.`
-              )}
+              {renderTransferConfigPanel()}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -2225,7 +2210,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 className="px-5 py-2 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-bold shadow-sm transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Zap className="w-4 h-4" />
-                <span>{isSubmitting ? 'Syncing via F10...' : `Execute F10 Plugin Sync (${transferMode})`}</span>
+                <span>{isSubmitting ? 'Submitting Payment...' : `Confirm & Pay (${transferMode})`}</span>
               </button>
             </div>
           </div>
@@ -2278,7 +2263,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       const code = r.request_id || `RCP-${r.id}`;
                       const payee = r.payee_name || r.account_holder_name || 'Beneficiary';
                       const rowAmt = parseFloat(r.payout_amount || r.amount || 0);
-                      const rowMode = String(r.transfer_mode || 'IMPS').toUpperCase();
+                      const rowMode = String(r.transfer_mode || '').toUpperCase() === 'RTGS' ? 'RTGS' : 'NEFT';
                       return (
                         <div key={r.id} className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
                           <span className="truncate">
