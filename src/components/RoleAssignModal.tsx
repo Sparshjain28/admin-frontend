@@ -15,6 +15,14 @@ interface RoleAssignModalProps {
 }
 
 type DirectDsaCheck = { eligible: boolean; reason: string | null; application_no: string | null; approved_at: string | null };
+type ExtraRoles = { primary_role: string; grantable_roles: string[]; extra_roles: string[] };
+// Dual role: who may get additional roles, and which (the server checks the same rules).
+const EXTRA_ROLE_PRIMARY = ['team_leader', 'branch_manager'];
+const EXTRA_ROLE_OPTIONS = [
+  { value: 'loan_operations', label: 'Loan Operations' },
+  { value: 'operation_team', label: 'RTO Operations' },
+  { value: 'accountant', label: 'Accounts' },
+];
 
 export function RoleAssignModal({ open, onClose, onSuccess, user: targetUser, defaultBranchId }: RoleAssignModalProps) {
   const { user } = useAuth();
@@ -168,6 +176,25 @@ export function RoleAssignModal({ open, onClose, onSuccess, user: targetUser, de
   const [dsaMode, setDsaMode] = useState<'direct' | 'new'>('direct');
   useEffect(() => { setDsaMode('direct'); }, [targetUser?.id]);
   const useDirect = askDirect && !!directDsa?.eligible && dsaMode === 'direct';
+
+  // Dual role (admin only): a saved Team Leader / Branch Manager can also hold staff roles
+  // (Loan Ops, RTO Ops, Accounts) with the same login.
+  const canManageExtraRoles = !!targetUser && user?.role === 'admin';
+  const { data: extraRoles } = useQuery<ExtraRoles>({
+    queryKey: ['user-extra-roles', targetUser?.id],
+    queryFn: () => api.get(`/users/${targetUser?.id}/extra-roles`),
+    enabled: open && canManageExtraRoles,
+    staleTime: 0,
+  });
+  const savedExtraRoles = [...(extraRoles?.extra_roles || [])].sort();
+  const savedExtraKey = savedExtraRoles.join(',');
+  const [extraRoleSel, setExtraRoleSel] = useState<string[]>([]);
+  const [extraMenuOpen, setExtraMenuOpen] = useState(false);
+  useEffect(() => { setExtraRoleSel(savedExtraKey ? savedExtraKey.split(',') : []); setExtraMenuOpen(false); }, [savedExtraKey, targetUser?.id]);
+  const extraRolesAllowed = EXTRA_ROLE_PRIMARY.includes(role);
+  const showExtraRoles = canManageExtraRoles && extraRolesAllowed && role === targetUser?.role && !!extraRoles;
+  const toggleExtraRole = (r: string) =>
+    setExtraRoleSel((cur) => (cur.includes(r) ? cur.filter((x) => x !== r) : [...cur, r]));
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -228,6 +255,16 @@ export function RoleAssignModal({ open, onClose, onSuccess, user: targetUser, de
           throw new Error(errorData.error || 'Failed to update user');
         }
         const updated = await res.json().catch(() => ({}));
+        if (canManageExtraRoles && extraRoles) {
+          // Extra roles only for a Team Leader / Branch Manager; changing the role away removes them.
+          const want = (extraRolesAllowed ? extraRoleSel : []).slice().sort();
+          if (want.join(',') !== savedExtraKey) {
+            const result = await api.put(`/users/${targetUser.id}/extra-roles`, { roles: want });
+            toast.success(result?.revoked?.length
+              ? 'Additional roles updated. The user was logged out and must sign in again.'
+              : 'Additional roles updated. The user can switch roles with the same login.');
+          }
+        }
         if (updated?.dsa_direct) {
           toast.success('The user is now a DSA. Their earlier DSA onboarding was used.');
         } else if (updated?.dsa_invite) {
@@ -497,6 +534,34 @@ export function RoleAssignModal({ open, onClose, onSuccess, user: targetUser, de
                   <option key={manager.id} value={manager.id}>{manager.full_name} ({ROLE_LABELS[manager.role as keyof typeof ROLE_LABELS] || manager.role})</option>
                 ))}
               </select>
+            </div>
+          )}
+
+          {showExtraRoles && (
+            <div className="relative">
+              <label className="block text-sm font-medium mb-1.5">Additional roles (same login)</label>
+              <button
+                type="button"
+                onClick={() => setExtraMenuOpen((v) => !v)}
+                className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-border bg-background text-sm text-left"
+                aria-expanded={extraMenuOpen}
+              >
+                <span className={extraRoleSel.length ? '' : 'text-muted-foreground'}>
+                  {extraRoleSel.length ? EXTRA_ROLE_OPTIONS.filter((o) => extraRoleSel.includes(o.value)).map((o) => o.label).join(', ') : 'None'}
+                </span>
+                <span className="text-muted-foreground">▾</span>
+              </button>
+              {extraMenuOpen && (
+                <div className="absolute z-20 mt-1 w-full rounded-lg border border-border bg-background shadow-lg p-1">
+                  {EXTRA_ROLE_OPTIONS.filter((o) => (extraRoles?.grantable_roles || []).includes(o.value)).map((o) => (
+                    <label key={o.value} className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-muted text-sm cursor-pointer">
+                      <input type="checkbox" checked={extraRoleSel.includes(o.value)} onChange={() => toggleExtraRole(o.value)} />
+                      {o.label}
+                    </label>
+                  ))}
+                </div>
+              )}
+              <p className="mt-1 text-xs text-muted-foreground">They switch roles from the profile menu with the same mobile and MPIN, and see only the files assigned to them in that role. One session at a time.</p>
             </div>
           )}
 

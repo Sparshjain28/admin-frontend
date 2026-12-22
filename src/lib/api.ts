@@ -135,6 +135,9 @@ export function sanitizeCachedUser<T extends Record<string, any> | null | undefi
     name: user.name || user.full_name,
     full_name: user.full_name || user.name,
     role: user.role,
+    // Dual role (no secrets): lets the menu offer the role switch after a reload.
+    primary_role: user.primary_role,
+    available_roles: Array.isArray(user.available_roles) ? user.available_roles.map(String) : undefined,
     status: user.status,
     branch_id: user.branch_id,
     reporting_to: user.reporting_to,

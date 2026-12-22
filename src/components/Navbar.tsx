@@ -6,6 +6,7 @@ import { getDashboardPath, ROLE_LABELS } from '@/lib/auth';
 import { API_URL, getAuthHeaders } from '@/lib/api';
 import { Download, LogOut, Eye, Share2, UserCircle, ArrowLeft } from 'lucide-react';
 import NotificationBell from './NotificationBell';
+import RoleSwitchButton from './RoleSwitchButton';
 import { useDashboardContextSafe } from '@/contexts/DashboardContext';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 
@@ -532,7 +533,7 @@ export default function Navbar({
                 <div className="absolute right-0 top-10 w-56 glass-panel border border-slate-100 dark:border-slate-800 rounded-2xl shadow-xl z-[120] overflow-hidden transform origin-top-right transition-all backdrop-blur-2xl bg-white dark:bg-gray-900">
                   <div className="p-4 border-b border-slate-100 dark:border-slate-800">
                     <p className="text-sm font-bold text-slate-800 dark:text-white truncate">User Account</p>
-                    <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">{user.role ? ROLE_LABELS[user.role as UserRole] : 'No role'}</p>
+                    <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">{user.role ? ROLE_LABELS[user.role as UserRole] : 'No role'}{(user as any).primary_role && (user as any).primary_role !== user.role ? ` · ${ROLE_LABELS[(user as any).primary_role as UserRole] || (user as any).primary_role} account` : ''}</p>
                   </div>
                   <div className="p-2">
                     <button
@@ -545,6 +546,7 @@ export default function Navbar({
                       <UserCircle size={18} />
                       View Profile
                     </button>
+                    <RoleSwitchButton onBeforeSwitch={() => setProfileOpen(false)} />
                     <button
                       onClick={async (e) => {
                         e.preventDefault();
@@ -706,7 +708,7 @@ export default function Navbar({
                   <div className="absolute right-0 top-12 lg:top-14 w-56 glass-panel border border-white/20 dark:border-white/5 rounded-2xl shadow-xl z-[120] overflow-hidden transform origin-top-right transition-all backdrop-blur-2xl bg-white/10 dark:bg-black/20">
                     <div className="p-4 border-b border-white/10">
                       <p className="text-sm font-bold text-gray-900 dark:text-white truncate">User Account</p>
-                      <p className="text-xs font-semibold text-primary dark:text-primary">{user.role ? ROLE_LABELS[user.role as UserRole] : 'No role'}</p>
+                      <p className="text-xs font-semibold text-primary dark:text-primary">{user.role ? ROLE_LABELS[user.role as UserRole] : 'No role'}{(user as any).primary_role && (user as any).primary_role !== user.role ? ` · ${ROLE_LABELS[(user as any).primary_role as UserRole] || (user as any).primary_role} account` : ''}</p>
                     </div>
                     <div className="p-2">
                       {location.pathname !== '/dashboard' && (
@@ -731,6 +733,7 @@ export default function Navbar({
                         <UserCircle size={18} />
                         View Profile
                       </button>
+                      <RoleSwitchButton onBeforeSwitch={() => setProfileOpen(false)} />
                       <button
                         onClick={async (e) => {
                           e.preventDefault();

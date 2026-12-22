@@ -31,6 +31,10 @@ export interface AppUser {
   phone: string;
   name: string;
   role: UserRole;
+  /** Dual role: the user's own role, and the roles this session may switch between. */
+  primary_role?: string;
+  active_role?: string;
+  available_roles?: string[];
   status?: string;
   branch_id?: number;
   reporting_to?: number;
