@@ -93,6 +93,9 @@ export const LANE_EDITABLE: Record<'individual' | 'firm', string[]> = {
 };
 export const laneOf = (app: any): 'individual' | 'firm' => (app?.applicant_type === 'firm' ? 'firm' : 'individual');
 
+// The Type of a DSA, on DSA Management and on the profile page.
+export const DSA_TYPE_LABEL = { advisor: 'Individual / Advisor', business: 'Business DSA', individual: 'Individual DSA' } as const;
+
 export const STATUS_META: Record<string, { label: string; cls: string }> = {
   // What operations roles see for the invites they sent (they never see the real step or details).
   pending: { label: 'Pending', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' },

@@ -25,6 +25,7 @@ import {
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { DSA_TYPE_LABEL } from '@/pages/dsa/dsaConfig';
 
 interface DsaUser {
   id: number;
@@ -49,8 +50,6 @@ interface DsaUser {
   dsa_type?: 'advisor' | 'business' | 'individual' | null;
   business_type?: string | null;
 }
-
-const DSA_TYPE_LABEL = { advisor: 'Individual / Advisor', business: 'Business DSA', individual: 'Individual DSA' } as const;
 
 function DsaType({ dsa }: { dsa: DsaUser }) {
   if (!dsa.dsa_type) return <span className="text-[12px] text-muted-foreground">-</span>;

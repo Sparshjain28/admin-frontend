@@ -20,6 +20,8 @@ import {
   Calendar,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useProtectedUploadUrl } from '@/lib/protectedUpload';
+import { DSA_TYPE_LABEL } from '@/pages/dsa/dsaConfig';
 import { DsaApplicationBlock, FirmBlock } from '@/pages/dsa/DsaProfileBlocks';
 
 interface ChecklistItem {
@@ -27,6 +29,7 @@ interface ChecklistItem {
   value: string;
   isFilled: boolean;
   isVerified?: boolean;
+  note?: string;
 }
 
 interface ChecklistCategory {
@@ -106,13 +109,33 @@ const lastFour = (v: unknown) => {
   return digits.length >= 4 ? digits.slice(-4) : '';
 };
 
-// The profile answer also carries the Aadhaar record and the DSA application. When the profile itself has no address, gender or
-// readable Aadhaar digits, show the ones from there. Display only: nothing is saved and nothing is marked as verified.
+const PAN_NOTE = 'From PAN record, not verified';
+
+// Same rule as the Type column of DSA Management. An older DSA without an approved application has no type.
+function dsaTypeOf(
+  partner: PartnerProfile,
+  application?: { status?: string; applicant_type?: string } | null,
+  account?: { dsa_id: number | null },
+) {
+  if (partner.role === 'dsa') {
+    if (application?.status !== 'approved') return null;
+    return application.applicant_type === 'firm' ? 'business' : 'individual';
+  }
+  const isRunning = ['invited', 'draft', 'submitted', 'correction_needed'].includes(application?.status || '');
+  const isExecutive = ['executive', 'advisor'].includes(asText(partner.role).toLowerCase());
+  return isExecutive && !isRunning && account && !account.dsa_id ? 'advisor' : null;
+}
+
+// The profile answer also carries the Aadhaar record, the DSA application and the PAN record. When the profile itself has no
+// address, gender, email or readable Aadhaar digits, show the ones from there. Display only: nothing is saved and nothing is
+// marked as verified. The PAN record comes last, and what is taken from it says so.
 function fillFromRecords(data: ProfileApiResponse): ProfileApiResponse {
   const { partner } = data;
   const record = partner.aadhaar_data || {};
   const parts = record.address && typeof record.address === 'object' ? record.address : {};
   const kyc = data.dsa_application?.data?.kyc || {};
+  const pan = partner.pan_data || {};
+  const panParts = pan.address && typeof pan.address === 'object' ? pan.address : {};
 
   const recordAddress = {
     line: asText(record.full_address) || asText(record.address) || [parts.house, parts.street, parts.landmark].map(asText).filter(Boolean).join(', '),
@@ -121,26 +144,45 @@ function fillFromRecords(data: ProfileApiResponse): ProfileApiResponse {
     pincode: asText(record.zip) || asText(parts.pc),
   };
   const kycAddress = { line: asText(kyc.address), city: asText(kyc.district), state: asText(kyc.state), pincode: asText(kyc.pincode) };
+  const panAddress = {
+    line: asText(panParts.full) || asText(pan.address) || [panParts.line_1, panParts.line_2, panParts.street_name].map(asText).filter(Boolean).join(', '),
+    city: asText(panParts.city),
+    state: asText(panParts.state),
+    pincode: asText(panParts.zip) || asText(panParts.pincode),
+  };
   // One source for the whole address, so it is never half from one record and half from another.
   const hasOwnAddress = Boolean(partner.address_line1 || partner.city || partner.pincode);
-  const address = hasOwnAddress ? { line: '', city: '', state: '', pincode: '' } : recordAddress.line ? recordAddress : kycAddress;
-  const digits = lastFour(partner.aadhaar_number) || lastFour(record.masked_aadhaar) || lastFour(kyc.aadhaar_last4);
+  const address = hasOwnAddress
+    ? { line: '', city: '', state: '', pincode: '' }
+    : [recordAddress, kycAddress, panAddress].find((a) => a.line) || kycAddress;
+  const isPanAddress = address === panAddress;
+  const kycDigits = lastFour(partner.aadhaar_number) || lastFour(record.masked_aadhaar) || lastFour(kyc.aadhaar_last4);
+  const digits = kycDigits || (pan.aadhaar_linked === true ? lastFour(pan.masked_aadhaar) : '');
+  const isPanAadhaar = Boolean(digits) && !kycDigits;
+  const panEmail = asText(pan.email).includes('@') ? asText(pan.email).toLowerCase() : '';
 
   const known: Record<string, string> = {
+    'Email Address': panEmail,
     Gender: asText(kyc.gender),
     'Address Line 1': address.line,
     City: address.city,
     State: address.state,
     Pincode: address.pincode,
   };
+  const fromPan = (label: string) => label === 'Email Address' || (isPanAddress && label === 'Address Line 1');
   const checklist = data.checklist.map((cat) => ({
     ...cat,
-    isFilled: cat.isFilled || (cat.key === 'address' && Boolean(address.line)),
+    isFilled: cat.isFilled || (cat.key === 'address' && Boolean(address.line)) || (cat.key === 'aadhaar' && isPanAadhaar),
+    // The Aadhaar check does not cover an address that comes from another record.
+    isVerified: cat.isVerified && !(cat.key === 'address' && Boolean(address.line) && address !== recordAddress),
     items: cat.items.map((item) => {
-      if (item.label === 'Aadhaar Number' && digits) return { ...item, value: `XXXXXXXX${digits}` };
+      if (item.label === 'Aadhaar Number' && digits) {
+        return { ...item, value: `XXXXXXXX${digits}`, isFilled: true, note: isPanAadhaar ? PAN_NOTE : undefined };
+      }
+      if (item.label === 'Aadhaar Verification Status' && isPanAadhaar && !item.isFilled) return { ...item, value: 'Not verified' };
       if (asText(item.value)) return item;
       const value = known[item.label] || '';
-      return { ...item, value, isFilled: Boolean(value) };
+      return { ...item, value, isFilled: Boolean(value), note: value && fromPan(item.label) ? PAN_NOTE : undefined };
     }),
   }));
 
@@ -242,6 +284,15 @@ export default function DsaProfile() {
     queryFn: () => api.get(`/brokers/dsa/${id}/profile`),
     enabled: Boolean(id),
   });
+  // Who the person reports to. Extra information: when it cannot be read, the page only leaves the name out.
+  const { data: account } = useQuery<{ manager_name: string | null; dsa_id: number | null }>({
+    queryKey: ['dsa-profile-account', id],
+    queryFn: () => api.get(`/users/${id}`),
+    enabled: Boolean(id),
+    retry: false,
+  });
+  const { url: photoUrl } = useProtectedUploadUrl(data?.partner.photo_path?.trim());
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
 
   if (isLoading) {
     return (
@@ -275,6 +326,8 @@ export default function DsaProfile() {
   }
 
   const { partner, checklist, stats } = fillFromRecords(data);
+  const dsaType = dsaTypeOf(partner, data.dsa_application, account);
+  const businessType = dsaType === 'business' ? asText(data.dsa_application?.data?.business_details?.business_type) : '';
   const categoryOrder = ['personal', 'bank', 'aadhaar', 'pan', 'address'];
 
   const orderedChecklist = [...checklist].sort((a, b) => {
@@ -299,10 +352,19 @@ export default function DsaProfile() {
       <div className="bg-card border border-border/80 rounded-xl px-3.5 py-2.5 sm:py-3 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            {/* Initials Avatar */}
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#2872A1] to-[#184F70] text-white flex items-center justify-center font-bold text-xs sm:text-sm shadow-xs ring-2 ring-primary/20 shrink-0 font-heading">
-              {getInitials(partner.full_name)}
-            </div>
+            {/* Photo, or the initials when there is none */}
+            {photoUrl && photoUrl !== failedPhotoUrl ? (
+              <img
+                src={photoUrl}
+                alt={partner.full_name || 'DSA Partner'}
+                onError={() => setFailedPhotoUrl(photoUrl)}
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover shadow-xs ring-2 ring-primary/20 shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#2872A1] to-[#184F70] text-white flex items-center justify-center font-bold text-xs sm:text-sm shadow-xs ring-2 ring-primary/20 shrink-0 font-heading">
+                {getInitials(partner.full_name)}
+              </div>
+            )}
 
             <div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -312,6 +374,11 @@ export default function DsaProfile() {
                 <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-primary/10 text-primary border border-primary/20">
                   {partner.user_id ? (partner.user_id.startsWith('#') ? partner.user_id : `#${partner.user_id}`) : `#FL-${partner.id}`}
                 </span>
+                {dsaType && (
+                  <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-primary/10 text-primary border border-primary/20">
+                    {DSA_TYPE_LABEL[dsaType]}{businessType && ` · ${businessType}`}
+                  </span>
+                )}
                 {partner.status && (
                   <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-primary/10 text-primary border border-primary/20 capitalize">
                     {partner.status}
@@ -333,6 +400,12 @@ export default function DsaProfile() {
                   <span className="flex items-center gap-1 font-medium text-foreground">
                     <Phone size={11} className="text-primary" />
                     <span>{partner.phone}</span>
+                  </span>
+                )}
+                {account?.manager_name && (
+                  <span className="flex items-center gap-1">
+                    <User size={11} className="text-muted-foreground" />
+                    <span>Reporting to: <strong className="font-semibold text-foreground">{account.manager_name}</strong></span>
                   </span>
                 )}
                 {partner.branch_name && (
@@ -609,6 +682,7 @@ export default function DsaProfile() {
                             <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" title="Filled" />
                           )}
                         </div>
+                        {item.note && <p className="text-[10px] text-muted-foreground mt-0.5">{item.note}</p>}
                       </div>
                     );
                   })

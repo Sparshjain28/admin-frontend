@@ -5,6 +5,18 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-23 - DSA profile: type, photo, manager's name and details from the PAN record
+
+- **What:**
+  - Next to the name: the Type (same names and rule as the Type column of DSA Management, with the business type for a firm) and who the person reports to. The photo is shown when there is one, otherwise the initials as before.
+  - Address, email and the last 4 Aadhaar digits come from the PAN record when nothing else has them. Such a field says "From PAN record, not verified". Order for the address: own profile, Aadhaar record, DSA application, PAN record; always the whole address from one source.
+  - An address that does not come from the Aadhaar record is no longer marked "Verified".
+- **Files:** `src/pages/DsaProfile.tsx`, `src/pages/dsa/dsaConfig.ts` (`DSA_TYPE_LABEL`, moved here), `src/pages/BrokerManagement.tsx` (uses it from there).
+- **Why:** Sharad asked to show every detail that is already available. Panel only: the data comes from `GET /brokers/dsa/:id/profile` and `GET /users/:id`, the backend is unchanged.
+- **Limit:** a viewer who may not read `GET /users/:id` does not see the manager's name or the "Individual / Advisor" type. An older DSA without an approved application has no type.
+- **Verify:** run locally with made-up people as admin and as sales manager. Build passes; type errors (69), failing tests (2) and lint are the same as on `main`.
+- **Pending:** pushed to `main` on 2026-12-23. Check on the live panel after the deploy.
+
 ### 2026-12-23 - DSA profile: missing details filled in, PAN name, no Payouts link for a sales manager
 
 - **What:**
