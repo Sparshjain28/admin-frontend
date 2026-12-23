@@ -46,6 +46,20 @@ interface DsaUser {
   operations_phone: string | null;
   total_cases: string | number;
   disbursed_cases: string | number;
+  dsa_type?: 'advisor' | 'business' | 'individual' | null;
+  business_type?: string | null;
+}
+
+const DSA_TYPE_LABEL = { advisor: 'Individual / Advisor', business: 'Business DSA', individual: 'Individual DSA' } as const;
+
+function DsaType({ dsa }: { dsa: DsaUser }) {
+  if (!dsa.dsa_type) return <span className="text-[12px] text-muted-foreground">-</span>;
+  return (
+    <span className="block">
+      <span className="block text-[12px] font-semibold text-foreground whitespace-nowrap">{DSA_TYPE_LABEL[dsa.dsa_type]}</span>
+      {dsa.business_type && <span className="block text-[10px] text-muted-foreground">{dsa.business_type}</span>}
+    </span>
+  );
 }
 
 interface AssignableStaff {
@@ -59,7 +73,7 @@ export default function BrokerManagement() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'assigned' | 'unassigned'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'assigned' | 'unassigned' | 'advisor'>('all');
 
   const [selectedDsa, setSelectedDsa] = useState<DsaUser | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -171,6 +185,7 @@ export default function BrokerManagement() {
       );
       if (filterStatus === 'assigned') return isFullyAssigned;
       if (filterStatus === 'unassigned') return !isFullyAssigned;
+      if (filterStatus === 'advisor') return dsa.dsa_type === 'advisor';
       return true;
     });
   }, [dsaList, search, filterStatus]);
@@ -199,6 +214,7 @@ export default function BrokerManagement() {
     (d) => d.assigned_loan_ops_id && d.assigned_accountant_id && d.assigned_operations_id
   ).length;
   const unassignedCount = totalDsas - fullyAssignedCount;
+  const advisorCount = dsaList.filter((d) => d.dsa_type === 'advisor').length;
   const totalCasesSum = dsaList.reduce((sum, d) => sum + Number(d.total_cases || 0), 0);
 
   const getInitials = (name: string) =>
@@ -301,6 +317,7 @@ export default function BrokerManagement() {
               { key: 'all', label: `All DSAs (${totalDsas})` },
               { key: 'assigned', label: `Fully Mapped (${fullyAssignedCount})` },
               { key: 'unassigned', label: `Needs Mapping (${unassignedCount})` },
+              { key: 'advisor', label: `Advisor (${advisorCount})` },
             ] as const
           ).map(({ key, label }) => (
             <button
@@ -350,6 +367,7 @@ export default function BrokerManagement() {
                   </th>
                   <th className="py-3 px-9">DSA Partner</th>
                   <th className="py-3 px-9">Contact</th>
+                  <th className="py-3 px-4">Type</th>
                   <th className="py-3 px-3 text-center">Files</th>
                   <th className="py-3 px-4">
                     <span className="flex items-center gap-1.5">
@@ -424,6 +442,9 @@ export default function BrokerManagement() {
                           {dsa.phone || '—'}
                         </span>
                       </td>
+
+                      {/* Type */}
+                      <td className="py-3.5 px-4"><DsaType dsa={dsa} /></td>
 
                       {/* Files (Clickable -> Opens Performance Page) */}
                       <td 
@@ -597,6 +618,11 @@ export default function BrokerManagement() {
                   >
                     <Settings2 size={12} /> Assign
                   </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 text-[12px]">
+                  <span className="text-muted-foreground">Type</span>
+                  <span className="text-right"><DsaType dsa={dsa} /></span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-1.5 pt-2.5 border-t border-border/60">
