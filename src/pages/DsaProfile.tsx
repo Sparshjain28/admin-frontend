@@ -100,6 +100,72 @@ interface ProfileApiResponse {
   };
 }
 
+const asText = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
+const lastFour = (v: unknown) => {
+  const digits = asText(v).replace(/\D/g, '');
+  return digits.length >= 4 ? digits.slice(-4) : '';
+};
+
+// The profile answer also carries the Aadhaar record and the DSA application. When the profile itself has no address, gender or
+// readable Aadhaar digits, show the ones from there. Display only: nothing is saved and nothing is marked as verified.
+function fillFromRecords(data: ProfileApiResponse): ProfileApiResponse {
+  const { partner } = data;
+  const record = partner.aadhaar_data || {};
+  const parts = record.address && typeof record.address === 'object' ? record.address : {};
+  const kyc = data.dsa_application?.data?.kyc || {};
+
+  const recordAddress = {
+    line: asText(record.full_address) || asText(record.address) || [parts.house, parts.street, parts.landmark].map(asText).filter(Boolean).join(', '),
+    city: asText(parts.dist) || asText(parts.vtc),
+    state: asText(parts.state),
+    pincode: asText(record.zip) || asText(parts.pc),
+  };
+  const kycAddress = { line: asText(kyc.address), city: asText(kyc.district), state: asText(kyc.state), pincode: asText(kyc.pincode) };
+  // One source for the whole address, so it is never half from one record and half from another.
+  const hasOwnAddress = Boolean(partner.address_line1 || partner.city || partner.pincode);
+  const address = hasOwnAddress ? { line: '', city: '', state: '', pincode: '' } : recordAddress.line ? recordAddress : kycAddress;
+  const digits = lastFour(partner.aadhaar_number) || lastFour(record.masked_aadhaar) || lastFour(kyc.aadhaar_last4);
+
+  const known: Record<string, string> = {
+    Gender: asText(kyc.gender),
+    'Address Line 1': address.line,
+    City: address.city,
+    State: address.state,
+    Pincode: address.pincode,
+  };
+  const checklist = data.checklist.map((cat) => ({
+    ...cat,
+    isFilled: cat.isFilled || (cat.key === 'address' && Boolean(address.line)),
+    items: cat.items.map((item) => {
+      if (item.label === 'Aadhaar Number' && digits) return { ...item, value: `XXXXXXXX${digits}` };
+      if (asText(item.value)) return item;
+      const value = known[item.label] || '';
+      return { ...item, value, isFilled: Boolean(value) };
+    }),
+  }));
+
+  const items = checklist.flatMap((cat) => cat.items);
+  const filledFields = items.filter((item) => item.isFilled).length;
+  return {
+    ...data,
+    partner: {
+      ...partner,
+      aadhaar_number: digits ? `XXXXXXXX${digits}` : partner.aadhaar_number,
+      city: partner.city || address.city,
+      state: partner.state || address.state,
+      pincode: partner.pincode || address.pincode,
+    },
+    checklist,
+    stats: {
+      ...data.stats,
+      totalFields: items.length,
+      filledFields,
+      pendingFields: items.length - filledFields,
+      completionPercentage: items.length > 0 ? Math.round((filledFields / items.length) * 100) : 0,
+    },
+  };
+}
+
 function getInitials(name?: string) {
   if (!name) return 'DS';
   return name
@@ -208,7 +274,7 @@ export default function DsaProfile() {
     );
   }
 
-  const { partner, checklist, stats } = data;
+  const { partner, checklist, stats } = fillFromRecords(data);
   const categoryOrder = ['personal', 'bank', 'aadhaar', 'pan', 'address'];
 
   const orderedChecklist = [...checklist].sort((a, b) => {
@@ -340,7 +406,7 @@ export default function DsaProfile() {
             {partner.pan_number || '— Not Provided'}
           </p>
           <p className="text-[10px] text-muted-foreground truncate mt-0.5">
-            {partner.pan_data?.name || 'PAN verification document'}
+            {partner.pan_data?.name || partner.pan_data?.full_name || 'PAN verification document'}
           </p>
         </div>
 

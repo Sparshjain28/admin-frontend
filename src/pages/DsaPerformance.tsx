@@ -795,11 +795,11 @@ export default function DsaPerformance() {
             </div>
           )}
 
-          {/* Card 3: Total Earnings */}
+          {/* Card 3: Total Earnings (Payouts opens only for an admin, so only an admin gets the link) */}
           <div
-            onClick={handleEarningsClick}
-            title="Click to view approved earnings & payouts"
-            className="bg-card border border-border/80 rounded-xl p-3 sm:p-3.5 shadow-sm flex flex-col justify-between hover:border-primary/60 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer group select-none"
+            onClick={isAdmin ? handleEarningsClick : undefined}
+            title={isAdmin ? 'Click to view approved earnings & payouts' : undefined}
+            className={`bg-card border border-border/80 rounded-xl p-3 sm:p-3.5 shadow-sm flex flex-col justify-between select-none ${isAdmin ? 'hover:border-primary/60 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer group' : ''}`}
           >
             <div className="flex items-center justify-between text-muted-foreground mb-1 sm:mb-1.5">
               <span className="text-[11px] font-bold uppercase tracking-wider group-hover:text-primary transition-colors font-heading">
@@ -815,9 +815,11 @@ export default function DsaPerformance() {
               </p>
               <div className="flex items-center justify-between text-[11px] text-muted-foreground mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 border-t border-border/60">
                 <span className="truncate">Approved commission & payout</span>
-                <span className="text-primary font-semibold flex items-center gap-0.5 shrink-0 group-hover:translate-x-0.5 transition-transform">
-                  View payouts <ChevronRight size={11} />
-                </span>
+                {isAdmin && (
+                  <span className="text-primary font-semibold flex items-center gap-0.5 shrink-0 group-hover:translate-x-0.5 transition-transform">
+                    View payouts <ChevronRight size={11} />
+                  </span>
+                )}
               </div>
             </div>
           </div>
