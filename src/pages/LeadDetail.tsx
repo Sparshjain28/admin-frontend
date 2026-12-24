@@ -353,7 +353,7 @@ return (
 
         {activeTab === 'credit' && (
           <div className="bg-card border border-border rounded-2xl p-6 mb-8 shadow-sm">
-            <CibilCreditReport loan={lead} />
+            <CibilCreditReport loan={lead} source="lead" />
           </div>
         )}
 

@@ -439,11 +439,11 @@ function AccountCard({ acc, defaultOpen, accIndex }: { acc: any; defaultOpen?: b
 }
 
 // ── Main component ───────────────────────────────────────────────────────────
-interface Props { loan: any; isStandalone?: boolean; }
+interface Props { loan: any; isStandalone?: boolean; source?: 'loan' | 'lead'; }
 
 const ALLOWED_STAGES = ['SUBMITTED', 'LOGIN', 'IN_PROCESS', 'APPROVED', 'DISBURSED', 'REJECTED', 'CANCELLED'];
 
-export default function CibilCreditReport({ loan, isStandalone = false }: Props) {
+export default function CibilCreditReport({ loan, isStandalone = false, source = 'loan' }: Props) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [loading, setLoading] = useState(false);
@@ -597,20 +597,11 @@ export default function CibilCreditReport({ loan, isStandalone = false }: Props)
       const res = await fetch(`${API_URL}/credit-reports/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        // The server builds the PDF from its own copy of the bureau report for this record (VAPT N-41);
+        // it no longer accepts report data from the client, only which record it is.
         body: JSON.stringify({
-          reportData: {
-            credit_score: report.credit_score,
-            full_report: report.full_report || {},
-            auto_loans: report.auto_loans || [],
-            from_cache: report.from_cache || report.from_db || false,
-            fetched_at: report.fetched_at || new Date().toISOString(),
-          },
-          loanId: loan?.id || 'unknown',
-          customerName:
-            loan?.applicant_name ||
-            loan?.customer_name ||
-            report?.full_report?.personal?.name ||
-            '',
+          source: isStandalone ? 'standalone' : source,
+          id: loan?.id,
         }),
       });
       const data = await res.json();
