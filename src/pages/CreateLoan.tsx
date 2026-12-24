@@ -220,7 +220,7 @@ export default function CreateLoan() {
       }
       
       const defaultOption = [{ id: user.id || -1, full_name: user.name }];
-      if (user.role && ['admin', 'ops_team', 'sales_manager', 'manager', 'branch_manager', 'dsa', 'team_leader'].includes(user.role)) {
+      if (user.role && ['admin', 'ops_team', 'sales_manager', 'manager', 'branch_manager', 'dsa', 'team_leader', 'loan_operations'].includes(user.role)) {
         const isGlobal = user.role === 'admin' || user.role === 'ops_team';
         const endpoint = isGlobal ? '/users/hierarchy' : '/users/my-team/hierarchy';
         fetch(`${API_URL}${endpoint}`, { headers: getAuthHeaders() })
@@ -262,7 +262,8 @@ export default function CreateLoan() {
             } else {
               const nodes = Array.isArray(data) ? data : [];
               sortTree(nodes);
-              setSourcingHierarchy(nodes);
+              // No team mapped yet (e.g. a Loan Ops user without BM/DSA mapping): offer the user themself.
+              setSourcingHierarchy(nodes.length > 0 ? nodes : defaultOption);
             }
           })
           .catch(e => console.error('Error fetching hierarchy:', e));
