@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
+import UsedCarPartnerCredentials from '@/components/UsedCarPartnerCredentials';
 
 const formatJsonExample = (obj: unknown) => JSON.stringify(obj, null, 2);
 
@@ -650,12 +651,12 @@ ${formatJsonExample({ success: true, message: "Policy updated" })}`;
       <div>
         <h1 className="text-2xl font-bold tracking-tight">API Management (Loans &amp; Insurance)</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Generate API keys and manage third-party integration access for the loan and insurance flows. The same key works for both — use it at any of your other portals.
+          Generate API keys and manage third-party integration access for loan and insurance flows.
         </p>
       </div>
 
       <Tabs defaultValue="credentials" className="w-full">
-        <TabsList className="grid w-full grid-cols-3 lg:w-[560px]">
+        <TabsList className="grid w-full grid-cols-4 lg:w-[720px]">
           <TabsTrigger value="credentials" className="flex items-center gap-2">
             <Key size={14} /> Credentials
           </TabsTrigger>
@@ -665,7 +666,14 @@ ${formatJsonExample({ success: true, message: "Policy updated" })}`;
           <TabsTrigger value="insurance-docs" className="flex items-center gap-2">
             <Shield size={14} /> Insurance API
           </TabsTrigger>
+          <TabsTrigger value="used-car-v2" className="flex items-center gap-2">
+            <Shield size={14} /> Used Car V2
+          </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="used-car-v2" className="mt-6">
+          {role === 'admin' && <UsedCarPartnerCredentials />}
+        </TabsContent>
 
         <TabsContent value="credentials" className="space-y-6 mt-6">
           <Card className="border-border/50 shadow-sm overflow-hidden">
