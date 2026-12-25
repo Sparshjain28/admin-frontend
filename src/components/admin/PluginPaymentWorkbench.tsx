@@ -103,6 +103,26 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   const [batchKeepRowMode, setBatchKeepRowMode] = useState(true);
   const [debitAccount, setDebitAccount] = useState('Yes Bank');
   const [debitAccountNo, setDebitAccountNo] = useState('048363700002651');
+
+  const { data: configuredBankAccounts = [] } = useQuery({
+    queryKey: ['accountant-bank-accounts-plugin'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/accountant/bank-accounts');
+        return Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  useEffect(() => {
+    if (Array.isArray(configuredBankAccounts) && configuredBankAccounts.length > 0) {
+      const primary = configuredBankAccounts[0];
+      if (primary?.bank_name) setDebitAccount(String(primary.bank_name));
+      if (primary?.account_number) setDebitAccountNo(String(primary.account_number));
+    }
+  }, [configuredBankAccounts]);
   const [approvalRemarks, setApprovalRemarks] = useState('');
 
   // 4-Digit YES Tally Plugin MPIN State (not hardcoded)

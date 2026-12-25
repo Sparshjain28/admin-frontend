@@ -538,6 +538,12 @@ function PaymentRequestDetailModal({
                 <span>Rollback Request</span>
               </button>
             )}
+            {(request.status === 'completed' || request.status === 'disbursed') && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-700 text-xs font-bold shadow-2xs">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Payment Done</span>
+              </span>
+            )}
           </div>
           <button
             type="button"
@@ -715,11 +721,11 @@ export default function RcPaymentRequestsSection({
             const isReviewOpen = reviewingId === reqItem.id;
             const isRejected = reqItem.status === 'rejected';
             const isWithdrawn = reqItem.status === 'withdrawn';
+            const isPaid = reqItem.status === 'completed' || reqItem.status === 'disbursed';
             const isWithdrawable =
               !isWithdrawn &&
               !isRejected &&
-              reqItem.status !== 'completed' &&
-              reqItem.status !== 'disbursed';
+              !isPaid;
             const isSmCancelled = isRejected && (Boolean(reqItem.remarks?.sm) || !reqItem.remarks?.accountant);
             const cancellationReason = reqItem.remarks?.sm || reqItem.remarks?.accountant || reqItem.remarks?.general || 'Request cancelled';
 
@@ -836,7 +842,7 @@ export default function RcPaymentRequestsSection({
 
                   {/* Actions on Right: View Details Button & SM Review Button */}
                   <div className="flex items-center gap-1.5 self-end sm:self-auto shrink-0">
-                    {isWithdrawable && (
+                    {isWithdrawable ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -849,7 +855,15 @@ export default function RcPaymentRequestsSection({
                         <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
                         <span>Rollback</span>
                       </button>
-                    )}
+                    ) : isPaid ? (
+                      <span
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-emerald-300 bg-emerald-50 text-emerald-700 text-[11px] font-bold shadow-2xs"
+                        title="Payment completed / disbursed"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Payment Done</span>
+                      </span>
+                    ) : null}
 
                     <button
                       type="button"
