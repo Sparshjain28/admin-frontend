@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Car, Search, Loader2, AlertCircle, TrendingUp, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
+import ManualCarValueForm, { type ManualCarValueData } from '@/components/ManualCarValueForm';
 import { API_URL, getAuthHeaders } from '@/lib/api';
 
 function authHeaders() {
@@ -61,6 +62,9 @@ interface VehicleValuationResult {
   imageUrl?: string;
   financeStatus?: string;
   isTaxi?: boolean;
+  transmission?: string;
+  kmsDriven?: number | null;
+  inputMode?: 'rc' | 'manual';
 }
 
 export default function FindMyCarValue() {
@@ -68,6 +72,26 @@ export default function FindMyCarValue() {
   const [rcNumber, setRcNumber] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<VehicleValuationResult | null>(null);
+  const [mode, setMode] = useState<'rc' | 'manual'>('rc');
+
+  const handleManualResult = (data: ManualCarValueData, kmsDriven: number | null) => {
+    setResult({
+      idv: String(data.fair_market_retail_value),
+      rcNumber: '',
+      make: data.vehicle_make || '',
+      model: data.vehicle_model || '',
+      variant: data.variant || '',
+      manufacturingYear: data.manufacturing_year ? String(data.manufacturing_year) : '',
+      fuelType: data.fuel_type || '',
+      transmission: data.transmission || '',
+      imageUrl: data.image_url || '',
+      source: 'manual',
+      kmsDriven,
+      isTaxi: false,
+      inputMode: 'manual',
+    });
+  };
+
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,6 +194,10 @@ toast.error(error.message || 'An error occurred while fetching car value');
   };
 
 
+  // Values are shown rounded DOWN to the previous ₹10,000 (5,09,000 -> 5,00,000), the way the team quotes them.
+  const roundDown10000 = (amount: number) => Math.floor(amount / 10000) * 10000;
+  const money = (amount: number) => formatCurrency(String(roundDown10000(amount)));
+
   const formatCurrency = (amount: string) => {
     const num = Number(amount);
     if (isNaN(num)) return amount;
@@ -190,10 +218,30 @@ toast.error(error.message || 'An error occurred while fetching car value');
               <Car className="w-6 h-6 text-primary" />
             </div>
             <h2 className="text-xl font-semibold mb-2">Check Vehicle Valuation</h2>
-            <p className="text-muted-foreground text-sm mb-6">
-              Enter the vehicle's RC number to get an instant estimated IDV (Insured Declared Value) for loans.
+            <p className="text-muted-foreground text-sm mb-5">
+              {mode === 'rc'
+                ? "Enter the vehicle's RC number to get an instant estimated IDV (Insured Declared Value) for loans."
+                : 'No RC number? Select the car details to get an instant estimated value.'}
             </p>
-            
+
+            <div role="tablist" aria-label="How to find the car" className="grid grid-cols-2 gap-1 p-1 mb-6 bg-muted rounded-xl">
+              {([['rc', 'RC Number'], ['manual', 'Select Car']] as const).map(([key, text]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === key}
+                  onClick={() => setMode(key)}
+                  className={`py-2 rounded-lg text-sm font-medium transition-colors ${mode === key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+
+            {mode === 'manual' ? (
+              <ManualCarValueForm onResult={handleManualResult} />
+            ) : (
             <form onSubmit={handleSearch} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1.5">RC Number</label>
@@ -226,6 +274,7 @@ toast.error(error.message || 'An error occurred while fetching car value');
                 )}
               </button>
             </form>
+            )}
           </div>
         ) : (
           /* Search Result Card Container */
@@ -268,16 +317,23 @@ toast.error(error.message || 'An error occurred while fetching car value');
               <div>
                 <h3 className="text-sm font-medium text-muted-foreground mb-1">Estimated Value (IDV)</h3>
                 <div className="text-3xl font-bold text-primary flex items-center gap-2">
-                  {formatCurrency(result.idv)}
+                  {money(Number(result.idv))}
                   <TrendingUp className="w-5 h-5 text-emerald-500" />
                 </div>
               </div>
               
               <div className="bg-muted/50 rounded-xl p-4 space-y-3">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="text-muted-foreground">Vehicle RC</span>
-                  <span className="font-semibold font-mono">{result.rcNumber}</span>
-                </div>
+                {result.rcNumber ? (
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Vehicle RC</span>
+                    <span className="font-semibold font-mono">{result.rcNumber}</span>
+                  </div>
+                ) : (
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Value based on</span>
+                    <span className="font-semibold">Selected car details</span>
+                  </div>
+                )}
                 {result.ownerName && (
                   <div className="flex flex-col xs:flex-row xs:justify-between xs:items-center gap-0.5 text-sm">
                     <span className="text-muted-foreground shrink-0">Owner Name</span>
@@ -306,6 +362,19 @@ toast.error(error.message || 'An error occurred while fetching car value');
                     <span className="font-semibold capitalize text-right">{result.fuelType.toLowerCase()}</span>
                   </div>
                 )}
+                {result.transmission && (
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Transmission</span>
+                    <span className="font-semibold text-right">{result.transmission}</span>
+                  </div>
+                )}
+                {result.kmsDriven != null && (
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">KMs Driven</span>
+                    <span className="font-semibold">{result.kmsDriven.toLocaleString('en-IN')} km</span>
+                  </div>
+                )}
+                {result.inputMode !== 'manual' && (
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-muted-foreground">Finance Status</span>
                   {result.financeStatus === 'Yes' ? (
@@ -318,35 +387,34 @@ toast.error(error.message || 'An error occurred while fetching car value');
                     </span>
                   )}
                 </div>
+                )}
 
                 {/* Elegant separator line */}
                 <div className="border-t border-border/40 my-3 pt-3" />
 
-                {/* Purchase Value Row */}
-                <div className="flex flex-col xs:flex-row xs:justify-between xs:items-center gap-0.5 text-sm">
-                  <span className="text-muted-foreground font-medium shrink-0">Purchase Value</span>
-                  <span className="font-bold text-foreground text-right">
-                    {formatCurrency(String(Number(result.idv) * 0.8))} – {formatCurrency(String(Number(result.idv) * 0.9))}
-                  </span>
-                </div>
-
-                {/* Refinance Value Row */}
-                <div className="flex flex-col xs:flex-row xs:justify-between xs:items-center gap-0.5 text-sm">
-                  <span className="text-muted-foreground font-medium shrink-0">Refinance Value</span>
-                  <span className="font-bold text-foreground text-right">
-                    {formatCurrency(String(Number(result.idv) * 0.8))} – {formatCurrency(String(Number(result.idv) * 1.2))}
-                  </span>
-                </div>
-
-                {/* BT & Topup Value Row (Hidden for taxi/commercial vehicles) */}
-                {!result.isTaxi && (
-                  <div className="flex flex-col xs:flex-row xs:justify-between xs:items-center gap-0.5 text-sm">
-                    <span className="text-muted-foreground font-medium shrink-0">BT & Top-up Value</span>
-                    <span className="font-bold text-foreground text-right">
-                      {formatCurrency(String(Number(result.idv) * 1.2))} – {formatCurrency(String(Number(result.idv) * 1.6))}
-                    </span>
-                  </div>
-                )}
+                {/* Expected loan amount by case type (BT & Top-up hidden for taxi/commercial vehicles) */}
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                      <th scope="col" className="font-semibold pb-2">Case Type</th>
+                      <th scope="col" className="font-semibold pb-2 text-right">Expected Loan Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {([
+                      ['Purchase', 0.8, 0.9],
+                      ['Refinance', 0.8, 1.2],
+                      ...(!result.isTaxi ? [['BT & Top-up', 1.2, 1.6] as const] : []),
+                    ] as const).map(([caseType, low, high]) => (
+                      <tr key={caseType} className="border-t border-border/40">
+                        <th scope="row" className="py-2 pr-2 text-left font-medium text-muted-foreground">{caseType}</th>
+                        <td className="py-2 text-right font-bold text-foreground whitespace-nowrap">
+                          {money(Number(result.idv) * low)} – {money(Number(result.idv) * high)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
               
               {/* Empty placeholder space */}
