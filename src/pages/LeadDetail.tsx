@@ -16,6 +16,7 @@ import ApplicationStageModal from '@/components/ApplicationStageModal';
 import { ApplicationStage, ApplicationStageData, STAGE_LABELS, STAGE_COLORS } from '@/types/applicationStages';
 import { shareContent } from '@/lib/native-share';
 import CibilCreditReport from '@/components/CibilCreditReport';
+import { assignedNameOf, creatorNameOf, savedByNameOf } from '@/lib/firmNames';
 
 export default function LeadDetail() {
   const { id } = useParams();
@@ -465,7 +466,7 @@ return (
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   <Field label="Branch" value={lead.our_branch} icon={FileText} />
                   <Field label="Lead Source" value={lead.lead_type?.replace(/_/g, ' ')} icon={FileText} />
-                  <Field label="Assigned Rep" value={lead.assigned_to_name} icon={User} />
+                  <Field label="Assigned Rep" value={assignedNameOf(lead)} icon={User} />
                   <Field label="Follow Up" value={lead.follow_up_date ? new Date(lead.follow_up_date).toLocaleDateString('en-IN') : 'None'} icon={FileText} />
                   <Field label="Created On" value={lead.created_at ? (() => {
                     const date = new Date(lead.created_at);
@@ -482,9 +483,9 @@ return (
                   })() : '—'} icon={FileText} />
                   <Field label="Last Updated" value={lead.updated_at ? new Date(lead.updated_at).toLocaleDateString('en-IN') : '—'} icon={FileText} />
                   {lead.stage_data?.saved_by ? (
-                    <Field label="Draft Saved By" value={lead.stage_data.saved_by} icon={User} />
+                    <Field label="Draft Saved By" value={savedByNameOf(lead)} icon={User} />
                   ) : lead.created_by_name ? (
-                    <Field label="Created By" value={lead.created_by_name} icon={User} />
+                    <Field label="Created By" value={creatorNameOf(lead)} icon={User} />
                   ) : null}
                   <div className="col-span-2"><Field label="Notes" value={lead.notes} icon={FileText} /></div>
                 </div>

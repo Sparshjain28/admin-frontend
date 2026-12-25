@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useProtectedUploadUrl } from '@/lib/protectedUpload';
-import { DSA_TYPE_LABEL } from '@/pages/dsa/dsaConfig';
+import { DSA_TYPE_LABEL, firmNameOf } from '@/pages/dsa/dsaConfig';
 import { DsaApplicationBlock, FirmBlock } from '@/pages/dsa/DsaProfileBlocks';
 
 interface ChecklistItem {
@@ -328,6 +328,7 @@ export default function DsaProfile() {
   const { partner, checklist, stats } = fillFromRecords(data);
   const dsaType = dsaTypeOf(partner, data.dsa_application, account);
   const businessType = dsaType === 'business' ? asText(data.dsa_application?.data?.business_details?.business_type) : '';
+  const firmName = dsaType === 'business' ? firmNameOf(data.dsa_application, partner.full_name) : '';
   const categoryOrder = ['personal', 'bank', 'aadhaar', 'pan', 'address'];
 
   const orderedChecklist = [...checklist].sort((a, b) => {
@@ -362,14 +363,14 @@ export default function DsaProfile() {
               />
             ) : (
               <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#2872A1] to-[#184F70] text-white flex items-center justify-center font-bold text-xs sm:text-sm shadow-xs ring-2 ring-primary/20 shrink-0 font-heading">
-                {getInitials(partner.full_name)}
+                {getInitials(firmName || partner.full_name)}
               </div>
             )}
 
             <div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <h1 className="text-base sm:text-lg font-bold tracking-tight text-foreground font-heading">
-                  {partner.full_name || 'DSA Partner'}
+                  {firmName || partner.full_name || 'DSA Partner'}
                 </h1>
                 <span className="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold bg-primary/10 text-primary border border-primary/20">
                   {partner.user_id ? (partner.user_id.startsWith('#') ? partner.user_id : `#${partner.user_id}`) : `#FL-${partner.id}`}
@@ -396,6 +397,7 @@ export default function DsaProfile() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground mt-1">
+                {firmName && partner.full_name && <span className="font-medium text-foreground">Contact person: {partner.full_name}</span>}
                 {partner.phone && (
                   <span className="flex items-center gap-1 font-medium text-foreground">
                     <Phone size={11} className="text-primary" />

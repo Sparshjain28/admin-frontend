@@ -9,7 +9,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { LANE_CORRECTABLE, LANE_EDITABLE, LANE_SECTIONS, STATUS_META, STEP_FIELDS, STEP_LABELS, laneOf, proofRuleOf, regComplete, regDocsOf, officePhotoNote, photoSlotTitle, summaryRows, type Field } from '@/pages/dsa/dsaConfig';
+import { LANE_CORRECTABLE, LANE_EDITABLE, LANE_SECTIONS, STATUS_META, STEP_FIELDS, STEP_LABELS, firmNameOf, laneOf, proofRuleOf, regComplete, regDocsOf, officePhotoNote, photoSlotTitle, summaryRows, type Field } from '@/pages/dsa/dsaConfig';
 import { openDsaFile, uploadDsaFile, downloadAgreementPdf } from '@/pages/dsa/dsaFiles';
 import { AgreementPdfViewer } from '@/pages/dsa/AgreementPdfViewer';
 import { CURRENT_AGREEMENT_VERSION, agreementTitle } from '@/pages/dsa/dsaAgreement';
@@ -188,7 +188,8 @@ function List() {
             {rows.map((r) => (
               <button key={r.id} type="button" disabled={limited} onClick={() => !limited && navigate(`/dsa-applications/${r.id}`)} className={`flex w-full flex-wrap items-center gap-x-4 gap-y-1 p-4 text-left ${limited ? 'cursor-default' : 'hover:bg-muted/40'}`}>
                 <div className="min-w-[160px] flex-1">
-                  <div className="text-sm font-semibold text-foreground">{r.full_name}</div>
+                  <div className="text-sm font-semibold text-foreground">{r.firm_name || r.full_name}</div>
+                  {r.firm_name && <div className="text-xs text-foreground">Applicant: {r.full_name}</div>}
                   <div className="text-xs text-muted-foreground">{r.phone} · {r.user_code} · {r.application_no}</div>
                 </div>
                 {!limited && <div className="text-xs text-muted-foreground">Invited by {r.requested_by_name || '—'}</div>}
@@ -424,6 +425,7 @@ function Detail({ id }: { id: string }) {
   const flags: any[] = app.checks || [];
   const canEdit = ['draft', 'submitted', 'correction_needed'].includes(status);
   const lane = laneOf(app);
+  const firmName = firmNameOf(app, user.full_name);
   const sections = LANE_SECTIONS[lane];
   const files: any[] = res.files || [];
   // The applicant signs only after the team sends the agreement (Send Agreement for eSign), and a DSA is approved only once signed.
@@ -440,7 +442,8 @@ function Detail({ id }: { id: string }) {
       <button type="button" onClick={() => navigate('/dsa-applications')} className="mb-3 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft size={14} />All applications</button>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-foreground">{user.full_name}</h1>
+          <h1 className="text-xl font-bold text-foreground">{firmName || user.full_name}</h1>
+          {firmName && <p className="text-sm text-foreground">Applicant: {user.full_name}</p>}
           <p className="text-xs text-muted-foreground">{user.phone} · {user.user_code} · current role {user.role} · {app.application_no}</p>
           <TypeTags app={app} />
         </div>

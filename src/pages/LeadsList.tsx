@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import ApplicationStageModal from '@/components/ApplicationStageModal';
 import { ApplicationStage, ApplicationStageData, STAGE_LABELS, STAGE_COLORS } from '@/types/applicationStages';
 import MobileLeadsWorkflow from '@/components/MobileLeadsWorkflow';
+import { creatorNameOf, savedByNameOf, sourcingNameOf } from '@/lib/firmNames';
 
 // Timer Component (Disabled permanently - TIME UP removed)
 const LeadTimer = (_props: { createdAt?: string; timerEnabled?: boolean }) => {
@@ -516,7 +517,7 @@ toast.error(error.message || 'Failed to search leads');
                   </div>
                   <div>
                     <p className="text-xs font-medium text-muted-foreground mb-1">Sourcing Person</p>
-                    <p className="font-bold text-foreground text-base truncate">{lead.sourcing_person_name || lead.created_by_name || '—'}</p>
+                    <p className="font-bold text-foreground text-base truncate">{sourcingNameOf(lead) || creatorNameOf(lead) || '—'}</p>
                   </div>
                 </div>
 
@@ -526,12 +527,12 @@ toast.error(error.message || 'Failed to search leads');
                 </div>
                 {lead.stage_data?.saved_by && (
                   <div className="mt-2 px-2 py-1 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded text-[10px] font-medium text-green-700 dark:text-green-300">
-                    Saved by: {lead.stage_data.saved_by}
+                    Saved by: {savedByNameOf(lead)}
                   </div>
                 )}
                 {!lead.stage_data?.saved_by && lead.created_by_name && (
                   <div className="mt-2 px-2 py-1 bg-gray-50 dark:bg-gray-900/20 border border-gray-200 dark:border-gray-800 rounded text-[10px] font-medium text-gray-600 dark:text-gray-400">
-                    Created by: {lead.created_by_name}
+                    Created by: {creatorNameOf(lead)}
                   </div>
                 )}
               </div>
@@ -606,9 +607,9 @@ toast.error(error.message || 'Failed to search leads');
                         <span className="font-bold text-foreground group-hover:text-primary transition-colors">{lead.customer_name}</span>
                         <span className="text-xs text-muted-foreground mt-0.5">{lead.phone} {lead.city ? `· ${lead.city}` : ''}</span>
                         {lead.stage_data?.saved_by ? (
-                          <span className="text-[10px] font-medium text-green-600 dark:text-green-400 mt-0.5">Saved by: {lead.stage_data.saved_by}</span>
+                          <span className="text-[10px] font-medium text-green-600 dark:text-green-400 mt-0.5">Saved by: {savedByNameOf(lead)}</span>
                         ) : lead.created_by_name ? (
-                          <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400 mt-0.5">Created by: {lead.created_by_name}</span>
+                          <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400 mt-0.5">Created by: {creatorNameOf(lead)}</span>
                         ) : null}
                       </div>
                     </td>
@@ -622,7 +623,7 @@ toast.error(error.message || 'Failed to search leads');
                       <span className="text-xs text-muted-foreground font-medium">{lead.our_branch || 'Direct'}</span>
                     </td>
                     <td className="py-4 px-4">
-                      <span className="text-xs text-muted-foreground font-medium">{lead.sourcing_person_name || '—'}</span>
+                      <span className="text-xs text-muted-foreground font-medium">{sourcingNameOf(lead) || '—'}</span>
                     </td>
                     <td className="py-4 px-4 text-center">
                       <span className={`inline-block text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider shadow-sm border ${getLeadStageColor('SUBMITTED')}`}>

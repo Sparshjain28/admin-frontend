@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { getLoanUrlId } from "@/lib/resourceUrl";
 import { useAuth } from "@/contexts/AuthContext";
 import { api, API_URL, getAuthHeaders } from "@/lib/api";
+import { assignedNameOf, creatorNameOf, sourcingNameOf } from "@/lib/firmNames";
 import {
   Search,
   Eye,
@@ -199,7 +200,7 @@ setBillError(error.message || "Failed to map bill number and create payment requ
     const seen = new Set<string>();
     loans.forEach((l: any) => {
       const n =
-        l.assigned_to_name || l.sourcing_person_name || l.created_by_name;
+        assignedNameOf(l) || sourcingNameOf(l) || creatorNameOf(l);
       if (n) seen.add(n);
     });
     return Array.from(seen).sort();
@@ -247,7 +248,7 @@ setBillError(error.message || "Failed to map bill number and create payment requ
       const matchPddStatus =
         pddStatusFilter === "all" || pddStatus === pddStatusFilter;
       const execName =
-        l.assigned_to_name || l.sourcing_person_name || l.created_by_name || "";
+        assignedNameOf(l) || sourcingNameOf(l) || creatorNameOf(l) || "";
       const matchExec =
         executiveFilter === "all" || execName === executiveFilter;
       return matchSearch && matchBucket && matchPddStatus && matchExec;
@@ -675,10 +676,7 @@ setBillError(error.message || "Failed to map bill number and create payment requ
                       Executive
                     </p>
                     <p className="text-foreground font-semibold truncate">
-                      {loan.assigned_to_name ||
-                        loan.sourcing_person_name ||
-                        loan.created_by_name ||
-                        "—"}
+                      {assignedNameOf(loan) || sourcingNameOf(loan) || creatorNameOf(loan) || "—"}
                       {loan.branch_manager_name
                         ? ` / ${loan.branch_manager_name}`
                         : ""}
@@ -911,7 +909,7 @@ Created By                    </th>
                         <td className="px-2 py-1 whitespace-nowrap">
                           <div className="flex flex-col gap-0.5">
                             <span className="text-[10px] text-foreground">
-                              {loan.assigned_to_name || loan.sourcing_person_name || loan.created_by_name || "—"}
+                              {assignedNameOf(loan) || sourcingNameOf(loan) || creatorNameOf(loan) || "—"}
                             </span>
                           
                           </div>
@@ -970,10 +968,7 @@ Created By                    </th>
                         <td className="px-2 py-1 whitespace-nowrap">
                           <div className="flex flex-col gap-0.5">
                             <span className="text-[10px] text-foreground">
-                              {loan.assigned_to_name ||
-                                loan.sourcing_person_name ||
-                                loan.created_by_name ||
-                                "—"}
+                              {assignedNameOf(loan) || sourcingNameOf(loan) || creatorNameOf(loan) || "—"}
                             </span>
                           </div>
                         </td>

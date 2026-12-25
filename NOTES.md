@@ -5,6 +5,24 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-25 - Firm DSAs: the firm's name in the applications list, leads and loans
+
+- **What:** the DSA applications list shows the firm with the applicant under it, and its search finds a firm by name. Lead and loan lists and details and the operations list show the firm as creator, sourcing person and assigned person. Without the new backend fields everything looks as before.
+- **Not changed on purpose:** forms, team filters, Reports, PDD and folios keep the person's name: they match or save by it.
+- **Files:** `src/lib/firmNames.ts` (new, same as in `web_app`), `DsaApplications.tsx` (`List`), `LeadsList`, `LeadDetail`, `Loans`, `LoanDetail`, `LoanDetail/LoanTab`, `OperationsLeads`.
+- **Why:** asked by Sharad.
+- **Verify:** on the latest `main` (`bbdf955`): build passes, type errors (69) and failing tests (2) are the same as before. Not opened in a browser.
+- **Pending:** goes to `main` with this commit (asked by Sharad, 2026-12-25), after the same change in `App-backend`; not checked on live yet.
+
+### 2026-12-25 - Firm DSAs: the firm's name in the heading, not the person's
+
+- **What:** on a DSA application and on the DSA profile, a firm is now shown by its display name, with the person's name under it ("Applicant" / "Contact person"). No display name, or a display name that is just the person's own name: the business PAN, GST or Udyam name is used. Individuals look the same as before.
+- **Files:** `src/pages/dsa/dsaConfig.ts` (`firmNameOf`, the one rule), `src/pages/DsaApplications.tsx` (`Detail`), `src/pages/DsaProfile.tsx`.
+- **Why:** Sharad asked for the firm / display name everywhere a firm DSA is shown. Both pages already receive the firm's details, so the backend is unchanged.
+- **Limit:** `users.full_name` stays the PAN name. Someone who may not see the application's details still sees the person's name on the profile.
+- **Verify:** build passes; type errors (69) and failing tests (2) are the same as on `main`; both headings checked with made-up people in a render test, the name rule also on the firm applications submitted or approved so far. Not opened in a browser.
+- **Pending:** goes to `main` together with the entry above.
+
 ### 2026-12-23 - DSA profile: type, photo, manager's name and details from the PAN record
 
 - **What:**

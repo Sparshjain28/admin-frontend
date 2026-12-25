@@ -17,6 +17,7 @@ import MobileLoansWorkflow from '@/components/MobileLoansWorkflow';
 import HierarchyCascadingFilter, { HierarchyFilterState } from '@/components/HierarchyCascadingFilter';
 import MultiSelectDropdown from '@/components/MultiSelectDropdown';
 import VisualDateRangePicker from '@/components/VisualDateRangePicker';
+import { assignedNameOf, creatorNameOf, sourcingNameOf } from '@/lib/firmNames';
 
 const truncateVehicleName = (name: string) => {
   if (!name) return '—';
@@ -1088,12 +1089,12 @@ export function DesktopLoansWorkflow() {
                 </div>
                 <div>
                   <p className="text-xs font-medium text-muted-foreground mb-1">Sourcing</p>
-                  <p className="font-medium text-foreground truncate">{loan.assigned_to_name || loan.sourcing_person_name_display || loan.sourcing_person_name || '—'}</p>
+                  <p className="font-medium text-foreground truncate">{assignedNameOf(loan) || sourcingNameOf(loan) || '—'}</p>
                   {loan.sourcing_manager_name && <p className="text-[10px] text-muted-foreground truncate pt-0.5">{loan.sourcing_manager_name}</p>}
                 </div>
                 <div>
                   <p className="text-xs font-medium text-muted-foreground mb-1">Converted By</p>
-                  <p className="font-medium text-foreground truncate">{loan.created_by_name || '—'}</p>
+                  <p className="font-medium text-foreground truncate">{creatorNameOf(loan) || '—'}</p>
                 </div>
               </div>
               <div className="mt-4 flex flex-col gap-2" onClick={e => e.stopPropagation()}>
@@ -1296,10 +1297,10 @@ export function DesktopLoansWorkflow() {
                     <td className="py-2.5 px-1 text-muted-foreground whitespace-nowrap text-[10px] w-[90px] min-w-[90px] max-w-[90px] truncate" title={loan.case_type || '—'}>{loan.case_type || '—'}</td>
                     <td className="py-2.5 px-1 text-muted-foreground whitespace-nowrap text-[10px] w-[140px] min-w-[140px] max-w-[140px] truncate" title={loan.bank_name || '—'}>{loan.bank_name || '—'}</td>
                     <td className="py-2.5 px-1 whitespace-nowrap w-[145px] min-w-[145px]">
-                      <p className="text-foreground text-[10px] max-w-[135px] truncate" title={loan.assigned_to_name || loan.sourcing_person_name_display || loan.sourcing_person_name || '—'}>{loan.assigned_to_name || loan.sourcing_person_name_display || loan.sourcing_person_name || '—'}</p>
+                      <p className="text-foreground text-[10px] max-w-[135px] truncate" title={assignedNameOf(loan) || sourcingNameOf(loan) || '—'}>{assignedNameOf(loan) || sourcingNameOf(loan) || '—'}</p>
                       {loan.sourcing_manager_name && <p className="text-[9px] text-muted-foreground max-w-[135px] truncate" title={loan.sourcing_manager_name}>{loan.sourcing_manager_name}</p>}
                     </td>
-                    <td className="py-2.5 px-1 text-muted-foreground whitespace-nowrap text-[10px] w-[125px] min-w-[125px] max-w-[125px] truncate" title={loan.created_by_name || '—'}>{loan.created_by_name || '—'}</td>
+                    <td className="py-2.5 px-1 text-muted-foreground whitespace-nowrap text-[10px] w-[125px] min-w-[125px] max-w-[125px] truncate" title={creatorNameOf(loan) || '—'}>{creatorNameOf(loan) || '—'}</td>
                     <td className="py-2.5 px-1 text-right font-semibold text-foreground whitespace-nowrap text-[10px] w-[90px] min-w-[90px]">{formatCurrency(Number(loan.loan_amount))}</td>
                     <td className="py-2.5 px-1 whitespace-nowrap w-[110px] min-w-[110px]"><LoanStatusBadge applicationStage={loan.application_stage} applicationStageLabel={loan.application_stage_label} /></td>
                     <td className={`py-2.5 pl-1 whitespace-nowrap w-[80px] min-w-[80px]`} onClick={(e) => e.stopPropagation()}>

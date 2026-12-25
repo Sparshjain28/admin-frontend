@@ -93,6 +93,18 @@ export const LANE_EDITABLE: Record<'individual' | 'firm', string[]> = {
 };
 export const laneOf = (app: any): 'individual' | 'firm' => (app?.applicant_type === 'firm' ? 'firm' : 'individual');
 
+// The name a firm is shown by: its display name, else the business name (business PAN, GST, Udyam). A sole proprietor's display name
+// or business PAN is often their own name, so a name equal to the applicant's is skipped for the next one.
+// Empty for an individual, or while the firm has no name of its own: show the person's name then.
+export const firmNameOf = (app: any, personName?: string | null): string => {
+  if (laneOf(app) !== 'firm') return '';
+  const d = app.data || {};
+  const plain = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const people = [personName, d.pan?.legal_name].map(plain);
+  const names = [d.firm_address?.display_name, d.business_details?.legal_name, d.gst_udyam?.gst?.business_name, d.gst_udyam?.udyam?.main_details?.name_of_enterprise];
+  return String(names.find((n) => plain(n) && !people.includes(plain(n))) ?? '').trim();
+};
+
 // The Type of a DSA, on DSA Management and on the profile page.
 export const DSA_TYPE_LABEL = { advisor: 'Individual / Advisor', business: 'Business DSA', individual: 'Individual DSA' } as const;
 

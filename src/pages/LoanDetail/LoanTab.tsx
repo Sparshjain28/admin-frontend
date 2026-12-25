@@ -4,6 +4,7 @@ import { formatCurrency } from '@/lib/mock-data';
 import { Card, Field, EditProps } from './shared';
 import PriceJourneyCard from './PriceJourneyCard';
 import { useAuth } from '@/contexts/AuthContext';
+import { creatorNameOf, sourcingNameOf } from '@/lib/firmNames';
 
 interface LoanTabProps extends EditProps {
   loan: any;
@@ -211,7 +212,7 @@ export default function LoanTab({
                   <p className="text-[10px] font-bold text-green-600 uppercase tracking-widest mb-2">Draft Stage</p>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-3">
                     <Field label="Login Date" value={l.login_date ? new Date(l.login_date).toLocaleDateString('en-IN') : '—'} />
-                    <Field label="Sourcing Person" value={l.sourcing_person_name || '—'} />
+                    <Field label="Sourcing Person" value={sourcingNameOf(l) || '—'} />
                   </div>
                 </div>
               </div>
@@ -261,7 +262,7 @@ export default function LoanTab({
                   <span className="font-bold text-foreground block">Application Created</span>
                   <span className="text-muted-foreground block text-[11px] mt-0.5">
                     {new Date(loan.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    &nbsp;• by <span className="font-semibold">{loan.created_by_name || 'System'}</span>
+                    &nbsp;• by <span className="font-semibold">{creatorNameOf(loan) || 'System'}</span>
                   </span>
                 </div>
               </div>

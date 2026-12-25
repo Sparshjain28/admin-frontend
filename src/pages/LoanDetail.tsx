@@ -20,6 +20,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import RtoStatusCard from '@/components/rto/RtoStatusCard';
 import { getPredictedTerms } from './LoanDetail/priceLevels';
 import { pickValidatedFiles } from '@/lib/fileValidation';
+import { creatorNameOf } from '@/lib/firmNames';
 
 const LoanTab = lazy(() => import('./LoanDetail/LoanTab').then(m => ({ default: m.default })));
 const VehicleTab = lazy(() => import('./LoanDetail/VehicleTab').then(m => ({ default: m.default })));
@@ -1852,7 +1853,7 @@ export default function LoanDetail() {
           <h3 className="text-sm font-bold text-foreground mb-4">Team Hierarchy</h3>
           <div className="flex items-center overflow-x-auto pb-1 scrollbar-hide">
             {[
-              (loan as any).created_by_name && { label: 'Executive', name: (loan as any).created_by_name, branch: (loan as any).created_by_branch, color: 'bg-violet-500' },
+              (loan as any).created_by_name && { label: 'Executive', name: creatorNameOf(loan as any), branch: (loan as any).created_by_branch, color: 'bg-violet-500' },
               (loan as any).team_leader_name && { label: 'Team Leader', name: (loan as any).team_leader_name, branch: (loan as any).team_leader_branch, color: 'bg-blue-500' },
               (loan as any).branch_manager_name && { label: 'Branch Mgr', name: (loan as any).branch_manager_name, branch: (loan as any).manager_branch, color: 'bg-amber-500' },
               (loan as any).senior_manager_name && (loan as any).senior_manager_name !== (loan as any).branch_manager_name && { label: 'Sales Mgr', name: (loan as any).senior_manager_name, branch: (loan as any).senior_manager_branch, color: 'bg-orange-500' },
