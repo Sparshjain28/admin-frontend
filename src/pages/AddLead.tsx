@@ -317,7 +317,8 @@ const EXTRA_DOCS = [
   { key: 'loanTrack', label: 'Loan Track', type: 'loan_track' },
 ] as const;
 
-const FormSection = ({ title, children, icon: Icon, stretched = false, partner = false }: { title?: string; children: React.ReactNode, icon?: any, stretched?: boolean, partner?: boolean }) => (
+// cols3: three fields a row on laptop (lg), for long forms.
+const FormSection = ({ title, children, icon: Icon, stretched = false, partner = false, cols3 = false }: { title?: string; children: React.ReactNode, icon?: any, stretched?: boolean, partner?: boolean, cols3?: boolean }) => (
   <div className={`mb-6 last:mb-0 ${stretched ? 'pb-6 mb-6 border-b border-gray-200' : ''}`}>
     {title && (
       <h3 className={`text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2 ${partner ? 'md:text-lg md:font-medium md:text-[#0F2338]' : ''}`}>
@@ -325,7 +326,7 @@ const FormSection = ({ title, children, icon: Icon, stretched = false, partner =
         {title}
       </h3>
     )}
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 ${cols3 ? 'lg:grid-cols-3' : ''}`}>
       {children}
     </div>
   </div>
@@ -635,6 +636,8 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
   const [showConsentModal, setShowConsentModal] = useState(false);
   const hasLoadedLead = React.useRef(false);
   const pendingAutoSaveRef = React.useRef(false);
+  // Laptop: set when step 1 succeeds, so the form moves on to the vehicle step once the new data has rendered.
+  const advanceAfterStep1Ref = React.useRef(false);
   const [isReapplyLoading, setIsReapplyLoading] = useState(isReapplyMode);
   // True once a saved draft / reapply data has been restored (or there is none),
   // so the lender guard below doesn't bounce a step before its lender loads.
@@ -1450,6 +1453,12 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
       setShowDropdowns(true);
       toast.success(Object.keys(data.fullReport || {}).length > 0 ? 'Lead initialized. CIBIL & vehicle data fetched!' : 'Lead initialized. Vehicle data fetched!');
 
+      // Laptop: step 1 asks nothing more once the report is in, so go on to the vehicle step
+      // (the step change saves the draft). Without the RC the form stays here for the RC photos.
+      if (!isMobile && (data.rcData || form.case_type === 'new_car_purchase')) {
+        advanceAfterStep1Ref.current = true;
+        return;
+      }
       setTimeout(() => {
         if (form.customer_name && form.mobile && (form.case_type === 'new_car_purchase' || form.vehicle_number) && form.case_type) {
           saveLeadMutation.mutate();
@@ -1583,6 +1592,12 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
     autoSaveDraft();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
+  React.useEffect(() => {
+    if (!advanceAfterStep1Ref.current || !showDropdowns || step !== 1) return;
+    advanceAfterStep1Ref.current = false;
+    goToStep(2);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showDropdowns, rcData, step]);
 
   // Save the draft as soon as a lender is picked. The choice otherwise lives
   // only in memory, and a mobile page reload (camera, app switch) dropped it
@@ -3370,8 +3385,8 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
 
                   {/* OCR block moved up under Vehicle Number */}
 
-              {/* Laptop asks the Communication details on step 2; here it shows only the auto loans. */}
-              {showDropdowns && (isMobile || autoLoans.length > 0) && (
+              {/* Laptop asks the Communication details on step 2 and does not show the auto loans here. */}
+              {showDropdowns && isMobile && (
                 <div>
                   <FormSection title={isMobile ? 'Communication details' : 'Existing auto loans'} icon={Info} partner>
                     {isMobile ? (
@@ -4089,8 +4104,8 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               <div className={`space-y-6 lg:order-2 ${partnerSection}`}>
               <PartnerCardHeading eyebrow="Customer profile" title="Applicant & income details" chip={step5Missing.length ? 'Details pending' : 'Details ready'} chipDone={!step5Missing.length} step={5} />
               <div>
-              <FormSection title="Income Source Details" icon={CreditCard} partner>
-                <div className="col-span-1 md:col-span-2">
+              <FormSection title="Income Source Details" icon={CreditCard} partner cols3>
+                <div className="col-span-1 md:col-span-2 lg:col-span-1">
                   {isMobile ? (
                     <OptionCards
                       label="Income Source *"
@@ -4115,7 +4130,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 </div>
 
                 {form.incomeSource === 'Salaried' && (
-                  <div className="col-span-1 md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+                  <div className="col-span-1 md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 lg:contents">
                     {/* Net Monthly Salary + Salary Credit Mode are already asked in step 1
                         (Customer Details) — shown here read-only rather than re-asked. */}
                     <div>
@@ -4191,7 +4206,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                     </div>
                   );
                   return (
-                    <div className="col-span-1 md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+                    <div className="col-span-1 md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 lg:contents">
                       {/* Self Employed fields from step 1 (Customer Details) are shown read-only;
                           the business details are asked here. */}
                       {readOnly('Profile', `${form.profile || ''}${form.professionalSubtype ? ` – ${form.professionalSubtype}` : ''}${form.freelancerSubtype ? ` – ${form.freelancerSubtype}` : ''}`)}
@@ -4241,7 +4256,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               </div>
 
               <div>
-              <FormSection title="Other Personal Details" icon={User} partner>
+              <FormSection title="Other Personal Details" icon={User} partner cols3>
                 <div>
                   {isMobile ? (
                     <OptionCards
@@ -4282,7 +4297,6 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               </FormSection>
               </div>
 
-              <PartnerNotice title="Check before continuing">Confirm the applicant&rsquo;s name, income and PIN code before adding the documents.</PartnerNotice>
               <PartnerFooter onBack={() => setStep(4)} onNext={() => goToStep(6)} nextDisabled={step5IncomeIncomplete || step5PersonalIncomplete} nextLabel="Next: KYC Upload &rarr;" />
 
               <div className="md:hidden pt-2">

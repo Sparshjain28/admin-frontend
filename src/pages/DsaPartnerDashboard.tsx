@@ -250,9 +250,13 @@ function useLoanSummary(userId: number | undefined, period: Period) {
   const trend = Array.from({ length: TREND_MONTHS }, (_, i) => {
     const month = new Date(today.getFullYear(), today.getMonth() - (TREND_MONTHS - 1 - i), 1);
     const nextMonth = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+    const inMonth = dated.filter(l => l.at >= month && l.at < nextMonth);
     return {
       label: month.toLocaleString('en-IN', { month: 'short' }),
       total: dated.reduce((sum, l) => (l.at < nextMonth ? sum + l.amount : sum), 0),
+      // Disbursed in this month alone, for the hover box.
+      added: inMonth.reduce((sum, l) => sum + l.amount, 0),
+      count: inMonth.length,
     };
   });
 
@@ -408,8 +412,10 @@ function SegmentBar({ filled, total, h, tone, w }: { filled: number; total: numb
 // 374x182 chart, same coordinates as the design. The Y axis grows with the data.
 const AXIS_STEPS_L = [0.25, 0.5, 1, 2.5, 5, 10, 20, 25, 50, 100, 250, 500, 1000, 2500];
 
-function TrendChart({ points }: { points: { label: string; total: number }[] }) {
+function TrendChart({ points }: { points: { label: string; total: number; added: number; count: number }[] }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
+  // Month shown in the box: the one under the pointer, else the latest.
+  const [hovered, setHovered] = useState<number | null>(null);
   const [width, setWidth] = useState(374);
   useEffect(() => {
     if (!box) return;
@@ -436,9 +442,21 @@ function TrendChart({ points }: { points: { label: string; total: number }[] }) 
   }
   const area = `${line} L ${pts[pts.length - 1].x} ${Y0} L ${pts[0].x} ${Y0} Z`;
   const guides = [4, 3, 2, 1, 0].map(n => n * step);
-  const mid = 2;
-  const midHigh = 4;
   const last = pts.length - 1;
+  const active = hovered ?? last;
+  const tip = points[active];
+  const tipLines = [
+    `${tip.label}: total ₹${toLakh(tip.total)} L`,
+    `+₹${toLakh(tip.added)} L · ${tip.count} ${tip.count === 1 ? 'loan' : 'loans'}`,
+  ];
+  const tipW = Math.max(...tipLines.map(t => t.length)) * 6.4 + 20;
+  const tipH = 40;
+  // Above the point; near the top of the chart, beside it instead so the line stays visible.
+  const roomAbove = pts[active].y - tipH - 10 >= 0;
+  const sideX = pts[active].x - tipW - 12 >= 0 ? pts[active].x - tipW - 12 : pts[active].x + 12;
+  const tipX = roomAbove ? Math.min(Math.max(pts[active].x - tipW / 2, 0), width - tipW) : sideX;
+  const tipY = roomAbove ? pts[active].y - tipH - 10 : Math.max(pts[active].y - tipH / 2, 0);
+  const colW = W / (pts.length - 1);
   return (
     <div ref={setBox} className="w-full">
     <svg viewBox={`0 0 ${width} 182`} width={width} height={182} className="block" role="img" aria-label="Cumulative disbursal trend">
@@ -459,12 +477,29 @@ function TrendChart({ points }: { points: { label: string; total: number }[] }) 
       })}
       <path d={area} fill="url(#dsa-trend-fill)" />
       <path d={line} fill="none" stroke={C.cyan} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      {[mid, midHigh].map(i => <circle key={i} cx={pts[i].x} cy={pts[i].y} r="5" fill={C.cyan} stroke="#fff" strokeWidth="2" />)}
       <circle cx={pts[last].x} cy={pts[last].y} r="5" fill={C.orange} stroke="#fff" strokeWidth="2" />
-      <g transform={`translate(${pts[mid].x - 25}, ${pts[mid].y - 30})`}>
-        <rect width="51" height="22" rx="11" fill="#ddf7fa" />
-        <text x="10" y="15" fontSize="12" fontWeight="500" fill="#006879" style={outfit}>₹{toLakh(series[mid])} L</text>
+      {active !== last && <circle cx={pts[active].x} cy={pts[active].y} r="5" fill={C.cyan} stroke="#fff" strokeWidth="2" />}
+      <g transform={`translate(${tipX}, ${tipY})`} pointerEvents="none" aria-live="polite">
+        <rect width={tipW} height={tipH} rx="12" fill="#ddf7fa" />
+        {tipLines.map((t, i) => (
+          <text key={i} x="10" y={16 + i * 15} fontSize="12" fontWeight={i === 0 ? 500 : 400} fill="#006879" style={outfit}>{t}</text>
+        ))}
       </g>
+      {/* One invisible strip per month picks the month under the pointer (the card itself stays a link). */}
+      {pts.map((p, i) => (
+        <rect
+          key={`hit-${i}`}
+          x={p.x - colW / 2}
+          y={0}
+          width={colW}
+          height={Y0 + 10}
+          fill="transparent"
+          onMouseEnter={() => setHovered(i)}
+          onMouseLeave={() => setHovered(null)}
+        >
+          <title>{`${points[i].label}: total ₹${toLakh(points[i].total)} L, +₹${toLakh(points[i].added)} L, ${points[i].count} loans`}</title>
+        </rect>
+      ))}
       {points.map((p, i) => (
         <text key={p.label} x={pts[i].x} y="171" textAnchor="middle" fontSize="11" fill={C.muted} style={outfit}>{p.label}</text>
       ))}

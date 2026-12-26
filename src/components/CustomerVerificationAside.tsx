@@ -49,8 +49,8 @@ type Props = { name: string; mobile: string; caseLabel: string; rows: Verificati
 // Left column of the Add Lead first page (desktop only), as in the Figma "Customer verification" screen.
 export default function CustomerVerificationAside({ name, mobile, caseLabel, rows }: Props) {
   return (
-    // As tall as the form beside it; stops growing when the form gets longer (email and address fields).
-    <aside className="max-md:hidden flex flex-col rounded-[28px] bg-white border border-[#DFE7EF] p-5 lg:max-h-[880px]">
+    // Only as tall as its own content: stretching it to the form beside it spread the rows apart.
+    <aside className="max-md:hidden flex flex-col rounded-[28px] bg-white border border-[#DFE7EF] p-5 lg:self-start">
       <div className="rounded-[22px] bg-[#F7F7F5] p-5">
         <div className="flex items-center gap-4">
           <span className="w-12 h-12 rounded-full bg-[#DFF6FA] text-[#126878] flex items-center justify-center shrink-0">
@@ -67,9 +67,9 @@ export default function CustomerVerificationAside({ name, mobile, caseLabel, row
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col px-2 pt-8 pb-7">
+      <div className="flex flex-col px-2 pt-8 pb-7">
         <h3 className="mb-6 text-[25px] leading-tight tracking-[-0.5px] text-[#191816]">Verification status</h3>
-        <ul aria-live="polite" className="flex flex-1 flex-col justify-between gap-6">
+        <ul aria-live="polite" className="flex flex-col gap-5">
           {rows.map(({ label, status, tone }) => (
             <li key={label} className="flex items-center justify-between gap-3 text-[15px] text-[#191816]">
               <span>{label}</span>

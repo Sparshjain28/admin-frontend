@@ -5,6 +5,19 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-26 - Used car Add Lead and dashboard graph fixes (same as the field app)
+
+- **What (laptop only):**
+  - After the credit report consent (OTP, cached report or consent already given) the form goes straight to step 2 (vehicle details); "Submit Lead" is no longer needed twice. Without the RC it stays on step 1 for the RC photos.
+  - "Existing auto loans" list no longer shown on step 1.
+  - Left "Customer verification" panel is only as tall as its content (no spread-out rows).
+  - Customer profile step: fields three a row; "Check before continuing" notice removed.
+  - Dashboard "Disbursal trend": pointing at a month shows its total, amount disbursed that month and loan count; latest month by default; the fixed "₹0.0 L" label is gone.
+- **Files:** `src/pages/AddLead.tsx`, `src/components/CustomerVerificationAside.tsx`, `src/pages/DsaPartnerDashboard.tsx` (taken from the field app commits 2924672 and 232edf8).
+- **Not taken:** the field app's Loan Documents list hiding for DSA / BM / TL / Executive (those roles do not use this portal).
+- **Verify:** type errors same as before (76, none in these files), lint same, tests 163 pass (same 2 old failures in bankSubcategories), build passes with no source maps. Seen locally as Admin: graph hover (Oct), step 1 panel. OTP flow not run end to end.
+- **Pending:** pushed to `main` on 2026-12-26 (Sharad asked). Not checked live after deploy, nor with Sales Manager, Manager or Loan Ops logins.
+
 ### 2026-12-26 - Laptop redesign from the field app (top bar, used car Add Lead, dashboard look)
 
 - **What (laptops and desktops, 1024px and up only):**
