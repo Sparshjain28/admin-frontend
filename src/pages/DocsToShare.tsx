@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Share2, Megaphone, Landmark, BookOpen, Percent, FileText } from 'lucide-react';
+import { useIsDesktop } from '@/hooks/use-mobile';
+import { ArrowLeft, ChevronLeft, Share2, Megaphone, Landmark, BookOpen, Percent, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface DocItem {
@@ -52,6 +53,7 @@ const CATEGORY_STYLE: Record<string, { icon: any; color: string; bg: string }> =
 const DEFAULT_STYLE = { icon: FileText, color: '#3B5BDB', bg: '#EFF2FE' };
 
 export default function DocsToShare() {
+  const isDesktop = useIsDesktop();
   const navigate = useNavigate();
 
   const handleShare = async (doc: DocItem) => {
@@ -71,17 +73,32 @@ export default function DocsToShare() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] font-sans">
-      {/* Header */}
-      <div className="bg-white sticky top-0 z-10 flex items-center justify-center px-4 py-3.5 border-b border-slate-100 relative">
-        <button
-          onClick={() => navigate(-1)}
-          className="absolute left-4 w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-[#3B5BDB]"
-        >
-          <ArrowLeft size={16} className="stroke-[2.5]" />
-        </button>
-        <h1 className="text-[17px] font-bold text-[#0F172A]">Docs to Share</h1>
-      </div>
+    <div className="min-h-screen bg-[#F8F9FA] lg:bg-[linear-gradient(180deg,#D6E4F7_0%,#E6F0FB_45%,#EEF5FC_100%)] font-sans">
+      {/* Header: laptops get the new one, phones and tablets keep the earlier one. */}
+      {isDesktop ? (
+        <div className="relative overflow-hidden bg-gradient-to-r from-[#4338CA] via-[#4F46E5] to-[#5B3CE8] px-4 pt-4 pb-4 flex items-center justify-between sticky top-0 z-10 shadow-sm md:bg-none md:bg-[linear-gradient(180deg,#D6E4F7_0%,#E6F0FB_60%,#EEF5FC_100%)] md:border-b md:border-white/70 md:px-6 md:py-5 md:shadow-[0_6px_18px_rgba(43,91,168,0.08)] md:backdrop-blur-sm">
+          <span aria-hidden="true" className="pointer-events-none absolute -right-6 -top-8 w-28 h-28 rounded-full bg-white/10 md:bg-[#2B5BA8]/10" />
+          <span aria-hidden="true" className="pointer-events-none absolute right-10 -bottom-10 w-24 h-24 rounded-full bg-white/10 md:bg-[#2B5BA8]/10" />
+          <button
+            onClick={() => navigate(-1)}
+            className="relative z-10 w-10 h-10 rounded-xl bg-white/80 text-[#312E81] flex items-center justify-center hover:bg-white shadow-sm transition-colors active:scale-95 md:bg-white/70 md:border md:border-white/80 md:text-[#0B1E36] md:backdrop-blur"
+          >
+            <ChevronLeft size={20} strokeWidth={2.5} />
+          </button>
+          <h1 className="relative z-10 text-xl font-bold text-white tracking-tight md:text-2xl md:text-[#0B1E36]">Docs to Share</h1>
+          <div className="relative z-10 w-10 h-10" aria-hidden="true" />
+        </div>
+      ) : (
+        <div className="bg-white sticky top-0 z-10 flex items-center justify-center px-4 py-3.5 border-b border-slate-100 relative">
+          <button
+            onClick={() => navigate(-1)}
+            className="absolute left-4 w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-[#3B5BDB]"
+          >
+            <ArrowLeft size={16} className="stroke-[2.5]" />
+          </button>
+          <h1 className="text-[17px] font-bold text-[#0F172A]">Docs to Share</h1>
+        </div>
+      )}
 
       <div className="p-4 max-w-2xl mx-auto space-y-3">
         {DOCS.map((doc, i) => {

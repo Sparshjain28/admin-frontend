@@ -1,7 +1,12 @@
+import { API_URL, getAuthHeaders } from '@/lib/api';
 import React, { useState } from 'react';
 import { Loader2, X, Link as LinkIcon, Smartphone, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
-import { API_URL, getAuthHeaders } from '@/lib/api';
+import OtpVerification, { type OtpResult } from '@/components/OtpVerification';
+import ConsentModalBefore from '@/design-before/ConsentModal';
+import { isDesktopScreen } from '@/hooks/use-mobile';
+
+const choice = 'flex w-full items-center gap-3 rounded-[18px] p-3 text-left text-sm font-medium transition-colors disabled:opacity-60';
 
 interface ConsentModalProps {
   isOpen: boolean;
@@ -14,14 +19,38 @@ interface ConsentModalProps {
   hideSkipButton?: boolean;
 }
 
-export default function ConsentModal({ isOpen, onClose, onSuccess, mobile, pan, associateName, customerName, hideSkipButton }: ConsentModalProps) {
+// Phones and tablets keep the earlier popup. Decided once, so turning the device
+// does not restart a verification that is already running.
+export default function ConsentModal(props: ConsentModalProps) {
+  const [isDesktop] = useState(isDesktopScreen);
+  return isDesktop ? <PartnerConsentModal {...props} /> : <ConsentModalBefore {...props} />;
+}
+
+function PartnerConsentModal({ isOpen, onClose, onSuccess, mobile, pan, associateName, customerName, hideSkipButton }: ConsentModalProps) {
   const [consentMode, setConsentMode] = useState<'SELECTION' | 'LINK' | 'OTP'>('SELECTION');
   const [loading, setLoading] = useState(false);
-  const [otp, setOtp] = useState('');
+  const [otpBusy, setOtpBusy] = useState(false);
   const [otpVerificationId, setOtpVerificationId] = useState('');
   const [linkAttemptId, setLinkAttemptId] = useState('');
 
   const onSuccessCalled = React.useRef(false);
+  // Desktop goes straight to the OTP: it is sent as soon as the popup opens. If sending fails,
+  // the choice screen (WhatsApp link, OTP, skip) shows as before.
+  const [autoSending, setAutoSending] = useState(false);
+  const autoOtpTried = React.useRef(false);
+  React.useEffect(() => {
+    if (!isOpen) {
+      autoOtpTried.current = false;
+      setConsentMode('SELECTION');
+      return;
+    }
+    if (autoOtpTried.current) return;
+    autoOtpTried.current = true;
+    setAutoSending(true);
+    handleTriggerOtp().finally(() => setAutoSending(false));
+    // Runs once per opening; handleTriggerOtp reads the current props.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   React.useEffect(() => {
     let intervalId: NodeJS.Timeout;
@@ -89,7 +118,7 @@ export default function ConsentModal({ isOpen, onClose, onSuccess, mobile, pan, 
       setLoading(false);
     }
   };
-  const handleTriggerOtp = async () => {
+  const handleTriggerOtp = async (): Promise<boolean> => {
     setLoading(true);
     try {
       // Create a dummy subject if needed or rely on backend fallback logic
@@ -112,16 +141,16 @@ export default function ConsentModal({ isOpen, onClose, onSuccess, mobile, pan, 
       setOtpVerificationId(data.otpVerificationId);
       setConsentMode('OTP');
       toast.success('OTP sent to customer!');
+      return true;
     } catch (error: any) {
       toast.error(error.message);
+      return false;
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSubmitOtp = async () => {
-    if (!otp) return toast.error('Enter OTP');
-    setLoading(true);
+  const handleSubmitOtp = async (otp: string): Promise<OtpResult> => {
     try {
       const res = await fetch(`${API_URL}/consent/otp/submit`, {
         method: 'POST',
@@ -139,139 +168,116 @@ export default function ConsentModal({ isOpen, onClose, onSuccess, mobile, pan, 
           ]
         })
       });
-      if (!res.ok) {
-         const data = await res.json();
-         throw new Error(data.error || 'Failed to verify OTP');
-      }
-      toast.success('Consent verified!');
-      onSuccess();
-    } catch (error: any) {
-      toast.error(error.message);
-    } finally {
-      setLoading(false);
+      if (res.ok) return 'verified';
+      // The server has no error codes here, only text; it is read to pick our own message, never shown.
+      const reason = String((await res.json().catch(() => null))?.error || '');
+      if (/invalid otp/i.test(reason)) return 'wrong';
+      if (/expired|already used|not found/i.test(reason)) return 'expired';
+      if (/max otp attempts/i.test(reason)) return 'locked';
+      return 'error';
+    } catch {
+      return 'error';
     }
   };
 
+  if (consentMode === 'OTP') {
+    return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div role="dialog" aria-modal="true" aria-label="Customer verification code" className="relative w-full max-w-[400px] rounded-[28px] bg-white shadow-xl animate-in fade-in zoom-in duration-200">
+          {!otpBusy && (
+            <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 z-10 rounded-full p-1.5 text-[#696A67] hover:bg-[#F7F7F5]">
+              <X size={18} />
+            </button>
+          )}
+          <OtpVerification
+            mobile={mobile}
+            onVerify={handleSubmitOtp}
+            onVerified={() => { setOtpBusy(false); onSuccess(); }}
+            onResend={handleTriggerOtp}
+            onStatusChange={setOtpBusy}
+          />
+          {!otpBusy && !hideSkipButton && (
+            <div className="flex justify-center px-6 pb-6 -mt-2 text-sm">
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.info('OTP Skipped. Please fill CIBIL details manually.');
+                    onSuccess(true);
+                  }}
+                  disabled={loading}
+                  className="rounded-full px-2 py-1.5 font-medium text-[#696A67] hover:bg-[#F7F7F5] hover:text-[#191816] disabled:opacity-50"
+                >
+                  Skip OTP &amp; Fill Manually
+                </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-background w-full max-w-md rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in duration-200 border border-border">
-        <div className="p-4 border-b border-border flex items-center justify-between bg-muted/30">
-          <h3 className="font-bold text-foreground flex items-center gap-2">
-            <ShieldCheck size={20} className="text-primary" />
-            Customer Consent Required
-          </h3>
-          <button type="button" onClick={onClose} className="text-muted-foreground hover:text-foreground">
-            <X size={20} />
-          </button>
-        </div>
+      <div role="dialog" aria-modal="true" aria-label="Customer consent" className="relative max-h-full w-full max-w-md overflow-y-auto rounded-[28px] bg-white p-7 shadow-xl animate-in fade-in zoom-in duration-200">
+        <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 rounded-full p-1.5 text-[#696A67] hover:bg-[#F7F7F5]">
+          <X size={18} />
+        </button>
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#DFF6FA] text-[#126878]"><ShieldCheck size={20} /></span>
+        <p className="mt-4 text-sm text-[#696A67]">Customer consent</p>
+        <h3 className="mt-1 text-[24px] leading-tight tracking-[-0.5px] text-[#191816]">Customer consent required</h3>
 
-        <div className="p-6">
-          {consentMode === 'SELECTION' && (
-            <div className="space-y-4">
-              <p className="text-sm text-muted-foreground text-center mb-6">
+        <div className="mt-3">
+          {consentMode === 'SELECTION' && autoSending && (
+            <div role="status" className="mt-3 flex items-center gap-3 rounded-[18px] bg-[#DFF6FA] p-4">
+              <Loader2 size={17} className="animate-spin text-[#126878]" />
+              <p className="text-sm text-[#126878]">Sending OTP to {mobile}…</p>
+            </div>
+          )}
+          {consentMode === 'SELECTION' && !autoSending && (
+            <div>
+              <p className="text-sm text-[#696A67]">
                 Please collect consent from the customer before fetching their CIBIL report.
               </p>
-
-              <button
-                type="button"
-                onClick={handleSendLink}
-                disabled={loading}
-                className="w-full py-3 px-4 flex items-center justify-center gap-3 bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-colors font-semibold"
-              >
-                {loading ? <Loader2 className="animate-spin" /> : <LinkIcon size={18} />}
-                Send Consent Link via WhatsApp
-              </button>
-
-              <div className="relative my-6">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-border"></div>
-                </div>
-                <div className="relative flex justify-center text-xs uppercase">
-                  <span className="bg-background px-2 text-muted-foreground">OR</span>
-                </div>
+              <div className="mt-6 space-y-2">
+                <button type="button" onClick={handleSendLink} disabled={loading} className={`${choice} bg-[#161514] text-white hover:bg-[#2B2A28]`}>
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10">{loading ? <Loader2 size={17} className="animate-spin" /> : <LinkIcon size={17} />}</span>
+                  Send Consent Link via WhatsApp
+                </button>
+                <button type="button" onClick={handleTriggerOtp} disabled={loading} className={`${choice} bg-[#F7F7F5] text-[#191816] hover:bg-[#EDEDEA]`}>
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white">{loading ? <Loader2 size={17} className="animate-spin" /> : <Smartphone size={17} />}</span>
+                  Use OTP Fallback (Customer Present)
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={handleTriggerOtp}
-                disabled={loading}
-                className="w-full py-3 px-4 flex items-center justify-center gap-3 bg-secondary text-secondary-foreground rounded-xl hover:bg-secondary/80 transition-colors font-semibold"
-              >
-                {loading ? <Loader2 className="animate-spin" /> : <Smartphone size={18} />}
-                Use OTP Fallback (Customer Present)
-              </button>
-
               {!hideSkipButton && (
-                <>
-                  <div className="relative my-4">
-                    <div className="absolute inset-0 flex items-center">
-                      <div className="w-full border-t border-border"></div>
-                    </div>
-                    <div className="relative flex justify-center text-xs uppercase">
-                      <span className="bg-background px-2 text-muted-foreground">Manual</span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      toast.info('OTP Skipped. Please fill CIBIL details manually.');
-                      onSuccess(true);
-                    }}
-                    disabled={loading}
-                    className="w-full py-3 px-4 flex items-center justify-center gap-3 bg-muted text-muted-foreground rounded-xl hover:bg-muted/80 transition-colors font-semibold border border-border"
-                  >
-                    Skip OTP & Fill Manually
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => {
+                    toast.info('OTP Skipped. Please fill CIBIL details manually.');
+                    onSuccess(true);
+                  }}
+                  disabled={loading}
+                  className="mt-4 h-11 w-full rounded-full text-sm font-medium text-[#696A67] hover:bg-[#F7F7F5] hover:text-[#191816] disabled:opacity-50"
+                >
+                  Skip OTP & Fill Manually
+                </button>
               )}
             </div>
           )}
 
           {consentMode === 'LINK' && (
-            <div className="text-center space-y-6">
-              <div className="mx-auto w-16 h-16 bg-primary/10 text-primary rounded-full flex items-center justify-center">
-                <Loader2 size={32} className="animate-spin" />
+            <div>
+              <div role="status" className="mt-3 flex gap-3 rounded-[18px] bg-[#DFF6FA] p-4">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#126878]"><Loader2 size={17} className="animate-spin" /></span>
+                <div>
+                  <h4 className="text-[15px] font-medium text-[#191816]">Waiting for Approval...</h4>
+                  <p className="mt-1 text-[13px] text-[#126878]">
+                    A consent link has been sent to {mobile}. Please ask the customer to open the link and approve.
+                    The form will automatically continue once approved.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h4 className="font-bold mb-2">Waiting for Approval...</h4>
-                <p className="text-sm text-muted-foreground">
-                  A consent link has been sent to {mobile}. Please ask the customer to open the link and approve.
-                  The form will automatically continue once approved.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleTriggerOtp}
-                className="text-sm text-muted-foreground hover:text-primary transition-colors mt-2"
-              >
+              <button type="button" onClick={handleTriggerOtp} disabled={loading} className="mt-5 h-12 w-full rounded-full bg-[#F7F7F5] text-sm font-medium text-[#191816] hover:bg-[#EDEDEA] disabled:opacity-50">
                 Link not working? Use OTP Fallback
-              </button>
-            </div>
-          )}
-
-          {consentMode === 'OTP' && (
-            <div className="space-y-6">
-              <div className="text-center">
-                <h4 className="font-bold mb-2">Enter OTP</h4>
-                <p className="text-sm text-muted-foreground">
-                  Please enter the 6-digit OTP sent to {mobile}
-                </p>
-              </div>
-              <input
-                type="text"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="000000"
-                className="w-full text-center text-3xl tracking-[0.5em] font-bold py-4 rounded-xl border border-border bg-muted/30 focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-              <button
-                type="button"
-                onClick={handleSubmitOtp}
-                disabled={loading || otp.length !== 6}
-                className="w-full py-3 px-4 bg-primary text-primary-foreground rounded-xl font-semibold flex items-center justify-center"
-              >
-                {loading ? <Loader2 className="animate-spin" /> : 'Verify Consent'}
               </button>
             </div>
           )}

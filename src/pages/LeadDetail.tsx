@@ -266,7 +266,7 @@ return (
                 </button>
               )}
               <button
-                onClick={() => navigate('/add-lead')}
+                onClick={() => navigate('/add-lead', { state: { from: `/leads/${id}` } })}
                 className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-xs font-bold whitespace-nowrap shadow-sm active:scale-95 transition-all duration-150 border border-border"
               >
                 New Lead

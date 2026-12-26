@@ -65,9 +65,27 @@ export function DesktopLoansWorkflow() {
   const { user } = useAuth();
 
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState(() => sessionStorage.getItem('loans_search') || '');
+  const [search, setSearch] = useState(() => {
+    const saved = sessionStorage.getItem('loans_search') || '';
+    // A search that came from a link (e.g. the top bar search) is not kept when the page is
+    // opened again without one, e.g. from the menu. A search typed here stays.
+    const fromLink = sessionStorage.getItem('loans_search_from_link');
+    if (fromLink !== null && !new URLSearchParams(window.location.search).has('search')) {
+      sessionStorage.removeItem('loans_search_from_link');
+      if (fromLink === saved) return '';
+    }
+    return saved;
+  });
   const [statusFilter, setStatusFilter] = useState<string[]>(() => {
     const val = sessionStorage.getItem('loans_status');
+    // A status that came from a link (e.g. the dashboard's Rework card) is not kept when the
+    // page is opened again without one, e.g. from the menu. A status picked by hand stays.
+    const fromLink = sessionStorage.getItem('loans_status_from_link');
+    const params = new URLSearchParams(window.location.search);
+    if (fromLink !== null && !params.has('status') && !params.has('application_stage')) {
+      sessionStorage.removeItem('loans_status_from_link');
+      if (fromLink === val) return [];
+    }
     try {
       if (val) {
         const parsed = JSON.parse(val);
@@ -195,11 +213,13 @@ export function DesktopLoansWorkflow() {
       if (urlSearch !== null) {
         setSearch(urlSearch);
         setAppliedSearch(urlSearch);
+        sessionStorage.setItem('loans_search_from_link', urlSearch);
       }
       if (urlStatus !== null) {
         const stages = urlStatus ? urlStatus.split(',').map(s => s.trim()).filter(Boolean) : [];
         setStatusFilter(stages);
         setAppliedStatusFilter(stages);
+        sessionStorage.setItem('loans_status_from_link', JSON.stringify(stages));
       }
       if (urlCaseType !== null) {
         const cases = urlCaseType ? urlCaseType.split(',').map(s => s.trim()).filter(Boolean) : [];
@@ -207,6 +227,21 @@ export function DesktopLoansWorkflow() {
         setAppliedCaseTypeFilter(cases);
       }
       setCurrentPage(1);
+    } else {
+      // Opened again with no filter in the link (e.g. from the menu while already on this page):
+      // a search or status that came from a link is dropped; one picked here stays.
+      const fromSearch = sessionStorage.getItem('loans_search_from_link');
+      if (fromSearch !== null) {
+        sessionStorage.removeItem('loans_search_from_link');
+        setSearch(current => (current === fromSearch ? '' : current));
+        setAppliedSearch(current => (current === fromSearch ? '' : current));
+      }
+      const fromStatus = sessionStorage.getItem('loans_status_from_link');
+      if (fromStatus !== null) {
+        sessionStorage.removeItem('loans_status_from_link');
+        setStatusFilter(current => (JSON.stringify(current) === fromStatus ? [] : current));
+        setAppliedStatusFilter(current => (JSON.stringify(current) === fromStatus ? [] : current));
+      }
     }
   }, [location.search]);
 
@@ -1233,7 +1268,7 @@ export function DesktopLoansWorkflow() {
       </Sheet>
 
       {/* Desktop Table View — only on lg+ screens */}
-      <div className="stat-card max-lg:hidden" style={{ height: 'calc(100vh - 120px)', overflowY: 'auto', overflowX: 'auto', paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 }}>
+      <div className="stat-card max-lg:hidden" style={{ height: 'calc(100vh - 226px)', overflowY: 'auto', overflowX: 'auto', paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 }}>
         {isLoading ? (
           <div className="py-12 text-center text-muted-foreground text-sm">Loading applications…</div>
         ) : loansError ? (

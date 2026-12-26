@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download, Share2, Award } from 'lucide-react';
+import { useIsDesktop } from '@/hooks/use-mobile';
+import { ArrowLeft, ChevronLeft, Download, Share2, Award } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import html2canvas from 'html2canvas';
 
 export default function Certificate() {
+  const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -87,17 +89,32 @@ export default function Certificate() {
   const dateStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] font-sans">
-      {/* Header */}
-      <div className="bg-white sticky top-0 z-10 flex items-center justify-center px-4 py-3.5 border-b border-slate-100 relative">
-        <button
-          onClick={() => navigate(-1)}
-          className="absolute left-4 w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-[#3B5BDB]"
-        >
-          <ArrowLeft size={16} className="stroke-[2.5]" />
-        </button>
-        <h1 className="text-[17px] font-bold text-[#0F172A]">Partner Certificate</h1>
-      </div>
+    <div className="min-h-screen bg-[#F8F9FA] lg:bg-[linear-gradient(180deg,#D6E4F7_0%,#E6F0FB_45%,#EEF5FC_100%)] font-sans">
+      {/* Header: laptops get the new one, phones and tablets keep the earlier one. */}
+      {isDesktop ? (
+        <div className="relative overflow-hidden bg-gradient-to-r from-[#4338CA] via-[#4F46E5] to-[#5B3CE8] px-4 pt-4 pb-4 flex items-center justify-between sticky top-0 z-10 shadow-sm md:bg-none md:bg-[linear-gradient(180deg,#D6E4F7_0%,#E6F0FB_60%,#EEF5FC_100%)] md:border-b md:border-white/70 md:px-6 md:py-5 md:shadow-[0_6px_18px_rgba(43,91,168,0.08)] md:backdrop-blur-sm">
+          <span aria-hidden="true" className="pointer-events-none absolute -right-6 -top-8 w-28 h-28 rounded-full bg-white/10 md:bg-[#2B5BA8]/10" />
+          <span aria-hidden="true" className="pointer-events-none absolute right-10 -bottom-10 w-24 h-24 rounded-full bg-white/10 md:bg-[#2B5BA8]/10" />
+          <button
+            onClick={() => navigate(-1)}
+            className="relative z-10 w-10 h-10 rounded-xl bg-white/80 text-[#312E81] flex items-center justify-center hover:bg-white shadow-sm transition-colors active:scale-95 md:bg-white/70 md:border md:border-white/80 md:text-[#0B1E36] md:backdrop-blur"
+          >
+            <ChevronLeft size={20} strokeWidth={2.5} />
+          </button>
+          <h1 className="relative z-10 text-xl font-bold text-white tracking-tight md:text-2xl md:text-[#0B1E36]">Partner Certificate</h1>
+          <div className="relative z-10 w-10 h-10" aria-hidden="true" />
+        </div>
+      ) : (
+        <div className="bg-white sticky top-0 z-10 flex items-center justify-center px-4 py-3.5 border-b border-slate-100 relative">
+          <button
+            onClick={() => navigate(-1)}
+            className="absolute left-4 w-9 h-9 rounded-full bg-white border border-slate-200 flex items-center justify-center text-[#3B5BDB]"
+          >
+            <ArrowLeft size={16} className="stroke-[2.5]" />
+          </button>
+          <h1 className="text-[17px] font-bold text-[#0F172A]">Partner Certificate</h1>
+        </div>
+      )}
 
       <div className="p-4 max-w-2xl mx-auto">
         {/* Certificate Card — A4 landscape ratio (1.414), gold double border */}

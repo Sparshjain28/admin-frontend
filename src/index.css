@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@400;500&family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -550,4 +550,113 @@ body {
   -moz-user-select: text !important;
   -ms-user-select: text !important;
   user-select: text !important;
+}
+
+/* Popup messages as a metal number plate: blue IND strip, then the embossed message.
+   Desktop only; phones and tablets keep the plain popup. */
+@media (min-width: 1024px) {
+  .toaster [data-sonner-toast].plate-toast[data-styled="true"] {
+    --plate-ink: #14171b;
+    --plate-strip: #1b4a9c;
+    align-items: stretch;
+    gap: 0;
+    min-height: 62px;
+    padding: 4px;
+    border: 2px solid #14171b;
+    border-radius: 10px;
+    color: var(--plate-ink);
+    /* two rivets, a diagonal shine, fine brushed lines, then the steel itself */
+    background:
+      radial-gradient(circle at calc(100% - 11px) 11px, #fff 0 1px, #9aa2ab 2px 3px, #5f676f 3.6px, transparent 4.2px),
+      radial-gradient(circle at calc(100% - 11px) calc(100% - 11px), #fff 0 1px, #9aa2ab 2px 3px, #5f676f 3.6px, transparent 4.2px),
+      linear-gradient(112deg, transparent 38%, rgba(255, 255, 255, 0.85) 47%, transparent 57%),
+      repeating-linear-gradient(0deg, rgba(20, 23, 27, 0.035) 0 1px, transparent 1px 3px),
+      linear-gradient(180deg, #fbfcfd 0%, #dfe4e9 48%, #f1f3f5 62%, #c9d0d7 100%);
+    box-shadow:
+      0 0 0 3px #cfd5db,
+      0 0 0 4px #8b939c,
+      inset 0 1px 0 #fff,
+      inset 0 -2px 3px rgba(20, 23, 27, 0.18),
+      0 12px 26px rgba(20, 23, 27, 0.28);
+  }
+  .toaster [data-sonner-toast].plate-toast[data-styled="true"][data-type="error"] { --plate-ink: #a31515; --plate-strip: #b42318; }
+  .toaster [data-sonner-toast].plate-toast[data-styled="true"][data-type="success"] { --plate-strip: #18744b; }
+  .toaster [data-sonner-toast].plate-toast[data-styled="true"][data-type="warning"] { --plate-strip: #b45309; }
+
+  .toaster .plate-toast[data-styled="true"] [data-icon] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-evenly;
+    width: 40px;
+    height: auto;
+    margin: 0;
+    border-radius: 5px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent 45%) var(--plate-strip);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+    color: #fff;
+  }
+  .toaster .plate-toast[data-styled="true"] [data-icon]::after {
+    content: "IND";
+    font: 700 11px/1 "JetBrains Mono", monospace;
+    letter-spacing: 0.06em;
+  }
+  .toaster .plate-toast[data-styled="true"] [data-icon] svg { margin: 0; }
+
+  .toaster .plate-toast[data-styled="true"] [data-content] {
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+    padding: 6px 22px 6px 12px;
+  }
+  .toaster .plate-toast[data-styled="true"] [data-title] {
+    font: 700 13px/1.4 "JetBrains Mono", monospace;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+    /* light edge below, dark edge above: letters look pressed out of the metal */
+    text-shadow: 0 1px 0 #fff, 0 -1px 0 rgba(20, 23, 27, 0.22);
+  }
+
+  /* Two steel chains, from the top of the window (or the plate above) down to the plate's corners.
+     They sit on the content because sonner uses the popup's own ::before and ::after. */
+  .toaster .plate-toast[data-styled="true"] [data-content]::before,
+  .toaster .plate-toast[data-styled="true"] [data-content]::after {
+    content: "";
+    position: absolute;
+    bottom: calc(100% - 8px);
+    width: 12px;
+    height: 84px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='22' fill='none' stroke-linecap='round'%3E%3Cg stroke='%23565e67' stroke-width='3.4'%3E%3Crect x='2.2' y='5' width='7.6' height='12' rx='3.8'/%3E%3Cpath d='M6 15v7M6 0v7'/%3E%3C/g%3E%3Cg stroke='%23dfe4e9' stroke-width='1.5'%3E%3Crect x='2.2' y='5' width='7.6' height='12' rx='3.8'/%3E%3Cpath d='M6 15v7M6 0v7'/%3E%3C/g%3E%3C/svg%3E") center bottom / 12px 22px repeat-y;
+    filter: drop-shadow(0 1px 1px rgba(20, 23, 27, 0.3));
+    pointer-events: none;
+  }
+  .toaster .plate-toast[data-styled="true"] [data-content]::before { left: 12px; }
+  .toaster .plate-toast[data-styled="true"] [data-content]::after { right: 20px; }
+
+  /* The plate swings as it drops in, then keeps swaying softly. With several plates open, each
+     starts a little after the one above it, so the movement runs down the chain like a wave. */
+  .toaster [data-sonner-toast].plate-toast[data-front="true"],
+  .toaster [data-sonner-toast].plate-toast[data-expanded="true"] {
+    --wave-delay: calc(var(--toasts-before, 0) * 0.22s);
+    transform-origin: 50% -58px;
+    animation:
+      plate-drop 1.5s ease-out var(--wave-delay),
+      plate-wave 2.8s ease-in-out calc(1.5s + var(--wave-delay)) infinite;
+  }
+}
+@keyframes plate-drop {
+  0%, 100% { rotate: 0deg; }
+  18% { rotate: 2.8deg; }
+  42% { rotate: -2deg; }
+  65% { rotate: 1.2deg; }
+  84% { rotate: -0.5deg; }
+}
+@keyframes plate-wave {
+  0%, 50%, 100% { rotate: 0deg; }
+  25% { rotate: 0.9deg; }
+  75% { rotate: -0.9deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toaster [data-sonner-toast].plate-toast { animation: none !important; }
 }

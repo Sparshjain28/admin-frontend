@@ -37,7 +37,9 @@ const TYPE_CONFIG: Record<string, { icon: typeof Info; color: string }> = {
   dsa_application: { icon: FileText, color: 'text-indigo-500' },
 };
 
-export default function NotificationBell() {
+// `variant="tile"` draws the trigger as the mobile home header's white rounded
+// tile, "bar" the round button of the desktop top bar; the default keeps the old navbar look.
+export default function NotificationBell({ variant = 'default' }: { variant?: 'default' | 'tile' | 'bar' }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -169,7 +171,12 @@ export default function NotificationBell() {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen(!open)}
-        className="relative p-1.5 lg:p-2 rounded-lg hover:bg-muted transition-colors"
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+        className={variant === 'tile'
+          ? 'relative w-11 h-11 rounded-[14px] bg-white border border-[#BAE6FD] flex items-center justify-center active:scale-95 transition-transform'
+          : variant === 'bar'
+          ? 'relative flex h-[52px] w-[52px] items-center justify-center rounded-full bg-white shadow-[0_1px_2px_rgba(25,24,22,0.06),0_3px_8px_rgba(25,24,22,0.07)]'
+          : 'relative p-1.5 lg:p-2 rounded-lg hover:bg-muted transition-colors'}
       >
         <Bell size={16} className="lg:w-5 lg:h-5 text-muted-foreground" />
         {unreadCount > 0 && (

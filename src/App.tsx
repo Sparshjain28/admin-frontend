@@ -3,8 +3,9 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { DsaFileViewerHost } from "@/pages/dsa/DsaFileViewerHost";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
-import React, { Suspense, lazy, useEffect } from "react";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
+import React, { Suspense, lazy, useEffect, useState } from "react";
+import { isDesktopScreen, useIsDesktop } from "@/hooks/use-mobile";
 import { cleanupDigilocker } from "@/lib/digilockerCleanup";
 import { AuthProvider, useAuth, type AppUser } from "@/contexts/AuthContext";
 import { WEB_COOKIE_AUTH_ENABLED } from "@/lib/api";
@@ -34,6 +35,10 @@ const BranchManagers = lazy(() => import("@/pages/BranchManagers"));
 const Commission = lazy(() => import("@/pages/Commission"));
 const Reports = lazy(() => import("@/pages/Reports"));
 const AddLead = lazy(() => import("@/pages/AddLead"));
+// The earlier Add Lead page: phones and tablets still use it, and new car leads on every screen.
+const AddLeadBefore = lazy(() => import("@/design-before/AddLead"));
+const PartnerPageShell = lazy(() => import("@/components/PartnerTopBar").then(m => ({ default: m.PartnerPageShell })));
+const ChooseLoanProduct = lazy(() => import("@/pages/ChooseLoanProduct"));
 const LeadsList = lazy(() => import("@/pages/LeadsList"));
 const LeadDetail = lazy(() => import("@/pages/LeadDetail"));
 const FieldPermissions = lazy(() => import("@/pages/FieldPermissions"));
@@ -93,7 +98,7 @@ import LoanSelection from "./pages/category/LoanSelection";
 
 const queryClient = new QueryClient();
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+function ProtectedRoute({ children, bare = false }: { children: React.ReactNode; bare?: boolean }) {
   const { user, isLoading } = useAuth();
   if (isLoading) return (
     <div className="min-h-screen flex items-center justify-center bg-background">
@@ -106,7 +111,8 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (!user) return <Navigate to="/login" replace />;
   if (user.role === 'operation_team' || user.role === 'ops_team') return <Navigate to="/ops/dashboard" replace />;
   if (user.role === 'accountant') return <Navigate to="/accountant/dashboard" replace />;
-  return <DashboardLayout>{children}</DashboardLayout>;
+  // bare: the page draws its own navigation, so it skips the sidebar layout.
+  return bare ? <>{children}</> : <DashboardLayout>{children}</DashboardLayout>;
 }
 
 // DSA applications: admin, or a user the server names as a reviewer (the server checks every request too).
@@ -134,6 +140,31 @@ function RoleProtectedRoute({ children, allowedRoles, allowUser }: { children: R
   }
 
   return <DashboardLayout>{children}</DashboardLayout>;
+}
+
+function LoanTypeRoute() {
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <Navigate to="/add-lead" replace /> : <ProtectedRoute><LoanSelection /></ProtectedRoute>;
+}
+
+// Any of these in the link means the product is known or an existing lead is being opened.
+const ADD_LEAD_FORM_PARAMS = ['case_type', 'car', 'leadId', 'reapply_lead_id', 'reapply_loan', 'step', 'bankId'];
+
+// Desktop: a new lead starts on "Choose a loan product", then the form with the top bar.
+// Phones and tablets open the earlier form directly. New car keeps the earlier form everywhere.
+function AddLeadRoute() {
+  // Decided once, so turning a tablet does not swap the page and lose what was typed.
+  const [isDesktop] = useState(isDesktopScreen);
+  const [searchParams] = useSearchParams();
+  if (isDesktop && !ADD_LEAD_FORM_PARAMS.some(name => searchParams.has(name))) {
+    return <ProtectedRoute bare><PartnerPageShell><ChooseLoanProduct /></PartnerPageShell></ProtectedRoute>;
+  }
+  const showBefore = !isDesktop || searchParams.get('case_type') === 'new_car_purchase';
+  return showBefore ? (
+    <ProtectedRoute><AddLeadBefore /></ProtectedRoute>
+  ) : (
+    <ProtectedRoute bare><PartnerPageShell><AddLead /></PartnerPageShell></ProtectedRoute>
+  );
 }
 
 function RoleDashboardRedirect() {
@@ -235,14 +266,8 @@ function AppRoutes() {
             <OperationsDashboard />
           </RoleProtectedRoute>
         } />
-        <Route
-          path="/loan"
-          element={
-            <ProtectedRoute>
-              <LoanSelection />
-            </ProtectedRoute>
-          }
-        />
+        {/* Laptops: Add Lead starts with its own product choice. Phones and tablets keep the loan type page. */}
+        <Route path="/loan" element={<LoanTypeRoute />} />
         <Route path="/ops/leads" element={
           <RoleProtectedRoute allowedRoles={['operation_team', 'accountant']}>
             <OperationsLeads />
@@ -319,7 +344,7 @@ function AppRoutes() {
             <LoanPaymentRequest />
           </RoleProtectedRoute>
         } />
-        <Route path="/add-lead" element={<ProtectedRoute><AddLead /></ProtectedRoute>} />
+        <Route path="/add-lead" element={<AddLeadRoute />} />
         <Route path="/leads-list" element={
           <RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager', 'loan_operations']}>
             <LeadsList />

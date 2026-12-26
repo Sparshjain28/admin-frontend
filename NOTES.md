@@ -5,6 +5,19 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-26 - Laptop redesign from the field app (top bar, used car Add Lead, dashboard look)
+
+- **What (laptops and desktops, 1024px and up only):**
+  - **Top bar** replaces the sidebar: the same menu and the same role, permission and page-access rules (`useNavItems` in `DashboardLayout.tsx`, now the one place for the menu). The first 4 headings are tabs, the rest go into **More** with their headings. The profile menu keeps the role switch. The logo goes to the user's own dashboard.
+  - **Search box** in the top bar finds the menu's pages (from 2 letters), and drafts and leads (from 3).
+  - **Used car Add Lead:** "Choose a loan product", then the field app's new steps (customer verification, credit report, lenders with approval chance, documents). **Loan Ops** must pick the sourcing member in the "map this lead to someone else" panel of step 1 (list from `/users/my-team/hierarchy`, as before); other staff can still map a lead to someone.
+  - **Dashboard:** same data, filters and charts; new cards, pills and font only.
+- **Not changed on purpose:** phones and tablets keep the sidebar and the earlier pages (`src/design-before/`, admin's own versions). New car keeps the earlier form on every screen. Ops, Loan Ops and Accountant dashboards are as before.
+- **Files:** new `PartnerTopBar`, `Partner*` step components, `ChooseLoanProduct`, `design-before/*`, helpers from `web_app` (`approvalChance`, `caseTypeRules`, `vehicleEligibility`, `existingObligations`, `unsavedLead`); changed `App.tsx` (`AddLeadRoute`, `LoanTypeRoute`), `DashboardLayout.tsx`, `AddLead.tsx`, `LinkLoanFinderStep.tsx` (keeps the wait-for-login rule), `Dashboard.tsx`, `Navbar`, `NotificationBell`, `ConsentModal`, `sonner`, `use-mobile`, `index.css`, small link fixes in `LeadsList`, `LeadDetail`, `Loans`. Two tests got a screen-size stub.
+- **Why:** asked by Sharad: the field app's laptop redesign in the admin panel too, desktop only, without the new car UI.
+- **Verify:** on `main` `264e807`: build passes, no source maps; type errors 73 before, 76 now (the 3 extra are in the field app's own Lenders step file, same there); lint same as before on changed files; tests 163 pass, the same 2 fail as on `main`. Opened locally on the staging server as Admin: top bar, More, page search, Choose product, used car step 1, new car old form, dashboard; phone size shows the earlier pages. Not checked: Loan Ops, Sales and Manager logins, steps 2 to 7 with a real customer, tablets.
+- **Pending:** branch `feat/laptop-redesign`, not pushed yet. Staging `/api/dashboard/stats` returns 500 (backend, also without this change).
+
 ### 2026-12-25 - Firm DSAs: the firm's name in the applications list, leads and loans
 
 - **What:** the DSA applications list shows the firm with the applicant under it, and its search finds a firm by name. Lead and loan lists and details and the operations list show the firm as creator, sourcing person and assigned person. Without the new backend fields everything looks as before.

@@ -17,3 +17,38 @@ export function useIsMobile() {
 
   return !!isMobile;
 }
+
+const DESKTOP_QUERY = "(min-width: 1024px)";
+
+/** Laptop and desktop screens. Phones and tablets keep the earlier designs. */
+export const isDesktopScreen = () => window.matchMedia(DESKTOP_QUERY).matches;
+
+export function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = React.useState(isDesktopScreen);
+
+  React.useEffect(() => {
+    const mql = window.matchMedia(DESKTOP_QUERY);
+    const onChange = () => setIsDesktop(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+
+  return isDesktop;
+}
+
+// The desktop design is drawn on a 1440 x 1000 frame. This is how much that frame is scaled to fit
+// the window, so the dashboard and the top bar of every other page come out the same size.
+export const DESIGN_W = 1440;
+export const DESIGN_H = 1000;
+export const designScale = (w: number, h: number) => Math.min(w / DESIGN_W, h / DESIGN_H);
+
+export function useDesignScale() {
+  const [scale, setScale] = React.useState(() => designScale(window.innerWidth, window.innerHeight));
+  React.useEffect(() => {
+    const update = () => setScale(designScale(window.innerWidth, window.innerHeight));
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return scale;
+}
