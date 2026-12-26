@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Car, Search, Loader2, AlertCircle, TrendingUp, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
@@ -65,6 +65,44 @@ interface VehicleValuationResult {
   transmission?: string;
   kmsDriven?: number | null;
   inputMode?: 'rc' | 'manual';
+  insuranceCompany?: string;
+  puccUpto?: string;
+}
+
+type RcQuota = { unlimited: true } | { unlimited?: false; limit: number; used: number; remaining: number };
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// RC dates arrive as 2027-03-31, 31-03-2027, 31/03/2027 or 31-Mar-2027
+function parseRcDate(value?: string): Date | null {
+  const v = (value || '').trim();
+  let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  m = v.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  m = v.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[A-Za-z]*[-\s](\d{4})$/);
+  if (m) {
+    const month = MONTHS.findIndex((x) => x.toLowerCase() === m![2].toLowerCase());
+    if (month >= 0) return new Date(Number(m[3]), month, Number(m[1]));
+  }
+  return null;
+}
+
+function RcDateValue({ value }: { value?: string }) {
+  if (!value) return <span className="font-semibold text-muted-foreground">Not available</span>;
+  const date = parseRcDate(value);
+  if (!date || Number.isNaN(date.getTime())) return <span className="font-semibold text-right">{value}</span>;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const expired = date < today;
+  return (
+    <span className="flex items-center gap-1.5 font-semibold text-right">
+      {`${String(date.getDate()).padStart(2, '0')} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`}
+      {expired && (
+        <span className="text-[11px] text-red-600 bg-red-500/10 dark:text-red-400 dark:bg-red-500/20 px-2 py-0.5 rounded-full">Expired</span>
+      )}
+    </span>
+  );
 }
 
 export default function FindMyCarValue() {
@@ -73,6 +111,18 @@ export default function FindMyCarValue() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<VehicleValuationResult | null>(null);
   const [mode, setMode] = useState<'rc' | 'manual'>('rc');
+  const [quota, setQuota] = useState<RcQuota | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_URL}/find-lender/car-value-rc/quota`, { headers: authHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (active && d?.quota) setQuota(d.quota); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const rcLimitReached = !!quota && !quota.unlimited && quota.remaining <= 0;
 
   const handleManualResult = (data: ManualCarValueData, kmsDriven: number | null) => {
     setResult({
@@ -104,13 +154,14 @@ export default function FindMyCarValue() {
     setResult(null);
 
     try {
-      const response = await fetch(`${API_URL}/find-lender/idv`, {
+      const response = await fetch(`${API_URL}/find-lender/car-value-rc`, {
         method: 'POST',
         headers: authHeaders(),
         body: JSON.stringify({ id_number: rcNumber }),
       });
 
       const rawData = await response.json();
+      if (rawData?.quota) setQuota(rawData.quota);
 
       if (!response.ok) {
         throw new Error(rawData.error || 'Failed to fetch car value');
@@ -180,6 +231,8 @@ export default function FindMyCarValue() {
           imageUrl: data?.data?.image_url || data?.image_url || data?.data?.imageUrl || data?.imageUrl || data?.data?.car_image || data?.car_image || data?.data?.vehicle_image || data?.vehicle_image || data?.data?.image || data?.image || '',
           financeStatus: finStatus,
           isTaxi: isTaxiVeh,
+          insuranceCompany: data?.insurance_company || data?.data?.insurance_company || '',
+          puccUpto: data?.pucc_upto || data?.data?.pucc_upto || '',
         });
         toast.success('Car value found successfully');
       } else {
@@ -256,9 +309,17 @@ toast.error(error.message || 'An error occurred while fetching car value');
                 </div>
               </div>
               
+              {quota && !quota.unlimited && (
+                <p className={`text-xs ${rcLimitReached ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`} role="status">
+                  {rcLimitReached
+                    ? `All ${quota.limit} RC checks for today are used. Use "Select Car" or try again tomorrow.`
+                    : `RC checks left today: ${quota.remaining} of ${quota.limit}`}
+                </p>
+              )}
+
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || rcLimitReached}
                 className="w-full bg-primary text-primary-foreground py-3.5 rounded-xl font-medium flex items-center justify-center gap-2 hover:bg-primary/90 active:scale-[0.98] transition-all disabled:opacity-70 disabled:active:scale-100"
               >
                 {loading ? (
@@ -373,6 +434,22 @@ toast.error(error.message || 'An error occurred while fetching car value');
                     <span className="text-muted-foreground">KMs Driven</span>
                     <span className="font-semibold">{result.kmsDriven.toLocaleString('en-IN')} km</span>
                   </div>
+                )}
+                {result.inputMode !== 'manual' && (
+                  <>
+                    <div className="flex justify-between items-center gap-3 text-sm">
+                      <span className="text-muted-foreground shrink-0">Insurance Company</span>
+                      {result.insuranceCompany ? (
+                        <span className="font-semibold break-words text-right">{result.insuranceCompany}</span>
+                      ) : (
+                        <span className="font-semibold text-muted-foreground">Not available</span>
+                      )}
+                    </div>
+                    <div className="flex justify-between items-center gap-3 text-sm">
+                      <span className="text-muted-foreground shrink-0">PUCC Valid Upto</span>
+                      <RcDateValue value={result.puccUpto} />
+                    </div>
+                  </>
                 )}
                 {result.inputMode !== 'manual' && (
                 <div className="flex justify-between items-center text-sm">
