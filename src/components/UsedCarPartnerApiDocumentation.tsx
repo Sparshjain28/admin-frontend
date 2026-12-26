@@ -11,6 +11,7 @@ const baseFields = [
   ['case_type', 'Required', 'used_car_purchase, used_car_refinance, used_car_bt_topup'],
   ['income_source', 'Required', 'Salaried, Self Employed'],
   ['application_consent', 'Required', 'JSON boolean true after customer consent'],
+  ['consent_id', 'Optional', 'UUID from verified POST /consent/otp/verify to attach consent and skip a second OTP'],
   ['loan_amount', 'Optional', 'Positive INR number'],
 ];
 const conditionalFields = [
@@ -46,6 +47,51 @@ export default function UsedCarPartnerApiDocumentation() {
           <p>Required scope <code>used_car:auth:read</code>. Pass <code>Authorization: Bearer &lt;PARTNER_API_KEY&gt;</code>. A successful response contains your partner ID, environment, scopes and expiry.</p>
         </section>
         <section className="space-y-4 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-2"><Badge>POST</Badge><code className="break-all">{base}/pan/verify</code></div>
+          <p>Required scope <code>used_car:lead:write</code>. Verifies a 10-character PAN and returns the holder name and DOB (cache-first, paid quota only on cache miss). Only <code>pan_number</code> is accepted in the JSON body.</p>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Example label="Request" value={{ pan_number: 'ABCDE1234F' }} />
+            <Example label="200 Verified" value={{ success: true, requestId: '<request-reference>', pan_verified: true, pan_masked: '******234F', full_name: 'Example Applicant', first_name: 'Example', last_name: 'Applicant', dob: '1995-05-10', from_cache: true }} />
+          </div>
+          <p>Handle 400 <code>INVALID_PAN_INPUT</code>, 404 <code>PAN_NOT_FOUND</code>, 409 <code>PAN_VERIFY_IN_PROGRESS</code>, 415 <code>UNSUPPORTED_CONTENT_TYPE</code>, 429 <code>PAN_QUOTA_EXCEEDED</code> or <code>RATE_LIMITED</code>, and 503 <code>PAN_SERVICE_UNAVAILABLE</code>.</p>
+        </section>
+        <section className="space-y-4 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-2"><Badge>POST</Badge><code className="break-all">{base}/consent/otp/send</code></div>
+          <p>Required scope <code>used_car:bureau</code>. Starts the OTP-first pre-lead flow without creating a CRM lead yet. Send only <code>mobile</code> and <code>bureau_consent: true</code>.</p>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Example label="Request" value={{ mobile: '9000000000', bureau_consent: true }} />
+            <Example label="201 Created" value={{ success: true, requestId: '<request-reference>', consent_id: '<consent-uuid>', otp_status: 'sent', otp_sent: true, otp_expires_at: '<ISO-8601 UTC expiry>' }} />
+          </div>
+          <p>OTP validity is 180 seconds with a 60-second resend cooldown. Handle 400 <code>INVALID_CONSENT_OTP_INPUT</code> or <code>INVALID_MOBILE</code>, 409 <code>OTP_SEND_IN_PROGRESS</code>, 429 <code>OTP_RESEND_COOLDOWN</code> or <code>OTP_RATE_LIMITED</code>, and 503 <code>OTP_DELIVERY_FAILED</code>.</p>
+        </section>
+        <section className="space-y-4 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-2"><Badge>POST</Badge><code className="break-all">{base}/consent/otp/verify</code></div>
+          <p>Required scope <code>used_car:bureau</code>. Verifies the 6-digit OTP for a pre-lead consent challenge. Max 5 attempts per challenge. Keep the returned <code>consent_id</code> for <code>/consent/cibil</code>, <code>/consent/vehicle</code> and <code>POST /leads</code>.</p>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Example label="Request" value={{ consent_id: '<consent-uuid>', otp: '123456' }} />
+            <Example label="200 Verified" value={{ success: true, requestId: '<request-reference>', consent_id: '<consent-uuid>', otp_verified: true, consent_status: 'verified', already_verified: false, verified_at: '<ISO-8601 UTC timestamp>', consent_valid_until: '<ISO-8601 UTC expiry>' }} />
+          </div>
+          <p>Handle 400 <code>INVALID_OTP_INPUT</code> or <code>INVALID_OTP</code> (includes <code>remaining_attempts</code>), 409 <code>OTP_NOT_AVAILABLE</code> or <code>OTP_VERIFICATION_IN_PROGRESS</code>, 410 <code>OTP_EXPIRED</code> or <code>CONSENT_EXPIRED</code>, and 429 <code>OTP_ATTEMPTS_EXCEEDED</code>.</p>
+        </section>
+        <section className="space-y-4 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-2"><Badge>POST</Badge><code className="break-all">{base}/consent/cibil</code></div>
+          <p>Required scope <code>used_car:bureau</code>. Fetches a minimal pre-lead CIBIL summary plus deduped email and address options under a verified <code>consent_id</code>. Exact 4 keys are required; the first call permanently binds <code>consent.pan</code> (must match <code>POST /leads</code>). Never returns raw bureau XML, tradelines, DOB, PAN or mobile.</p>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Example label="Request" value={{ consent_id: '<consent-uuid>', pan_number: 'ABCDE1234F', first_name: 'Example', last_name: 'Applicant' }} />
+            <Example label="200 Bureau summary" value={{ success: true, requestId: '<request-reference>', consent_id: '<consent-uuid>', credit_score: 750, no_hit: false, bureau_status: 'fetched', email_options: ['applicant@example.com'], address_options: ['Example Address, Jaipur'], from_cache: true, consent_valid_until: '<ISO-8601 UTC expiry>', fetched_at: '<ISO-8601 UTC timestamp>' }} />
+          </div>
+          <p>Handle 400 <code>INVALID_BUREAU_INPUT</code> or <code>INVALID_PAN_INPUT</code>, 403 <code>CONSENT_REQUIRED</code>, 409 <code>CONSENT_NOT_AVAILABLE</code>, <code>LEAD_DETAILS_CHANGED</code> or <code>BUREAU_FETCH_IN_PROGRESS</code>, 410 <code>CONSENT_EXPIRED</code>, 429 <code>BUREAU_QUOTA_EXCEEDED</code>, and 503 <code>BUREAU_UNAVAILABLE</code>.</p>
+        </section>
+        <section className="space-y-4 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-2"><Badge>POST</Badge><code className="break-all">{base}/consent/vehicle</code></div>
+          <p>Required scope <code>used_car:vehicle</code>. Pre-lead RC + IDV lookup bound to a verified <code>consent_id</code> and permanently locked to one registration number (anti-scraping). Returns masked owner name, server-computed <code>owner_name_match</code> (when PAN is already bound via <code>/consent/cibil</code>), ownership type, category/permit fields and <code>is_taxi</code>. Raw owner name, engine number and chassis number are never exposed.</p>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Example label="Request" value={{ consent_id: '<consent-uuid>', vehicle_number: 'RJ14AB1234' }} />
+            <Example label="200 Vehicle summary" value={{ success: true, requestId: '<request-reference>', consent_id: '<consent-uuid>', vehicle_number: 'RJ14AB1234', maker_name: 'Example maker', maker_model: 'Example model', variant_name: 'Example variant', fuel_type: 'Petrol', registration_date: '2022-01-01', manufacturing_date: '2021-12', owner_count: 1, ownership_type: 'First Owner', owner_name_masked: 'E**** O****', owner_name_match: true, vehicle_category: 'LMV', vehicle_category_description: 'Motor Car(LMV)', vehicle_class: 'Motor Car', permit_type: null, is_taxi: false, vehicle_age: 4, idv_value: 450000, financed: false, financer: null, vehicle_status: 'fetched', from_cache: true, fetched_at: '<ISO-8601 UTC timestamp>' }} />
+          </div>
+          <p>Handle 400 <code>INVALID_VEHICLE_INPUT</code> or <code>VEHICLE_NUMBER_MISSING</code>, 403 <code>CONSENT_REQUIRED</code>, 404 <code>VEHICLE_NOT_FOUND</code>, 409 <code>CONSENT_NOT_AVAILABLE</code>, <code>LEAD_DETAILS_CHANGED</code> (second RC on same consent) or <code>VEHICLE_FETCH_IN_PROGRESS</code>, 410 <code>CONSENT_EXPIRED</code>, 429 <code>VEHICLE_QUOTA_EXCEEDED</code>, and 503 <code>VEHICLE_LOOKUP_UNAVAILABLE</code>.</p>
+        </section>
+        <section className="space-y-4 border-t pt-4">
           <div className="flex flex-wrap items-center gap-2"><Badge>POST</Badge><code className="break-all">{base}/leads</code></div>
           <p>Required scope <code>used_car:lead:write</code>. New leads use the configured CRM owner. After saving the lead, the backend requests a bureau consent OTP on the submitted mobile. Show the customer the bureau request before submitting. PAN, RC and OTP verification are separate steps.</p>
           <pre className="overflow-x-auto rounded-md border bg-muted/40 p-3 text-xs">{'Authorization: Bearer <PARTNER_API_KEY>\nContent-Type: application/json\nIdempotency-Key: <UNIQUE_REQUEST_ID>'}</pre>
@@ -68,6 +114,7 @@ export default function UsedCarPartnerApiDocumentation() {
             <Example label="Self Employed request (synthetic values)" value={{ ...commonExample, income_source: 'Self Employed', profile: 'Business', has_office_setup: 'Yes', itr_available: 'Yes', annual_income_itr: 850000 }} />
           </div>
           <Example label="201 Created" value={{ success: true, requestId: '<request-reference>', lead_id: '<lead-public-uuid>', reference: 'UCLP-002', status: 'new', replayed: false, otp_status: 'sent', otp_sent: true, otp_expires_at: '<ISO-8601 UTC expiry>' }} />
+          <p>When passing a verified pre-lead <code>consent_id</code> (requires <code>used_car:bureau</code> scope), the mobile (and PAN if already locked) must match; the backend attaches the consent, skips sending a second OTP, and returns <code>otp_verified: true</code>, <code>consent_status: "verified"</code> and <code>consent_valid_until</code>.</p>
           <p>OTP validity is 180 seconds. On creation, <code>otp_status</code> may be <code>sent</code>, <code>pending</code>, <code>delivery_failed</code> or <code>rate_limited</code>. Retries report the current delivery, verification or consent status. A saved lead still returns HTTP 201 when delivery is unsuccessful. Use a controlled test mobile when exercising the live SMS gateway.</p>
           <p>A retry with the same partner, Idempotency-Key and same normalized request returns the existing lead and current OTP status with HTTP 200 and <code>replayed: true</code>. Retries send no additional OTP. Different input with the same key returns 409. Use a new Idempotency-Key for a new application.</p>
           <h3 className="font-semibold">Response codes</h3>
@@ -77,6 +124,12 @@ export default function UsedCarPartnerApiDocumentation() {
             <li>413 — body exceeds 16 KB</li><li>415 — unsupported content type or encoding</li>
             <li>429 — request limit exceeded</li><li>503 — configuration or service unavailable</li>
           </ul>
+        </section>
+        <section className="space-y-4 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-2"><Badge>GET</Badge><code className="break-all">{base}/leads/&#123;lead_id&#125;</code></div>
+          <p>Required scope <code>used_car:lead:read</code> (or <code>used_car:lead:write</code>). Send no body or query parameters. Returns the Final Review snapshot in 4 masked sections: <code>customer_and_vehicle</code>, <code>income_and_personal</code>, <code>selected_lender</code> and <code>documents</code>, plus <code>converted_to_loan</code>, <code>next_step</code> and <code>ready_for_submit</code>.</p>
+          <Example label="200 Review summary (illustrative values)" value={{ success: true, requestId: '<request-reference>', lead_id: '<lead-public-uuid>', reference: 'UCLP-002', converted_to_loan: false, next_step: 'submit', ready_for_submit: true, customer_and_vehicle: { customer_name: 'Example Applicant', mobile_masked: '******0000', pan_masked: '******234F', case_type: 'used_car_purchase', email_masked: 'e***@example.com', address_saved: true, residence_type: 'Owned', pincode: '302018', vehicle_number: 'RJ14AB1234', maker_model: 'Example Maker Model', finance_status: 'Not Financed', vehicle_age: 4 }, income_and_personal: { completed: true, income_source: 'Salaried', company_name: 'Example Company', designation: 'Accountant', net_monthly_salary: 45000, total_work_exp: 5, marital_status: 'Single', has_mother_name: false }, selected_lender: { bank_id: 1, bank_name: 'Example Bank', logo_url: null, tentative_value: 500000, loan_amount_min: 400000, loan_amount_max: 450000, roi: 14, max_tenure_months: 60, emi_min: 9307, emi_max: 10471 }, documents: { required_documents: ['pan_card', 'aadhar_front', 'aadhar_back', 'rc_front', 'rc_back'], missing_documents: [], has_pending_scans: false, ready_for_submit: true, documents: [] } }} />
+          <p>Handle 400 <code>INVALID_LEAD_ID</code> or <code>INVALID_LEAD_QUERY</code>, 403 <code>PARTNER_ACCESS_UNAVAILABLE</code>, 404 <code>LEAD_NOT_FOUND</code>, and 429 <code>RATE_LIMITED</code>.</p>
         </section>
         <section className="space-y-4 border-t pt-4">
           <div className="flex flex-wrap items-center gap-2"><Badge>POST</Badge><code className="break-all">{base}/leads/&#123;lead_id&#125;/cibil/verify-otp</code></div>
@@ -110,9 +163,9 @@ export default function UsedCarPartnerApiDocumentation() {
         </section>
         <section className="space-y-4 border-t pt-4">
           <div className="flex flex-wrap items-center gap-2"><Badge>PUT</Badge><code className="break-all">{base}/leads/&#123;lead_id&#125;/vehicle</code></div>
-          <p>Required scope <code>used_car:vehicle</code>. Send an empty JSON object. RC and IDV are obtained for the registration number stored on the lead. New keys include this permission and earlier lead-write keys can receive it through rotation.</p>
-          <Example label="200 Vehicle summary" value={{ success: true, requestId: '<request-reference>', lead_id: '<lead-public-uuid>', vehicle_number: 'RJ14AB1234', maker_name: 'Example maker', maker_model: 'Example model', variant_name: 'Example variant', fuel_type: 'Petrol', registration_date: '2022-01-01', manufacturing_date: '2021-12', owner_count: 1, vehicle_age: 4, idv_value: 450000, financed: false, financer: null, vehicle_status: 'fetched', from_cache: false, fetched_at: '<ISO-8601 UTC timestamp>' }} />
-          <p><code>vehicle_status</code> is <code>fetched</code> or <code>rc_only</code>. Handle 404 <code>VEHICLE_NOT_FOUND</code>, 409 <code>VEHICLE_FETCH_IN_PROGRESS</code>, 429 <code>VEHICLE_QUOTA_EXCEEDED</code> and 503 <code>VEHICLE_LOOKUP_UNAVAILABLE</code>.</p>
+          <p>Required scope <code>used_car:vehicle</code>. Send an empty JSON object <code>&#123;&#125;</code> (extra keys return <code>400 INVALID_VEHICLE_INPUT</code>). RC and IDV are obtained for the registration number stored on the lead (reusing cache if already fetched via <code>POST /consent/vehicle</code>). Raw owner name, engine number and chassis number stay hidden; use <code>owner_name_masked</code>, server-computed <code>owner_name_match</code> and <code>is_taxi</code>.</p>
+          <Example label="200 Vehicle summary" value={{ success: true, requestId: '<request-reference>', lead_id: '<lead-public-uuid>', vehicle_number: 'RJ14AB1234', maker_name: 'Example maker', maker_model: 'Example model', variant_name: 'Example variant', fuel_type: 'Petrol', registration_date: '2022-01-01', manufacturing_date: '2021-12', owner_count: 1, ownership_type: 'First Owner', owner_name_masked: 'E**** O****', owner_name_match: true, vehicle_category: 'LMV', vehicle_category_description: 'Motor Car(LMV)', vehicle_class: 'Motor Car', permit_type: null, is_taxi: false, vehicle_age: 4, idv_value: 450000, financed: false, financer: null, vehicle_status: 'fetched', from_cache: false, fetched_at: '<ISO-8601 UTC timestamp>' }} />
+          <p><code>vehicle_status</code> is <code>fetched</code> or <code>rc_only</code>. Handle 400 <code>INVALID_VEHICLE_INPUT</code> or <code>VEHICLE_NUMBER_MISSING</code>, 404 <code>VEHICLE_NOT_FOUND</code>, 409 <code>VEHICLE_FETCH_IN_PROGRESS</code>, 429 <code>VEHICLE_QUOTA_EXCEEDED</code> and 503 <code>VEHICLE_LOOKUP_UNAVAILABLE</code>.</p>
         </section>
         <section className="space-y-4 border-t pt-4">
           <div className="flex flex-wrap items-center gap-2"><Badge>PATCH</Badge><code className="break-all">{base}/leads/&#123;lead_id&#125;/applicant</code></div>
@@ -150,7 +203,7 @@ export default function UsedCarPartnerApiDocumentation() {
           <ul className="grid gap-1 text-xs sm:grid-cols-2">
             <li>All profiles require <code>marital_status</code> (Single, Married, Divorced or Widow).</li>
             <li>Married applicants must supply <code>spouse_name</code>.</li>
-            <li><code>mother_name</code> is optional. Omit it to preserve a saved name, or use <code>null</code> to clear it.</li>
+            <li><code>mother_name</code> is optional. Omit the key when empty (do not send <code>""</code>), or send <code>null</code> to clear it.</li>
             <li>Salaried applicants require company, designation, salary slip availability (Yes or No), current job years and total work experience.</li>
             <li>Self Employed applicants with the Business profile require business name, type and vintage.</li>
             <li>Other Self Employed profiles require the personal fields only.</li>
@@ -164,6 +217,12 @@ export default function UsedCarPartnerApiDocumentation() {
           <p>Handle 400 <code>INVALID_INCOME_DETAILS</code>, 403 for missing scope or application consent, 404 <code>LEAD_NOT_FOUND</code>, 409 <code>LENDER_SELECTION_REQUIRED</code>, <code>INCOME_PROFILE_REQUIRED</code> or <code>LEAD_NOT_EDITABLE</code>, and 429 <code>RATE_LIMITED</code>. Upload the salary slip with the documents for the lead.</p>
         </section>
         <section className="space-y-4 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-2"><Badge>GET</Badge><code className="break-all">{base}/leads/&#123;lead_id&#125;/documents</code></div>
+          <p>Required scope <code>used_car:document:read</code> (or <code>used_car:document:write</code>). Send no body or query parameters. Poll this endpoint after upload to confirm malware/PDF scanning has completed and <code>ready_for_submit: true</code> before calling <code>POST /submit</code>.</p>
+          <Example label="200 Document checklist" value={{ success: true, requestId: '<request-reference>', lead_id: '<lead-public-uuid>', required_documents: ['pan_card', 'aadhar_front', 'aadhar_back', 'rc_front', 'rc_back'], missing_documents: [], has_pending_scans: false, ready_for_submit: true, documents: [{ document_id: '<document-uuid>', document_type: 'pan_card', extension: '.png', file_size: 232319, status: 'ready_for_review', review_status: 'pending', updated_at: '<ISO-8601 UTC timestamp>' }] }} />
+          <p>Handle 400 <code>INVALID_LEAD_ID</code> or <code>INVALID_DOCUMENTS_QUERY</code>, 403 for missing scope or consent, 404 <code>LEAD_NOT_FOUND</code>, and 429 <code>RATE_LIMITED</code>.</p>
+        </section>
+        <section className="space-y-4 border-t pt-4">
           <div className="flex flex-wrap items-center gap-2"><Badge>POST</Badge><code className="break-all">{base}/leads/&#123;lead_id&#125;/documents</code></div>
           <p>Required scope <code>used_car:document:write</code>. Select a lender and save Income &amp; Personal Details first. Use the Bearer authorization header and an <code>Idempotency-Key</code> of 8–128 characters with each multipart request.</p>
           <p>Send one to six named file parts. The core slots are <code>pan_card</code>, <code>aadhar_front</code>, <code>aadhar_back</code>, <code>rc_front</code> and <code>rc_back</code>. Include <code>salary_slip</code> when the saved salaried application has salary slip availability set to Yes.</p>
@@ -171,6 +230,16 @@ export default function UsedCarPartnerApiDocumentation() {
           <Example label="202 Accepted (one file)" value={{ success: true, lead_id: '<lead-public-uuid>', requestId: '<request-reference>', batch_id: '<batch-uuid>', replayed: false, required_documents: ['pan_card', 'aadhar_front', 'aadhar_back', 'rc_front', 'rc_back', 'salary_slip'], documents: [{ document_id: '<document-uuid>', document_type: 'salary_slip', file_size: 120000, status: 'scan_pending' }] }} />
           <p>Replaying the same key with the same files returns <code>200</code> with the saved batch and current document statuses. A document is available for CRM review after its status becomes <code>ready_for_review</code>. An existing document stays active while a replacement is being scanned.</p>
           <p>Handle 400 for invalid slots or multipart data, 403 for missing scope or consent, 404 for inaccessible leads, 409 for an incomplete prior step, a pending scan or key reuse with changed files, 413 for size limits, 415 for unsupported types, 422 for unreadable files, 429 for quotas and 503 for unavailable document processing.</p>
+        </section>
+        <section className="space-y-4 border-t pt-4">
+          <div className="flex flex-wrap items-center gap-2"><Badge>POST</Badge><code className="break-all">{base}/leads/&#123;lead_id&#125;/submit</code></div>
+          <p>Required scope <code>used_car:submit</code>. Converts the completed lead into a CRM loan application once applicant details, RC/IDV, selected lender, income details and all required scanned documents are ready. Send an empty JSON object <code>&#123;&#125;</code> and an <code>Idempotency-Key</code> header (8–128 characters).</p>
+          <pre className="overflow-x-auto rounded-md border bg-muted/40 p-3 text-xs">{'Authorization: Bearer <PARTNER_API_KEY>\nContent-Type: application/json\nIdempotency-Key: <UNIQUE_REQUEST_ID>'}</pre>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Example label="201 Submitted" value={{ success: true, requestId: '<request-reference>', lead_id: '<lead-public-uuid>', loan_id: '<loan-public-uuid>', loan_number: 'FN-2026-0001', status: 'submitted', replayed: false, submitted_at: '<ISO-8601 UTC timestamp>' }} />
+            <Example label="409 Documents not ready" value={{ success: false, code: 'DOCUMENTS_NOT_READY', message: 'All required documents must finish scanning and be ready before submitting.', requestId: '<request-reference>', required_documents: ['pan_card', 'aadhar_front', 'aadhar_back', 'rc_front', 'rc_back'], missing_documents: ['rc_back'], has_pending_scans: true }} />
+          </div>
+          <p>Replaying the same <code>Idempotency-Key</code> returns HTTP 200 with <code>replayed: true</code>. Handle 400 <code>INVALID_SUBMIT_INPUT</code> or <code>INVALID_IDEMPOTENCY_KEY</code>, 403 for missing scope or consent, 404 <code>LEAD_NOT_FOUND</code>, 409 <code>DOCUMENTS_NOT_READY</code>, <code>LEAD_ALREADY_SUBMITTED</code>, <code>LEAD_NOT_EDITABLE</code>, <code>IDEMPOTENCY_CONFLICT</code> or incomplete prior steps, and 429 <code>RATE_LIMITED</code>.</p>
         </section>
       </CardContent>
     </Card>
