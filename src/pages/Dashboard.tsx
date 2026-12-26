@@ -13,7 +13,6 @@ import { downloadDashboardPDF } from '@/lib/dashboard-pdf-export';
 import Navbar from '@/components/Navbar';
 import { ScrollSection } from '@/components/ScrollSection';
 import MobileDashboard from '@/components/MobileDashboard';
-import { useIsDesktop } from '@/hooks/use-mobile';
 
 const STATUS_CHART_COLORS = ['#3b82f6', '#60a5fa', '#93c5fd', '#2563eb', '#1d4ed8', '#1e40af', '#1e3a8a'];
 const PIE_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
@@ -53,7 +52,6 @@ const ROLE_BASED_COMPONENTS: { [key in UserRole]: string[] } = {
 };
 
 export default function Dashboard() {
-  const isDesktop = useIsDesktop();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [timeline, setTimeline] = useState('this_year');
@@ -326,33 +324,7 @@ export default function Dashboard() {
     { name: 'Disbursed', value: disbursedCount },
   ];
 
-  // Laptops and desktops get the top bar design's cards and pills; tablets keep the earlier look.
-  const look = isDesktop ? {
-    card: "bg-white rounded-[24px] border border-[#eef2f6] shadow-[0_1px_2px_rgba(25,24,22,0.06),0_3px_8px_rgba(25,24,22,0.07)] overflow-hidden",
-    head: "px-5 py-4 border-b border-[#eef2f6] flex items-center gap-2",
-    title: "text-[15.5px] font-medium text-[#191816]",
-    select: "h-10 rounded-full border border-[#dfe7ef] bg-white px-4 text-[14px] text-[#191816] focus:outline-none focus:border-[#01bed9]",
-    smallSelect: "h-9 w-full rounded-full border border-[#dfe7ef] bg-white px-3 text-[13px] text-[#191816] focus:outline-none focus:border-[#01bed9]",
-    stage: {
-      SUBMITTED: "mx-1 mb-1 rounded-full bg-[#f4f8fd] px-4 h-10 flex items-center font-medium text-[13px] text-[#191816]",
-      LOGIN: "mx-1 mb-1 rounded-full bg-[#e6f9fc] px-4 h-10 flex items-center font-medium text-[13px] text-[#00758b]",
-      IN_PROCESS: "mx-1 mb-1 rounded-full bg-[#fff6e5] px-4 h-10 flex items-center font-medium text-[13px] text-[#9a6700]",
-    },
-  } : {
-    card: "bg-white dark:bg-gray-900/40 rounded-xl border border-border/50 shadow-sm overflow-hidden",
-    head: "px-3 py-2 border-b border-border/50 bg-gray-50/30 dark:bg-gray-800/20 flex items-center gap-1",
-    title: "font-bold text-xs text-foreground",
-    select: "px-3 py-1.5 text-sm rounded-lg border border-border bg-background focus:outline-none focus:border-blue-500",
-    smallSelect: "text-xs border border-border/50 rounded px-2 py-1 bg-background text-foreground w-full",
-    stage: {
-      SUBMITTED: "bg-gray-100 dark:bg-gray-800 px-4 h-12 flex items-center font-semibold text-xs text-gray-700 dark:text-gray-300 border-b",
-      LOGIN: "bg-blue-100 dark:bg-blue-900/30 px-4 h-12 flex items-center font-semibold text-xs text-blue-700 dark:text-blue-300 border-b",
-      IN_PROCESS: "bg-yellow-100 dark:bg-yellow-900/30 px-4 h-12 flex items-center font-semibold text-xs text-yellow-700 dark:text-yellow-300 border-b",
-    },
-  };
-  const chartCardClass = isDesktop
-    ? `${look.card} flex flex-col`
-    : "bg-white dark:bg-gray-900/40 rounded-xl border border-border/50 shadow-sm flex flex-col hover:shadow-md transition-all duration-300";
+  const chartCardClass = "bg-white dark:bg-gray-900/40 rounded-xl border border-border/50 shadow-sm flex flex-col hover:shadow-md transition-all duration-300";
   const headerClass = "card-header-safe";
 
   const handleNavigateToLoans = (stage: string) => {
@@ -533,7 +505,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-3 gap-2 md:gap-4">
         {/* SUBMITTED Column */}
         <div>
-          <div className={look.stage.SUBMITTED}>
+          <div className="bg-gray-100 dark:bg-gray-800 px-4 h-12 flex items-center font-semibold text-xs text-gray-700 dark:text-gray-300 border-b">
             SUBMITTED ({burstTableData.SUBMITTED?.length || 0})
           </div>
           <div className="max-h-96 overflow-y-auto">
@@ -572,7 +544,7 @@ export default function Dashboard() {
 
         {/* LOGIN Column */}
         <div>
-          <div className={look.stage.LOGIN}>
+          <div className="bg-blue-100 dark:bg-blue-900/30 px-4 h-12 flex items-center font-semibold text-xs text-blue-700 dark:text-blue-300 border-b">
             LOGIN ({burstTableData.LOGIN?.length || 0})
           </div>
           <div className="max-h-96 overflow-y-auto">
@@ -611,7 +583,7 @@ export default function Dashboard() {
 
         {/* IN_PROCESS Column */}
         <div>
-          <div className={look.stage.IN_PROCESS}>
+          <div className="bg-yellow-100 dark:bg-yellow-900/30 px-4 h-12 flex items-center font-semibold text-xs text-yellow-700 dark:text-yellow-300 border-b">
             IN PROCESS ({burstTableData.IN_PROCESS?.length || 0})
           </div>
           <div className="max-h-96 overflow-y-auto">
@@ -689,16 +661,16 @@ export default function Dashboard() {
       </div>
 
       {/* Desktop View */}
-      <div className={isDesktop ? "hidden md:flex flex-col gap-4 w-full pr-1" : "hidden md:flex flex-col gap-3 w-full"} style={isDesktop ? { fontFamily: "'Outfit', 'Inter', system-ui, sans-serif" } : undefined}>
+      <div className="hidden md:flex flex-col gap-3 w-full">
         {/* Top Filters */}
-        <div className={isDesktop ? "flex items-center justify-between pb-1" : "bg-white dark:bg-gray-900/40 p-4 rounded-xl border border-border/50 shadow-sm flex items-center justify-between"}>
+        <div className="bg-white dark:bg-gray-900/40 p-4 rounded-xl border border-border/50 shadow-sm flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <h2 className={isDesktop ? "text-[28px] font-medium tracking-[-0.01em] text-[#191816]" : "text-lg font-bold text-foreground"}>Dashboard Overview</h2>
+            <h2 className="text-lg font-bold text-foreground">Dashboard Overview</h2>
             <div className="flex items-center gap-2">
               <select
                 value={timeline}
                 onChange={(e) => setTimeline(e.target.value)}
-                className={look.select}
+                className="px-3 py-1.5 text-sm rounded-lg border border-border bg-background focus:outline-none focus:border-blue-500"
               >
                 <option value="today">Today</option>
                 <option value="this_week">This Week</option>
@@ -715,14 +687,14 @@ export default function Dashboard() {
                     type="date"
                     value={dateRange.start}
                     onChange={(e) => setDateRange(prev => ({ ...prev, start: e.target.value }))}
-                    className={look.select}
+                    className="px-3 py-1.5 text-sm rounded-lg border border-border bg-background focus:outline-none focus:border-blue-500"
                   />
                   <span className="text-muted-foreground">to</span>
                   <input
                     type="date"
                     value={dateRange.end}
                     onChange={(e) => setDateRange(prev => ({ ...prev, end: e.target.value }))}
-                    className={look.select}
+                    className="px-3 py-1.5 text-sm rounded-lg border border-border bg-background focus:outline-none focus:border-blue-500"
                   />
                 </div>
               )}
@@ -731,7 +703,7 @@ export default function Dashboard() {
                 <select
                   value={selectedManager || ''}
                   onChange={(e) => setSelectedManager(e.target.value ? Number(e.target.value) : null)}
-                  className={look.select}
+                  className="px-3 py-1.5 text-sm rounded-lg border border-border bg-background focus:outline-none focus:border-blue-500"
                 >
                   <option value="">All Managers</option>
                   {managers.map((m: any) => (
@@ -744,12 +716,12 @@ export default function Dashboard() {
         </div>
 
         <ScrollSection delay={0} className="w-full">
-            <div className={look.card}>
+            <div className="bg-white dark:bg-gray-900/40 rounded-xl border border-border/50 shadow-sm overflow-hidden">
               {/* Header */}
-              <div className={isDesktop ? look.head : "px-4 py-3 border-b border-border/50 bg-gray-50/30 dark:bg-gray-800/20"}>
+              <div className="px-4 py-3 border-b border-border/50 bg-gray-50/30 dark:bg-gray-800/20">
                 <div className="flex items-center gap-2">
-                  <FileText size={16} className={isDesktop ? "text-[#01bed9]" : "text-primary"} />
-                  <h3 className={isDesktop ? look.title : "font-bold text-sm text-foreground"}>Loans by Stage</h3>
+                  <FileText size={16} className="text-primary" />
+                  <h3 className="font-bold text-sm text-foreground">Loans by Stage</h3>
                 </div>
               </div>
 
@@ -765,15 +737,15 @@ export default function Dashboard() {
           {/* Login Volume */}
           {(canViewComponent('loginVolume') || isAdmin) && (
             <div className={chartCardClass}>
-              <div className={look.head}>
+              <div className="px-3 py-2 border-b border-border/50 bg-gray-50/30 dark:bg-gray-800/20 flex items-center gap-1">
                 <Building2 size={13} className="text-primary" />
-                <h3 className={look.title}>{getStatusDisplayName(loginVolumeFilter)}</h3>
+                <h3 className="font-bold text-xs text-foreground">{getStatusDisplayName(loginVolumeFilter)}</h3>
               </div>
               <div className="px-3 pt-2">
                 <select
                   value={loginVolumeFilter}
                   onChange={(e) => setLoginVolumeFilter(e.target.value)}
-                  className={look.smallSelect}
+                  className="text-xs border border-border/50 rounded px-2 py-1 bg-background text-foreground w-full"
                 >
                   <option value="LOGIN">Login</option>
                   <option value="IN_PROCESS">In Process</option>
@@ -825,7 +797,7 @@ export default function Dashboard() {
                 <div className={headerClass}>
                   <div className="flex items-center gap-1">
                     <PieChartIcon size={13} className="text-primary" />
-                    <h3 className={look.title}>Stage Distribution</h3>
+                    <h3 className="font-bold text-xs text-foreground">Stage Distribution</h3>
                   </div>
                 </div>
                 <div className="p-3 h-48 sm:h-56">
@@ -887,15 +859,15 @@ export default function Dashboard() {
             {/* Bank Distribution */}
             {(canViewComponent('bankDistribution') || isAdmin) && (
               <div className={chartCardClass}>
-                <div className={look.head}>
+                <div className="px-3 py-2 border-b border-border/50 bg-gray-50/30 dark:bg-gray-800/20 flex items-center gap-1">
                   <Building2 size={13} className="text-primary" />
-                  <h3 className={look.title}>Bank Distribution</h3>
+                  <h3 className="font-bold text-xs text-foreground">Bank Distribution</h3>
                 </div>
                 <div className="px-3 py-2">
                   <select
                     value={bankDistributionFilter}
                     onChange={(e) => setBankDistributionFilter(e.target.value)}
-                    className={look.smallSelect}
+                    className="text-xs border border-border/50 rounded px-2 py-1 bg-background text-foreground w-full"
                   >
                     <option value="ALL">All Stages</option>
                     <option value="LOGIN">Login</option>
@@ -966,7 +938,7 @@ export default function Dashboard() {
                 <div className={headerClass}>
                   <div className="flex items-center gap-1">
                     <Target size={13} className="text-primary" />
-                    <h3 className={look.title}>Status Distribution</h3>
+                    <h3 className="font-bold text-xs text-foreground">Status Distribution</h3>
                   </div>
                 </div>
                 <div className="p-3 h-48 sm:h-56">
@@ -1033,7 +1005,7 @@ export default function Dashboard() {
             <div className={headerClass}>
               <div className="flex items-center gap-1">
                 <TrendingUp size={13} className="text-primary" />
-                <h3 className={look.title}>Performance Trend</h3>
+                <h3 className="font-bold text-xs text-foreground">Performance Trend</h3>
               </div>
             </div>
             <div className="h-[200px] sm:h-[260px] xl:h-[320px] w-full">

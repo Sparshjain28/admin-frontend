@@ -39,6 +39,7 @@ const AddLead = lazy(() => import("@/pages/AddLead"));
 const AddLeadBefore = lazy(() => import("@/design-before/AddLead"));
 const PartnerPageShell = lazy(() => import("@/components/PartnerTopBar").then(m => ({ default: m.PartnerPageShell })));
 const ChooseLoanProduct = lazy(() => import("@/pages/ChooseLoanProduct"));
+const DsaPartnerDashboard = lazy(() => import("@/pages/DsaPartnerDashboard"));
 const LeadsList = lazy(() => import("@/pages/LeadsList"));
 const LeadDetail = lazy(() => import("@/pages/LeadDetail"));
 const FieldPermissions = lazy(() => import("@/pages/FieldPermissions"));
@@ -140,6 +141,19 @@ function RoleProtectedRoute({ children, allowedRoles, allowUser }: { children: R
   }
 
   return <DashboardLayout>{children}</DashboardLayout>;
+}
+
+// Laptops: admin, manager and sales manager get the field app's new dashboard (to try it out).
+// Phones, tablets and the other roles keep the earlier dashboard and its redirects.
+const NEW_DASHBOARD_ROLES = ['admin', 'manager', 'sales_manager'];
+function DashboardHome() {
+  const isDesktop = useIsDesktop();
+  const { user } = useAuth();
+  return isDesktop && user && NEW_DASHBOARD_ROLES.includes(user.role) ? (
+    <ProtectedRoute bare><DsaPartnerDashboard /></ProtectedRoute>
+  ) : (
+    <ProtectedRoute><Dashboard /></ProtectedRoute>
+  );
 }
 
 function LoanTypeRoute() {
@@ -298,7 +312,7 @@ function AppRoutes() {
           !user ? <Navigate to="/login" replace /> :
           user.must_change_mpin ? <SetPermanentMpin /> : <RoleDashboardRedirect />
         } />}
-        <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+        <Route path="/dashboard" element={<DashboardHome />} />
         <Route path="/loans" element={
           <RoleProtectedRoute allowedRoles={['admin', 'manager', 'sales_manager', 'loan_operations']}>
             <Loans />
