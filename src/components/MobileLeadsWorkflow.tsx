@@ -161,6 +161,9 @@ export default function MobileLeadsWorkflow() {
         updated_at: l.created_at,
         isLeadDraft: true,
         case_type: l.case_type || "PURCHASE",
+        maker_name: l.maker_name,
+        maker_model: l.maker_model,
+        model_variant_name: l.model_variant_name,
         remarks: l.remarks || "No remarks recorded",
         step: l.current_step || l.step || 1,
         isStandaloneDraft: false,
@@ -639,6 +642,7 @@ export default function MobileLeadsWorkflow() {
                   .slice(0, 2)
                   .toUpperCase() || "SP";
               const avatarUrl = `https://api.dicebear.com/7.x/avataaars/svg?seed=${draft.customer_name || "Finonest"}`;
+              const newCar = newCarName(draft);
 
               return (
                 <div
@@ -669,6 +673,11 @@ export default function MobileLeadsWorkflow() {
                       <p className="text-[10px] font-medium text-slate-400 tracking-tight truncate">
                         {draft.phone}
                       </p>
+                      {newCar && (
+                        <p className="text-[10px] font-medium text-slate-400 tracking-tight">
+                          {`${newCar.car} ${newCar.variant}`.trim()}
+                        </p>
+                      )}
                     </div>
                   </div>
 

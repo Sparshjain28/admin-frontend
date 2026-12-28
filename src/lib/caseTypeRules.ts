@@ -126,6 +126,24 @@ export function caseTypeLabel(caseType: unknown): { product: string; plan: strin
   return match ? { product: match[1], plan: match[2] } : { product: 'Used Car', plan: text };
 }
 
+const PLAN_NAMES: Record<string, string> = { bttopup: 'BT/Top-up', topup: 'Top-up', bt: 'BT' };
+
+/**
+ * One readable name for a saved case type, for the listings:
+ * "new_car_purchase" -> New Car (Purchase), "used_car_bt_topup" and "Used Car BT/Top-up" -> Used Car (BT/Top-up).
+ * A type that names no car product or known plan is shown as it was saved, a missing one as a dash.
+ */
+export function caseTypeName(caseType: unknown): string {
+  const saved = String(caseType ?? '').trim();
+  if (!saved) return '—';
+  const { product, plan } = caseTypeLabel(saved);
+  const namesProduct = /^(new|used)[ _]car|^two[ _-]wheeler/i.test(saved);
+  if (!namesProduct && !/^(purchase|re-?finance|bt|top[ _-]?up|balance transfer)\b/i.test(plan)) return saved;
+  const productName = product.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  const planName = PLAN_NAMES[plan.toLowerCase().replace(/[^a-z]/g, '')] || `${plan.charAt(0).toUpperCase()}${plan.slice(1)}`;
+  return planName ? `${productName} (${planName})` : productName;
+}
+
 type ListedLoan = { case_type?: string | null; maker_name?: string | null; maker_model?: string | null; model_variant_name?: string | null };
 
 const withoutPrefix = (text: string, prefix: string) =>

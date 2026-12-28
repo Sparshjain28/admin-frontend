@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caseTypeLabel, checkIsTaxi, checkNameMatch, evaluateLoanOptions, isRcFinanced, newCarName, usedCarCaseOptions } from './caseTypeRules';
+import { caseTypeLabel, caseTypeName, checkIsTaxi, checkNameMatch, evaluateLoanOptions, isRcFinanced, newCarName, usedCarCaseOptions } from './caseTypeRules';
 
 describe('evaluateLoanOptions (website decision matrix)', () => {
   it.each([
@@ -62,6 +62,25 @@ describe('caseTypeLabel', () => {
     ['Purchase', 'Used Car', 'Purchase'],
     [null, 'Used Car', ''],
   ])('%s', (caseType, product, plan) => expect(caseTypeLabel(caseType)).toEqual({ product, plan }));
+});
+
+describe('caseTypeName', () => {
+  it.each([
+    ['new_car_purchase', 'New Car (Purchase)'],
+    ['New Car - Purchase', 'New Car (Purchase)'],
+    ['New Car Loan', 'New Car'],
+    ['used_car_purchase', 'Used Car (Purchase)'],
+    ['Used Car-purchase', 'Used Car (Purchase)'],
+    ['used_car_refinance', 'Used Car (Refinance)'],
+    ['used_car_bt_topup', 'Used Car (BT/Top-up)'],
+    ['Used Car BT/Top-up', 'Used Car (BT/Top-up)'],
+    ['Used Car BT/Top Up', 'Used Car (BT/Top-up)'],
+    ['used_car_loan', 'Used Car'],
+    ['Purchase', 'Used Car (Purchase)'],
+    ['Commercial Vehicle', 'Commercial Vehicle'],
+    ['', '—'],
+    [null, '—'],
+  ])('%s -> %s', (caseType, name) => expect(caseTypeName(caseType)).toBe(name));
 });
 
 describe('newCarName', () => {

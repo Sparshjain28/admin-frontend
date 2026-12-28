@@ -10,6 +10,7 @@ import ApplicationStageModal from '@/components/ApplicationStageModal';
 import { ApplicationStage, ApplicationStageData, STAGE_LABELS, STAGE_COLORS } from '@/types/applicationStages';
 import MobileLeadsWorkflow from '@/components/MobileLeadsWorkflow';
 import { creatorNameOf, savedByNameOf, sourcingNameOf } from '@/lib/firmNames';
+import { caseTypeName, newCarName } from '@/lib/caseTypeRules';
 
 // Timer Component (Disabled permanently - TIME UP removed)
 const LeadTimer = (_props: { createdAt?: string; timerEnabled?: boolean }) => {
@@ -573,6 +574,7 @@ toast.error(error.message || 'Failed to search leads');
                   <th className="text-left py-4 px-4 font-bold text-xs uppercase tracking-wider text-muted-foreground">Timer</th>
                   <th className="text-left py-4 px-4 font-bold text-xs uppercase tracking-wider text-muted-foreground">Customer Info</th>
                   <th className="text-left py-4 px-4 font-bold text-xs uppercase tracking-wider text-muted-foreground">Vehicle No.</th>
+                  <th className="max-xl:hidden text-left py-4 px-4 font-bold text-xs uppercase tracking-wider text-muted-foreground">Case Type</th>
                   <th className="text-right py-4 px-4 font-bold text-xs uppercase tracking-wider text-muted-foreground">Loan Amount</th>
                   <th className="text-left py-4 px-4 font-bold text-xs uppercase tracking-wider text-muted-foreground">Branch</th>
                   <th className="text-left py-4 px-4 font-bold text-xs uppercase tracking-wider text-muted-foreground">Sourcing Person</th>
@@ -581,7 +583,9 @@ toast.error(error.message || 'Failed to search leads');
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/30">
-                {visibleLeads.map((lead: any, idx: number) => (
+                {visibleLeads.map((lead: any, idx: number) => {
+                  const newCar = newCarName(lead);
+                  return (
                   <tr key={lead.id} className={`${idx % 2 === 0 ? 'bg-transparent' : 'bg-muted/10'} hover:bg-accent/5 transition-all group`}>
                     <td className="py-4 px-4">
                       <button
@@ -614,7 +618,19 @@ toast.error(error.message || 'Failed to search leads');
                       </div>
                     </td>
                     <td className="py-4 px-4">
-                      <span className="text-xs font-semibold text-foreground bg-muted/30 px-2 py-1 rounded border border-border/50 uppercase">{lead.vehicle_number || '—'}</span>
+                      {newCar ? (
+                        <div className="max-w-[160px] break-words">
+                          <p className="text-xs font-semibold text-foreground">{newCar.car}</p>
+                          {newCar.variant && <p className="text-[10px] text-muted-foreground mt-0.5">{newCar.variant}</p>}
+                        </div>
+                      ) : (
+                        <span className="text-xs font-semibold text-foreground bg-muted/30 px-2 py-1 rounded border border-border/50 uppercase">{lead.vehicle_number || '—'}</span>
+                      )}
+                      {/* Narrow laptops: no room for the Case Type column, "Continue" would leave the screen */}
+                      <p className="xl:hidden mt-1.5 text-[10px] text-muted-foreground font-medium whitespace-nowrap">{caseTypeName(lead.case_type)}</p>
+                    </td>
+                    <td className="max-xl:hidden py-4 px-4 whitespace-nowrap">
+                      <span className="text-xs text-foreground font-medium">{caseTypeName(lead.case_type)}</span>
                     </td>
                     <td className="py-4 px-4 text-right">
                       <span className="font-bold text-foreground">₹{Number(lead.loan_amount_required || 0).toLocaleString('en-IN')}</span>
@@ -658,7 +674,8 @@ toast.error(error.message || 'Failed to search leads');
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
             {visibleLeads.length === 0 && !isLoading && (

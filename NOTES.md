@@ -5,6 +5,16 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-28 - Drafts: a new car shows brand, model and variant (laptop and phone)
+
+- **Before:** a new car draft had a dash under Vehicle No. on the laptop, and only "New Car" on the phone card.
+- **Now:** laptop Pending Leads: brand + model with the variant under it, in place of the vehicle number. Phone Drafts tab: the same in one line under the mobile number. A draft saved before the car was picked keeps the dash. Used car drafts are unchanged.
+- **Files:** `src/pages/LeadsList.tsx` (laptop table), `src/components/MobileLeadsWorkflow.tsx` (Drafts tab); both use the existing `newCarName`. Same change in the field app.
+- **Needs the backend first:** `GET /leads` with `maker_name`, `maker_model`, `model_variant_name` (App-backend `0053a84`, pushed to `staging` and `main` on 2026-12-28; not checked whether it is deployed). Without it nothing breaks, the dash stays.
+- **Why:** asked by Sharad.
+- **Verify:** types (76) and lint (21) same as before, tests 191 pass (same 2 old bank-subcategory failures), production build OK. Production build opened as admin with the new backend code's own answer (made-up leads, one with a very long name) at 1440 and 390px. Not checked: a real login, the live list, a real phone.
+- **Pending:** Pushed to `main` on 2026-12-28 (Sharad's yes). Tablet cards of the Pending Leads page still show "Reg. Number" with a dash. A draft saved from the Create Loan page (`loan_drafts`) shows no car on the phone.
+
 ### 2026-12-28 - Laptop: Payouts, Account Payments and Loan Detail > Credit popups open above the top bar
 
 - **Bug:** a wrapper around these popups kept them on a low layer, so the top bar (z-45) stayed on top of them, whatever their own z-index was. The consent popup was also cut to the size of its card.
@@ -12,7 +22,16 @@ Newest entry on top.
 - **Files:** `src/pages/PayoutManagement.tsx` (`lg:isolation-auto` on the page, card blur removed), `src/pages/LoanDetail/CreditTab.tsx` (blur only below laptop size), `src/components/ConsentModal.tsx` (`!mt-0`: the report box pushed the popup 16px down), `src/pages/AccountPayments.tsx` (`lg:z-auto`).
 - **Rule for later:** `isolate`, `backdrop-blur`, `transform` or `relative z-…` on a page wrapper traps every popup inside it. Avoid them on laptop, or use `createPortal`.
 - **Why:** asked by Sharad after the Credit Reports popup fix.
-- **Verify:** type errors (76) and lint same as before, tests 177 pass (same 2 old bank-subcategory failures), production build OK. Opened as admin with made-up data at 1440x700: "Delete All" in Account Payments and the consent popup cover the whole screen and close; before the fix the top bar was above Delete All. Not checked: a real login, phones, the sales and ops portals, the other Payouts and Account Payments popups one by one (their layer was measured). Committed, not pushed yet.
+- **Verify:** type errors (76) and lint same as before, tests 177 pass (same 2 old bank-subcategory failures), production build OK. Opened as admin with made-up data at 1440x700: "Delete All" in Account Payments and the consent popup cover the whole screen and close; before the fix the top bar was above Delete All. Not checked: a real login, phones, the sales and ops portals, the other Payouts and Account Payments popups one by one (their layer was measured). Pushed to `main` on 2026-12-28.
+
+### 2026-12-28 - Pending Leads (laptop drafts): Case Type is shown
+
+- **Before:** the laptop draft list had no case type, so a new car draft was only a dash under Vehicle No.
+- **Now:** a Case Type column: "New Car (Purchase)", "Used Car (Purchase)", "Used Car (Refinance)", "Used Car (BT/Top-up)", the same words for every spelling it is saved in. Another type is shown as saved, a missing one as a dash. Below 1280px it sits under the vehicle number instead, because a column pushed "Continue" off the screen.
+- **Files:** `src/pages/LeadsList.tsx` (laptop table only), `src/lib/caseTypeRules.ts` (`caseTypeName`, with tests). No backend change: `/leads` already sends the case type. Same change in the field app.
+- **Why:** asked by Sharad.
+- **Verify:** types (76) and lint (15) same as before, tests 191 pass (same 2 old bank-subcategory failures), production build OK. Production build opened as admin with made-up drafts at 1024, 1280 and 1440px (at 1024px the table scrolls sideways a little, as it did before). Not checked: a real login, the live list.
+- **Pending:** Pushed to `main` on 2026-12-28 (Sharad's yes). Tablet cards of this page have no case type. (Brand, model and variant in the drafts: done, see the "Drafts: a new car shows brand, model and variant" entry.)
 
 ### 2026-12-28 - Credit Reports (laptop): the report popup closes again
 
