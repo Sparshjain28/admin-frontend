@@ -327,7 +327,8 @@ export default function MobileLeadsWorkflow() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] pb-28 font-sans overflow-x-hidden relative">
+    // Edge to edge: the phone/tablet layout pads full-bleed pages by 24px from 640px (sm:pl-6 sm:pt-6 sm:pr-6); this page cancels it so the band meets the screen edges.
+    <div className="min-h-screen bg-[#F4F7FB] pb-28 font-sans overflow-x-hidden relative sm:-mx-6 sm:-mt-6">
       {/* --- HEADER, SEARCH, TABS: one light band --- */}
       <div className={`bg-[#E2ECF8] space-y-3 ${isTablet ? "rounded-b-[32px] px-6 pt-6 pb-5" : "rounded-b-[28px] px-4 pt-4 pb-4"}`}>
       <div className="flex items-center justify-between">

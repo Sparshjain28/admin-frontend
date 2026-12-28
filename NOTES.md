@@ -5,6 +5,12 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-28 - Leads page band reaches the screen edges
+
+- **Bug:** from 640px (big phones, tablets) the light band of the phone/tablet Leads page had empty space on the left, right and top: the phone/tablet layout pads full-bleed pages by 24px (`sm:pl-6 sm:pt-6 sm:pr-6`).
+- **Fix:** `MobileLeadsWorkflow.tsx` cancels it on its own root (`sm:-mx-6 sm:-mt-6`). The layout is untouched, so Dashboard, Loans, Profile and the other full-bleed pages keep their padding.
+- **Verify:** local preview at 390, 700 and 834px: band at 0px left and right, no sideways scroll; laptop list unchanged. Not pushed.
+
 ### 2026-12-28 - Phone and tablet Leads page: light design (same as the field app, 0733494)
 
 - **Phones and tablets (<1024px):** `LeadsList.tsx` picks the laptop list only from 1024px (`useIsDesktop`); tablets get the card page too, cards in two columns (`useIsTablet`).
