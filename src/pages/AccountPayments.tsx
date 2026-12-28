@@ -1956,7 +1956,7 @@ export default function AccountPayments() {
                 </label>
                 <input
                   type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                  accept=".pdf,.jpg,.jpeg,.png,.docx"
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;

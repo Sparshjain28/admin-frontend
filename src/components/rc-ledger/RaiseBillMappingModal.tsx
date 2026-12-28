@@ -149,6 +149,14 @@ export default function RaiseBillMappingModal({
   const [isUnlocking, setIsUnlocking] = useState(false);
 
   const handleUnlockForDsa = async () => {
+    // Security audit M-12: unlocking needs a written reason and the approval PIN (logged server-side).
+    const reason = (remarks.trim().length >= 10 ? remarks.trim() : window.prompt('Reason for unlocking bill mapping (min 10 characters):') || '').trim();
+    if (reason.length < 10) {
+      toast.error('A reason of at least 10 characters is required to unlock bill mapping.');
+      return;
+    }
+    const mpin = (window.prompt('Enter your approval PIN to unlock bill mapping:') || '').trim();
+    if (!mpin) return;
     try {
       setIsUnlocking(true);
       const res = await fetch(`${getApiBase()}/accountant/loans/${loanHeader.loanId}/unlock-mapping`, {
@@ -157,7 +165,7 @@ export default function RaiseBillMappingModal({
           'Content-Type': 'application/json',
           ...getAuthHeaders(),
         },
-        body: JSON.stringify({ unlock: true }),
+        body: JSON.stringify({ unlock: true, reason, mpin }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Failed to unlock bill mapping');
@@ -456,7 +464,7 @@ export default function RaiseBillMappingModal({
                 <input
                   type="file"
                   multiple
-                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                  accept=".pdf,.jpg,.jpeg,.png,.docx"
                   className="hidden"
                   onChange={async (e) => {
                     await handleAddFiles(e.target.files);

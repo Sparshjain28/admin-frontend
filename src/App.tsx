@@ -65,6 +65,7 @@ const LenderAnalysis = lazy(() => import("@/pages/LenderAnalysis"));
 const AccountantDashboard = lazy(() => import("@/pages/AccountantDashboard"));
 const FolioAccounts = lazy(() => import("@/pages/FolioAccounts"));
 const AccountPayments = lazy(() => import("@/pages/AccountPayments"));
+const PaymentSecurityCenter = lazy(() => import("@/pages/PaymentSecurityCenter"));
 const DBView = lazy(() => import("@/pages/DBView"));
 const BankAccounts = lazy(() => import("@/pages/BankAccounts"));
 const DisbursementLedger = lazy(() => import("@/pages/DisbursementLedger"));
@@ -527,6 +528,11 @@ function AppRoutes() {
         <Route path="/accountant/folio-details" element={
           <RoleProtectedRoute allowedRoles={['admin', 'accountant', 'sales_manager', 'operation_team', 'loan_operations', 'manager']}>
             <FolioDetails />
+          </RoleProtectedRoute>
+        } />
+        <Route path="/accountant/payment-security" element={
+          <RoleProtectedRoute allowedRoles={['admin', 'accountant', 'sales_manager', 'manager', 'branch_manager']}>
+            <PaymentSecurityCenter />
           </RoleProtectedRoute>
         } />
         <Route path="/accountant/payments" element={
