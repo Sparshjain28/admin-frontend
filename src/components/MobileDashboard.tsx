@@ -1,59 +1,104 @@
-import React, { useState, useRef, useMemo } from "react";
-import { useAuth } from "@/contexts/AuthContext";
-import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import { API_URL, getAuthHeaders } from '@/lib/api';
 import { useProtectedUploadUrl } from '@/lib/protectedUpload';
-import {
-  Wallet,
-  CreditCard,
-  Shield,
-  HandCoins,
-  PlayCircle,
-  ChevronRight,
-  Landmark,
-} from "lucide-react";
+import { useState, useMemo, useRef, type CSSProperties } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { isIndividualExecutiveUser } from "@/lib/auth";
+import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 
-import balanceIllustration from "@/assets/balance_illustration.png";
-import earningsIllustration from "@/assets/earnings_illustration.png";
-import discountIllustration from "@/assets/discount.png";
-import loansIllustration from "@/assets/loans_illustration.png";
+import NotificationBell from "@/components/NotificationBell";
+import { TopBarSearch } from "@/components/PartnerTopBar";
+import MetricStack, { type MetricCard } from "@/components/mobile-home/MetricStack";
+import RideTypeCard from "@/components/mobile-home/RideTypeCard";
+import { RIDE_TYPES, type RideType } from "@/components/mobile-home/rides";
+import PitStopToolTile from "@/components/mobile-home/PitStopToolTile";
+import OnTheRoadCard from "@/components/mobile-home/OnTheRoadCard";
+import { ds, dsFont, formatInr, formatInrCompact, sectionTitleStyle } from "@/components/mobile-home/tokens";
+
 import visitingCardIcon from "@/assets/visiting_card_icon.png";
+import carValueArt from "@/assets/home/tool_car_val_3d.webp";
+import emiArt from "@/assets/home/tool_emi_3d.webp";
+import lenderArt from "@/assets/home/tool_lender_3d.webp";
+import mascotAvatar from "@/assets/home/finoboy_avatar.webp";
+import finonestMark from "@/assets/home/finonest_mark.webp";
+import otherLoanArt from "@/assets/home/card_other_loan.svg";
 
-// Google Material Icons, the same glyphs Flutter's My Tools tiles use
-// (Icons.directions_car, Icons.account_balance_rounded, Icons.calculate_outlined).
-type MaterialIconProps = { size?: number; style?: React.CSSProperties };
+const STATS_TIMEOUT_MS = 15_000;
+const LOANS_LIMIT = 2000; // the most rows /loans returns
 
-const MaterialCarIcon = ({ size = 24, style }: MaterialIconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" style={style} aria-hidden>
-    <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z" />
-  </svg>
-);
+// Only the fields the slides read from /payouts/earnings and /loans.
+type EarningRow = {
+  status?: string;
+  net_amount?: number | string | null;
+  amount?: number | string | null;
+  disbursement_date?: string | null;
+  created_at?: string | null;
+};
+type LoanRow = { application_stage?: string; loan_amount?: number | string | null; disbursement_date?: string | null };
 
-const MaterialBankIcon = ({ size = 24, style }: MaterialIconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" style={style} aria-hidden>
-    <path d="M4 11.5v4c0 .83.67 1.5 1.5 1.5S7 16.33 7 15.5v-4c0-.83-.67-1.5-1.5-1.5S4 10.67 4 11.5zm6 0v4c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5zM3.5 22h16c.83 0 1.5-.67 1.5-1.5s-.67-1.5-1.5-1.5h-16c-.83 0-1.5.67-1.5 1.5S2.67 22 3.5 22zM16 11.5v4c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5v-4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5zM10.57 1.49l-7.9 4.16c-.41.21-.67.64-.67 1.1C2 7.44 2.56 8 3.25 8h16.51C20.44 8 21 7.44 21 6.75c0-.46-.26-.89-.67-1.1l-7.9-4.16c-.58-.31-1.28-.31-1.86 0z" />
-  </svg>
-);
+// Same four tools and routes as before; only the artwork and labels changed.
+const PIT_STOP_TOOLS = [
+  { label: "Resale value", image: carValueArt, background: "#E6F8EF", path: "/find-car-value" },
+  { label: "EMI calc", image: emiArt, background: "#F1E9FF", path: "/tools/emi-calculator" },
+  { label: "Find lender", image: lenderArt, background: "#E9F1FF", path: "/find-lender" },
+  { label: "Visiting card", image: visitingCardIcon, background: "#E9F1FF", path: "/tools/visiting-card" },
+];
 
-const MaterialCalculateIcon = ({ size = 24, style }: MaterialIconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" style={style} aria-hidden>
-    <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z" />
-    <path d="M6.25 7.72h5v1.5h-5zM13 15.75h5v1.5h-5zm0-2.5h5v1.5h-5zM8 18h1.5v-2h2v-1.5h-2v-2H8v2H6V16h2zm6.09-7.05 1.41-1.41 1.41 1.41 1.06-1.06-1.41-1.42 1.41-1.41L16.91 6 15.5 7.41 14.09 6l-1.06 1.06 1.41 1.41-1.41 1.42z" />
-  </svg>
-);
+// Phone and tablet home: a sixth card, "Other Loan", as on the laptop "Choose a loan product" page (coming soon).
+const HOME_RIDES: RideType[] = [
+  ...RIDE_TYPES,
+  { title: "Other Loan", tagline: "More loan options", color: "#8E7CF8", art: otherLoanArt, comingSoon: true },
+];
 
-export default function MobileDashboard() {
+// Phone and tablet home, the same everywhere: New Car opens the Add Lead form with "New Car - Purchase"
+// chosen; Used Car opens the Used Car Loan page (Add New Lead + lenders), which /loans shows when
+// opened with state { view: "lenders" }, tablets included.
+const NEW_CAR_LINK = "/add-lead?case_type=new_car_purchase";
+
+// Sonner's top offset (16px under 600px wide, else 32px) and the plate's height (smaller on phones,
+// index.css): the "coming soon" plate stops just above the "Pick a ride" heading.
+const toastTop = () => (window.innerWidth < 600 ? 16 : 32);
+const plateHeight = () => (window.innerWidth < 768 ? 47 : 67);
+const PLATE_GAP = 8;
+
+// "On the road" stop -> loan stages counted under it.
+// Rejected and cancelled loans are left out.
+const ROAD_STEPS = [
+  { label: "New leads", stages: ["SUBMITTED"] },
+  { label: "Logged in", stages: ["LOGIN", "IN_PROCESS"] },
+  { label: "Sanctioned", stages: ["APPROVED"] },
+  { label: "Disbursed", stages: ["DISBURSED"] },
+];
+
+const isThisMonth = (date?: string | null) => {
+  if (!date) return false;
+  const at = new Date(date);
+  const now = new Date();
+  return at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth();
+};
+
+const greeting = () => {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning,";
+  if (hour < 17) return "Good afternoon,";
+  return "Good evening,";
+};
+
+/** "tablet": the same pieces laid out for a 768-1023px screen (Figma "Tablet / DSA · Partner Dashboard"). */
+export default function MobileDashboard({ layout = "phone" }: { layout?: "phone" | "tablet" }) {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const canViewPayouts = user?.role === "dsa" || isIndividualExecutiveUser(user);
 
-  const [activeSlide, setActiveSlide] = useState(0);
   const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
+  // Phone header: while the search is open it takes the row and the greeting and name step aside.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const rideSectionRef = useRef<HTMLElement>(null);
   const { url: resolvedPhotoUrl } = useProtectedUploadUrl(user?.photo_path?.trim());
-  const carouselRef = useRef<HTMLDivElement>(null);
 
   // ─── Fetch System Configuration & Page Permissions ───────────────────────
-  const { data: pageConfigs = [] } = useQuery({
+  useQuery({
     queryKey: ["system-config"],
     queryFn: async () => {
       const res = await fetch(`${API_URL}/config`, {
@@ -66,142 +111,275 @@ export default function MobileDashboard() {
   });
 
   // ─── Live Balance, Earnings & Stats (Flutter main branch parity) ───────────
-  const userId = user?.id?.toString();
-
-  const { data: dashboardStats } = useQuery({
-    queryKey: ["dashboard-stats-mobile"],
+  const {
+    data: loans,
+    isLoading: loansLoading,
+    isError: loansError,
+    refetch: refetchLoans,
+  } = useQuery<LoanRow[]>({
+    queryKey: ["dsa-dash-loans", user?.id],
     queryFn: async () => {
-      const res = await fetch(`${API_URL}/dashboard/stats?timeline=this_month`, {
+      const res = await fetch(`${API_URL}/loans`, {
         headers: getAuthHeaders(),
+        signal: AbortSignal.timeout(STATS_TIMEOUT_MS),
       });
-      return res.ok ? res.json() : null;
+      if (!res.ok) throw new Error(`loans ${res.status}`);
+      return res.json();
     },
+    retry: 1,
+    staleTime: 30_000,
     enabled: !!user,
   });
 
-  const { data: earningsList = [] } = useQuery({
-    queryKey: ["earnings-mobile"],
+  const {
+    data: earnings,
+    isLoading: earningsLoading,
+    isError: earningsError,
+  } = useQuery<EarningRow[]>({
+    queryKey: ["earnings-mobile", user?.id],
     queryFn: async () => {
       const res = await fetch(`${API_URL}/payouts/earnings`, {
         headers: getAuthHeaders(),
+        signal: AbortSignal.timeout(STATS_TIMEOUT_MS),
       });
-      return res.ok ? res.json() : [];
+      if (res.status === 403) return []; // roles without payouts have no earnings
+      if (!res.ok) throw new Error(`earnings ${res.status}`);
+      return res.json();
     },
-    enabled: !!user,
+    retry: 1,
+    enabled: canViewPayouts,
   });
 
-  const { data: payoutsList = [] } = useQuery({
-    queryKey: ["payouts-mobile"],
+  // Approved and paid earnings: this month's (by the earning's own date) and the total.
+  const { payoutThisMonth, payoutTillDate } = useMemo(() => {
+    let month = 0;
+    let total = 0;
+    for (const e of Array.isArray(earnings) ? earnings : []) {
+      if (!["approved", "confirmed", "paid"].includes((e.status || "").toLowerCase())) continue;
+      const amount = Number(e.net_amount ?? e.amount) || 0;
+      total += amount;
+      if (isThisMonth(e.disbursement_date || e.created_at)) month += amount;
+    }
+    return { payoutThisMonth: month, payoutTillDate: total };
+  }, [earnings]);
+
+  // Both figures come from the same list the Loans page shows, so they always agree.
+  // The month goes by disbursement date; a disbursed loan without one only counts in the total.
+  const { disbursedThisMonth, disbursedInList } = useMemo(() => {
+    let month = 0;
+    let total = 0;
+    for (const loan of Array.isArray(loans) ? loans : []) {
+      if (loan.application_stage !== "DISBURSED") continue;
+      const amount = Number(loan.loan_amount) || 0;
+      total += amount;
+      if (isThisMonth(loan.disbursement_date)) month += amount;
+    }
+    return { disbursedThisMonth: month, disbursedInList: total };
+  }, [loans]);
+
+  // The loans list is cut off at LOANS_LIMIT rows. Only then are the totals and stage
+  // counts read from the all-time stats instead of the list.
+  const loansCutOff = (loans?.length ?? 0) >= LOANS_LIMIT;
+  const {
+    data: pipeline,
+    isLoading: pipelineLoading,
+    isError: pipelineError,
+    refetch: refetchPipeline,
+  } = useQuery<{
+    stageBreakdown?: { stage: string; count: number | string }[];
+    allTimeDisbursed?: { amount?: number | string };
+  }>({
+    queryKey: ["dsa-dash-stats-all-time", user?.id],
     queryFn: async () => {
-      const res = await fetch(`${API_URL}/payouts`, {
+      const res = await fetch(`${API_URL}/dashboard/stats?timeline=all_time`, {
         headers: getAuthHeaders(),
+        signal: AbortSignal.timeout(STATS_TIMEOUT_MS),
       });
-      return res.ok ? res.json() : [];
+      if (!res.ok) throw new Error(`pipeline stats ${res.status}`);
+      return res.json();
     },
-    enabled: !!user,
+    retry: 1,
+    staleTime: 30_000,
+    enabled: !!user && loansCutOff,
   });
 
-  const { totalEarnings, availableBalance } = useMemo(() => {
-    let totalEarned = 0;
-    for (const e of earningsList as any[]) {
-      const status = (e.status || "").toString().toLowerCase();
-      if (status === "approved" || status === "confirmed" || status === "paid") {
-        const amt = e.net_amount ?? e.payout_amount ?? e.amount ?? 0;
-        totalEarned += Number(amt) || 0;
-      }
-    }
+  const disbursedTillDate = loansCutOff ? Number(pipeline?.allTimeDisbursed?.amount) || 0 : disbursedInList;
+  const figuresLoading = loansLoading || (loansCutOff && pipelineLoading);
+  const figuresError = loansError || (loansCutOff && pipelineError);
 
-    const userPayouts = (payoutsList as any[]).filter((p) => {
-      const pUid = p.user_id?.toString();
-      const pDid = p.dsa_id?.toString();
-      return userId && (pUid === userId || pDid === userId);
+  // "On the road": where every lead stands right now (not a date range).
+  const roadStats = useMemo(() => {
+    const rows = loansCutOff
+      ? (pipeline?.stageBreakdown ?? [])
+      : (Array.isArray(loans) ? loans : []).map((loan) => ({ stage: loan.application_stage, count: 1 }));
+    return ROAD_STEPS.map(({ label, stages }) => ({
+      label,
+      value: rows
+        .filter((row) => stages.includes(String(row.stage).toUpperCase()))
+        .reduce((sum, row) => sum + (Number(row.count) || 0), 0),
+    }));
+  }, [loans, loansCutOff, pipeline]);
+
+  const photoUrl = !photoLoadFailed ? resolvedPhotoUrl : null;
+
+  // Commission and withdrawal metrics are available only to eligible partners.
+  const metricCards: MetricCard[] = [
+    ...(canViewPayouts ? [{
+      label: "Payout · This month",
+      // On a failed load show a dash, never a misleading ₹0.
+      amount: earningsError ? "—" : `₹${formatInr(payoutThisMonth)}`,
+      secondary: earningsError ? "Couldn't load figures" : `Till date ₹${formatInrCompact(payoutTillDate)}`,
+      loading: earningsLoading,
+      action: "Withdraw ›",
+      ariaLabel: "Payout this month",
+      onOpen: () => navigate("/payouts"),
+    }] : []),
+    {
+      label: "Disbursed · This month",
+      amount: loansError ? "—" : `₹${formatInr(disbursedThisMonth)}`,
+      secondary: figuresError ? "Couldn't load figures" : `Till date ₹${formatInrCompact(disbursedTillDate)}`,
+      loading: figuresLoading,
+      action: "View loans ›",
+      ariaLabel: "Disbursed this month",
+      onOpen: () => navigate("/loans"),
+    },
+  ];
+
+  // Every ride opens the same page the old Loans card did.
+  const openLoans = () => navigate("/loans");
+  // "Coming soon" as a number plate on chains, hanging down to the "Pick a ride" heading and no lower.
+  const showComingSoon = (ride: RideType) => {
+    const headingTop = rideSectionRef.current?.getBoundingClientRect().top ?? 0;
+    const drop = Math.max(0, Math.round(headingTop - toastTop() - plateHeight() - PLATE_GAP));
+    toast.info(`${ride.title}: coming soon`, {
+      id: "ride-coming-soon",
+      className: "plate-toast plate-hang",
+      style: { "--plate-drop": `${drop}px` } as CSSProperties,
     });
-
-    let credited = 0;
-    let pending = 0;
-    for (const p of userPayouts) {
-      const status = (p.withdrawal_status ?? p.status ?? "").toString().toLowerCase();
-      const amt = p.payout_amount ?? p.amount ?? 0;
-      const val = Number(amt) || 0;
-      const isDone = ["completed", "paid", "success", "withdrawal_paid"].includes(status);
-      const isRejected = status === "rejected" || status === "withdrawal_rejected" || status.includes("reject");
-      if (isDone) {
-        credited += val;
-      } else if (!isRejected) {
-        pending += val;
-      }
-    }
-
-    const avail = totalEarned - credited - pending;
-    const finalTotalEarned = totalEarned > 0 ? totalEarned : (dashboardStats?.myEarnings ?? 0);
-    const finalBalance = avail > 0 ? avail : (dashboardStats?.totalBalance ?? 0);
-
-    return { totalEarnings: finalTotalEarned, availableBalance: finalBalance };
-  }, [earningsList, payoutsList, userId, dashboardStats]);
-
-  const formatAmount = (n: number) =>
-    n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-  const balance = formatAmount(availableBalance);
-  const earnings = formatAmount(totalEarnings);
-
-  const disbursedMTDAmount = dashboardStats?.monthlyTracker?.disbursed?.amount ?? 0;
-  const disbursedAllTimeAmount = dashboardStats?.allTimeDisbursed?.amount ?? 0;
-  const disbursedMTD = formatAmount(disbursedMTDAmount);
-  const disbursedAllTime = formatAmount(disbursedAllTimeAmount);
-
-  const cardsMTD = dashboardStats?.cardsIssuedMTD ?? 0;
-  const cardsAllTime = dashboardStats?.cardsIssuedAllTime ?? 0;
-
-  const initials = user?.name
-    ? user.name
-      .split(" ")
-      .map((n: string) => n[0])
-      .join("")
-      .slice(0, 2)
-      .toUpperCase()
-    : "FN";
-
-  const photoUrl =
-    !photoLoadFailed ? resolvedPhotoUrl : null;
-
-  // 4 Carousel Cards mirroring Flutter main branch home_screen.dart
-  const carouselCards = [
-    {
-      id: 0,
-      gradient: "from-[#8A65FF] to-[#A78BFA]",
-      icon: HandCoins,
-      primaryTitle: "Total Earning (This Month)",
-      primaryValue: `₹${earnings}`,
-      secondaryTitle: "Current Balance",
-      secondaryValue: `₹${balance}`,
-      image: earningsIllustration,
-      onClick: () => navigate("/payouts"),
-    },
-    {
-      id: 1,
-      gradient: "from-[#0D9488] to-[#2DD4BF]",
-      icon: Landmark,
-      primaryTitle: "Loan Disbursement (MTD)",
-      primaryValue: `₹${disbursedMTD}`,
-      secondaryTitle: "Total Disbursement (Till Date)",
-      secondaryValue: `₹${disbursedAllTime}`,
-      image: balanceIllustration,
-      onClick: () => navigate("/loans"),
-    },
-    ];
-
-  // Helper for corner badge matching Flutter buildCornerBadge
-  const renderCornerBadge = (iconColorHex: string) => (
-    <div
-      className="absolute bottom-0 right-0 w-[30px] h-[30px] bg-white rounded-tl-[18px] rounded-br-[12px] shadow-[-1px_-1px_4px_rgba(0,0,0,0.08)] flex items-center justify-center pointer-events-none z-10"
-    >
-      <ChevronRight size={18} style={{ color: iconColorHex }} strokeWidth={2.5} />
-    </div>
+  };
+  const rideColumns = Array.from({ length: Math.ceil(HOME_RIDES.length / 2) }, (_, c) =>
+    HOME_RIDES.slice(c * 2, c * 2 + 2),
   );
 
+  const openRide = (ride: RideType) => {
+    if (ride.title === "New Car") navigate(NEW_CAR_LINK, { state: { from: "/dashboard", newLead: Date.now() } });
+    else if (ride.title === "Used Car") navigate("/loans", { state: { from: "/dashboard", view: "lenders" } });
+    else openLoans();
+  };
+
+  if (layout === "tablet") {
+    const tabletTitleStyle = { ...sectionTitleStyle, fontSize: "22px", letterSpacing: "-0.4px" };
+    return (
+      // The layout pads full-bleed pages by 24px from 640px up; the tablet home runs edge to edge.
+      <div className="-mx-6 -mt-6 pb-6" style={{ background: ds.page, fontFamily: dsFont }}>
+        <header className="relative z-20 rounded-b-[32px] px-[26px] pb-[26px] pt-[19px]" style={{ background: ds.band }}>
+          {/* Same decoration as the phone header, clipped on its own so the notification popup is not. */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-b-[32px]">
+            <img src={finonestMark} alt="" className="absolute inset-x-0 top-[18px] h-[calc(100%-36px)] w-full max-w-none object-contain opacity-30 blur-[5px]" />
+          </div>
+
+          <div className="relative flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => navigate("/profile")}
+              aria-label="Open profile"
+              className="flex min-w-0 flex-1 items-center gap-[18px] text-left"
+            >
+              <span
+                className="flex h-[60px] w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-full"
+                style={{ background: ds.avatar, border: `2.5px solid ${ds.avatarRing}` }}
+              >
+                <img
+                  src={photoUrl || mascotAvatar}
+                  alt=""
+                  className="h-full w-full object-cover"
+                  onError={photoUrl ? () => setPhotoLoadFailed(true) : undefined}
+                />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-medium" style={{ color: ds.slate }}>
+                  {greeting()}
+                </span>
+                <span className="mt-0.5 block truncate text-[24px] font-extrabold leading-tight tracking-[-0.5px]" style={{ color: ds.ink }}>
+                  {user?.name || "User"}
+                </span>
+              </span>
+            </button>
+            <div className="flex items-center gap-[9px]">
+              <TopBarSearch variant="tile" />
+              <NotificationBell variant="tile" />
+            </div>
+          </div>
+
+          <div className="relative mt-[22px]">
+            <MetricStack key={String(canViewPayouts)} cards={metricCards} />
+          </div>
+        </header>
+
+        <div className="px-[26px]">
+          <section ref={rideSectionRef} aria-labelledby="pick-a-ride" className="mt-6">
+            <h2 id="pick-a-ride" className="uppercase" style={tabletTitleStyle}>
+              Pick a ride to finance
+            </h2>
+            <div className="mt-[18px] grid grid-cols-3 gap-4">
+              {HOME_RIDES.map((ride) => (
+                <div key={ride.title} className="h-[182px]">
+                  <RideTypeCard ride={ride} onClick={() => openRide(ride)} onComingSoon={() => showComingSoon(ride)} variant="corner" />
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section aria-labelledby="pit-stop-tools" className="mt-[29px]">
+            <h2 id="pit-stop-tools" className="uppercase" style={tabletTitleStyle}>
+              Pit stop tools
+            </h2>
+            <div className="mt-[18px] flex items-start gap-4">
+              {PIT_STOP_TOOLS.map((tool) => (
+                <PitStopToolTile
+                  key={tool.label}
+                  label={tool.label}
+                  image={tool.image}
+                  background={tool.background}
+                  onClick={() => navigate(tool.path)}
+                />
+              ))}
+            </div>
+          </section>
+
+          <section aria-labelledby="on-the-road" className="mt-7">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="on-the-road" className="uppercase" style={tabletTitleStyle}>
+                On the road
+              </h2>
+              <button
+                type="button"
+                onClick={() => navigate("/leads-list")}
+                className="py-2 text-[14px] font-bold"
+                style={{ color: ds.tealDark }}
+              >
+                All leads ›
+              </button>
+            </div>
+            <div className="mt-3">
+              <OnTheRoadCard
+                stats={roadStats}
+                loading={figuresLoading}
+                error={figuresError}
+                onRetry={() => {
+                  void refetchLoans();
+                  if (loansCutOff) void refetchPipeline();
+                }}
+              />
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="relative w-full h-full bg-[#E2E8F0] font-sans overflow-hidden flex flex-col">
+    <div className="relative w-full h-full font-sans overflow-hidden flex flex-col" style={{ background: ds.page }}>
       <style>{`
         .no-scrollbar::-webkit-scrollbar {
           display: none;
@@ -210,323 +388,140 @@ export default function MobileDashboard() {
           -ms-overflow-style: none;
           scrollbar-width: none;
         }
-        .mobile-dash-dot {
-          transition: width 250ms ease, background-color 250ms ease;
-        }
       `}</style>
 
-      {/* Ambient Glows (Centered in the middle of the screen like Flutter) */}
-      <div
-        className="absolute top-[35%] right-[-60px] w-[500px] h-[500px] z-0 pointer-events-none opacity-85"
-        style={{
-          transform: "rotate(45deg)",
-          borderRadius: "140px",
-          background: "#DBE2FF",
-          filter: "blur(60px)",
-        }}
-      />
-      <div
-        className="absolute top-[18%] left-[-60px] w-[480px] h-[480px] z-0 pointer-events-none opacity-85"
-        style={{
-          transform: "rotate(45deg)",
-          borderRadius: "140px",
-          background: "#FFD7C2",
-          filter: "blur(70px)",
-        }}
-      />
-
       {/* Main Scroll Container */}
-      <div className="relative z-10 flex-1 flex flex-col overflow-y-auto pb-24 no-scrollbar">
-        {/* Header Greetings Bar */}
-        <div
-          onClick={() => navigate("/profile")}
-          className="flex items-center px-5 pt-4 pb-2 cursor-pointer select-none relative z-30"
+      <div className="relative z-10 flex-1 flex flex-col overflow-y-auto no-scrollbar">
+        {/* Header band: blurred Finonest mark, road-dash line, greeting and metric deck */}
+        <header
+          className="relative z-20 shrink-0 rounded-b-[32px] px-4 pb-3"
+          // Clear of the status bar / notch (the page uses viewport-fit=cover),
+          // like Flutter's `topPadding + 14`.
+          style={{ background: ds.band, paddingTop: "calc(env(safe-area-inset-top, 0px) + 14px)" }}
         >
-          <div
-            className={`w-11 h-11 rounded-full flex items-center justify-center font-bold text-white shadow-sm overflow-hidden text-base ${
-              photoUrl ? "bg-transparent" : "bg-[#FF7A45]"
-            }`}
-          >
-            {photoUrl ? (
-              <img
-                src={photoUrl}
-                alt={user?.name || "Profile"}
-                className="w-full h-full object-cover"
-                onError={() => setPhotoLoadFailed(true)}
-              />
-            ) : (
-              initials
-            )}
-          </div>
-          <div className="ml-3">
-            <p className="text-[13px] text-[#64748B] font-normal leading-tight">
-              Hi,
-            </p>
-            <h1 className="text-[17px] font-bold text-[#0F172A] leading-tight mt-0.5">
-              {user?.name || "User"}
-            </h1>
-          </div>
-        </div>
-
-        {/* 4 Cards Metrics Carousel (Layered ON TOP with z-30 and Flutter shadow) */}
-        <div className="mt-2 h-[167px] relative w-full shrink-0 z-30">
-          <div
-            ref={carouselRef}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              const cardWidth = el.clientWidth * 0.85 + 12;
-              const idx = Math.round(el.scrollLeft / cardWidth);
-              setActiveSlide(Math.max(0, Math.min(3, idx)));
-            }}
-            className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar h-full px-5 gap-3 items-center"
-          >
-            {carouselCards.map((card, index) => {
-              const IconComp = card.icon;
-              const isActive = activeSlide === index;
-
-              return (
-                <div
-                  key={card.id}
-                  onClick={card.onClick}
-                  style={{
-                    boxShadow: isActive
-                      ? "0px 22px 0px -16px rgba(15, 23, 42, 0.28)"
-                      : "0px 20px 0px -16px rgba(15, 23, 42, 0.14)",
-                  }}
-                  className={`flex-shrink-0 w-[85%] h-[142px] snap-center rounded-[12px] relative transition-all duration-300 cursor-pointer bg-gradient-to-br ${card.gradient} ${
-                    isActive ? "scale-100" : "scale-[0.94]"
-                  }`}
-                >
-                  {/* Card Illustration */}
-                  {card.image && (
-                    <div className="absolute right-0 bottom-0 h-[140px] pointer-events-none opacity-80">
-                      <img
-                        src={card.image}
-                        alt="Illustration"
-                        className="w-full h-full object-contain object-bottom right-0"
-                      />
-                    </div>
-                  )}
-
-                  {/* Card Content */}
-                  <div className="absolute inset-0 px-4 py-3 flex flex-col z-10">
-                    <div className="flex items-center gap-2.5">
-                      <div className="p-[7px] rounded-full bg-white/22 flex items-center justify-center">
-                        <IconComp size={18} className="text-white" strokeWidth={2.2} />
-                      </div>
-                      <div className="flex flex-col min-w-0 flex-1 pr-16">
-                        <span className="text-[12px] text-white/70 leading-tight truncate">
-                          {card.primaryTitle}
-                        </span>
-                        <span className="text-[19px] font-bold text-white leading-[1.1] mt-[2px] truncate">
-                          {card.primaryValue}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-auto">
-                      <div className="h-[1px] w-full bg-white/20 mb-1.5" />
-                      <div className="flex justify-between items-center">
-                        <span className="text-[12px] text-white/90 truncate">
-                          {card.secondaryTitle}
-                        </span>
-                        <span className="text-[14px] font-semibold text-white ml-2 shrink-0">
-                          {card.secondaryValue}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Carousel Dot Indicators (4 dots) */}
-        <div className="flex justify-center items-center gap-[6px] mt-1 mb-1 relative z-30">
-          {[0, 1, 2, 3].map((idx) => (
-            <div
-              key={idx}
-              className="mobile-dash-dot h-[5px] rounded-full"
+          {/* Decoration is clipped on its own so the notification popup is not. */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-b-[32px]">
+            {/* Starts below the status bar (Flutter `topPadding + 18`) so its top is never cut. */}
+            <img
+              src={finonestMark}
+              alt=""
+              className="absolute inset-x-0 w-full max-w-none object-contain opacity-30 blur-[5px]"
               style={{
-                width: activeSlide === idx ? "16px" : "6px",
-                background: activeSlide === idx ? "#475569" : "#CBD5E1",
+                top: "calc(env(safe-area-inset-top, 0px) + 18px)",
+                height: "calc(100% - env(safe-area-inset-top, 0px) - 36px)",
               }}
             />
-          ))}
-        </div>
-
-        {/* Inner Dashboard Contents - Sheet sits behind z-30 carousel with z-10 */}
-        <div
-          className="flex-1 -mt-12 pt-[48px] pb-28 px-5 relative z-10 rounded-t-[20px]"
-          style={{
-            background:
-              "linear-gradient(to bottom, #ffffff 0%, rgba(255,255,255,0.60) 25%, rgba(255,255,255,0.20) 50%, transparent 80%)",
-          }}
-        >
-          {/* Section Header */}
-          <h3 className="text-[14px] font-bold text-[#0F172A] mb-2.5">
-            Our Products
-          </h3>
-
-          {/* Category Rows Grid */}
-          <div className="mb-3.5 h-[115px]">
-            {/* Loans Card */}
-            <button
-              onClick={() => navigate("/loans")}
-              className="w-full h-full bg-[#FFF3E6] rounded-[10px] relative overflow-hidden cursor-pointer hover:opacity-95 active:scale-[0.98] transition-all pt-4 pl-4 pr-3 pb-3 flex text-left shadow-[0_4px_10px_rgba(0,0,0,0.04)]"
-            >
-              <div className="flex-1 flex flex-col justify-start">
-                <h3 className="text-[19px] font-extrabold text-[#EB6622] leading-[1.1]">
-                  Loans & Underwriting
-                </h3>
-                <p className="text-[12px] font-normal text-[#1E293B] mt-2 leading-[1.25]">
-                  Manage loan applications, approvals & disbursements
-                </p>
-              </div>
-              <div className="w-[100px] shrink-0 pointer-events-none flex items-center justify-center">
-                <img
-                  src={loansIllustration}
-                  alt="Loans"
-                  className="w-full object-contain"
-                />
-              </div>
-              {renderCornerBadge("#EB6622")}
-            </button>
+            <div
+              className="absolute inset-x-0 bottom-[64px] h-1"
+              style={{ backgroundImage: "repeating-linear-gradient(to right, rgba(11,30,54,0.08) 0 22px, transparent 22px 40px)" }}
+            />
           </div>
 
-          {/* My Tools: one panel, four equal tiles (same as Flutter _buildMyToolsSection) */}
-          <div
-            className="mt-4 mb-4 p-[14px] rounded-[24px] border border-[#FFE6D9]"
-            style={{ background: "linear-gradient(to bottom right, #FFFFFF, #FFF3EA)" }}
-          >
-            <h3 className="text-[20px] font-extrabold text-[#0B1437] leading-tight">
-              My Tools
-            </h3>
-            <p className="text-[12.5px] font-medium text-[#7A8197] mt-0.5">
-              Quick access to your financial tools
-            </p>
-
-            <div className="grid grid-cols-4 gap-2 mt-3">
-              {[
-                { icon: MaterialCarIcon, image: null, label: "Car Value", path: "/find-car-value", accent: "#1F5FE0", tint: "#E6F8EF" },
-                { icon: MaterialBankIcon, image: null, label: "Lender", path: "/find-lender", accent: "#1F5FE0", tint: "#E9F1FF" },
-                { icon: MaterialCalculateIcon, image: null, label: "EMI", path: "/tools/emi-calculator", accent: "#7A2FE0", tint: "#F1E9FF" },
-                { icon: null, image: visitingCardIcon, label: "Visiting Card", path: "/tools/visiting-card", accent: "#1F5FE0", tint: "#E9F1FF" },
-              ].map((tool) => {
-                const IconComp = tool.icon;
-                return (
-                  <button
-                    key={tool.label}
-                    onClick={() => navigate(tool.path)}
-                    aria-label={`Find My ${tool.label}`}
-                    className="relative aspect-[0.78] rounded-[16px] overflow-hidden cursor-pointer active:scale-95 transition-transform flex flex-col items-center justify-between px-1 pt-2 pb-2 text-center"
-                    style={{
-                      backgroundColor: tool.tint,
-                      border: `1px solid ${tool.accent}1A`,
-                      containerType: "inline-size",
-                    }}
-                  >
-                    <div className="flex-1 flex items-center justify-center">
-                      {tool.image ? (
-                        <img src={tool.image} alt="" className="w-10 object-contain" />
-                      ) : (
-                        IconComp && <IconComp size={36} style={{ color: tool.accent }} />
-                      )}
-                    </div>
-
-                    {/* "Find (My)" line */}
-                    <div
-                      className="flex items-center gap-0.5 whitespace-nowrap font-black text-[#0B1437] leading-[1.1]"
-                      style={{ fontSize: "min(15px, 19cqw)" }}
-                    >
-                      <span>Find</span>
-                      {/* "My" inside a magnifying lens: 24px lens + 45deg handle (30x26 box at 15px) */}
-                      <span className="relative inline-block" style={{ width: "2em", height: "1.733em" }}>
-                        <span
-                          className="absolute left-0 top-0 inline-flex items-center justify-center rounded-full bg-white/70 font-black leading-none"
-                          style={{
-                            // 24px at a 15px parent; em here is the lens's own 0.733em font, so 1.6 / 0.733
-                            width: "2.182em",
-                            height: "2.182em",
-                            border: `2px solid ${tool.accent}`,
-                            color: tool.accent,
-                            fontSize: "0.733em",
-                          }}
-                        >
-                          My
-                        </span>
-                        <span
-                          className="absolute"
-                          style={{
-                            left: "1.333em",
-                            top: "1.333em",
-                            width: "0.533em",
-                            height: "0.2em",
-                            borderRadius: 2,
-                            backgroundColor: tool.accent,
-                            transform: "rotate(45deg)",
-                            transformOrigin: "top left",
-                          }}
-                        />
-                      </span>
-                    </div>
-
-                    {/* Full name always shown on one line; font shrinks on narrow tiles */}
-                    <span
-                      className="font-semibold text-[#3A4660] whitespace-nowrap leading-tight mt-0.5 mb-1.5 pr-2"
-                      style={{ fontSize: "min(11.5px, 13cqw)" }}
-                    >
-                      {tool.label}
-                    </span>
-
-                    <div className="absolute bottom-0 right-0 w-[26px] h-[26px] bg-white rounded-tl-[16px] rounded-br-[16px] shadow-[-1px_-1px_4px_rgba(0,0,0,0.08)] flex items-center justify-center pointer-events-none">
-                      <ChevronRight size={18} style={{ color: tool.accent }} strokeWidth={2.5} />
-                    </div>
-                  </button>
-                );
-              })}
+          <div className="relative flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate("/profile")}
+              aria-label="Open profile"
+              className={`${searchOpen ? "hidden" : "flex"} min-w-0 flex-1 items-center gap-3 text-left`}
+            >
+              <span
+                className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full"
+                style={{ background: ds.avatar, border: `2.5px solid ${ds.avatarRing}` }}
+              >
+                {/* The partner's photo; our mascot when there is none or it does not load. */}
+                <img
+                  src={photoUrl || mascotAvatar}
+                  alt=""
+                  className="h-full w-full object-cover"
+                  onError={photoUrl ? () => setPhotoLoadFailed(true) : undefined}
+                />
+              </span>
+              <span className="min-w-0" style={{ fontFamily: dsFont }}>
+                <span className="block text-[12px]" style={{ color: ds.slate }}>
+                  {greeting()}
+                </span>
+                <span className="mt-0.5 block truncate text-[17px] font-extrabold" style={{ color: ds.ink }}>
+                  {user?.name || "User"}
+                </span>
+              </span>
+            </button>
+            <div className={`flex items-center gap-[9px] ${searchOpen ? "min-w-0 flex-1" : ""}`}>
+              <TopBarSearch variant="tile" fill onExpandedChange={setSearchOpen} />
+              <NotificationBell variant="tile" />
             </div>
           </div>
 
-          {/* Section Header */}
-          <h3 className="text-[14px] font-bold text-[#0F172A] mb-2.5 mt-4">
-            Latest Offers
-          </h3>
+          <div className="relative mt-[18px]">
+            <MetricStack key={String(canViewPayouts)} cards={metricCards} />
+          </div>
+        </header>
 
-          <div className="flex gap-3 overflow-x-auto no-scrollbar pb-3 mb-1">
-            {[1, 2, 3].map((item) => (
-              <div
-                key={item}
-                className="shrink-0 w-[300px] h-[120px] rounded-[10px] relative flex shadow-[0_3px_8px_rgba(0,0,0,0.06)] bg-white"
-              >
-                <img
-                  src={discountIllustration}
-                  alt="Discount Offer"
-                  className="w-full h-full object-fill rounded-[10px]"
+        <div className="flex-1 pt-5 pb-5 relative z-10">
+          {/* Pick a ride to finance: two cards per column, scrolled sideways */}
+          <section ref={rideSectionRef} aria-labelledby="pick-a-ride">
+            <h2 id="pick-a-ride" className="px-4 uppercase" style={sectionTitleStyle}>
+              Pick a ride to finance
+            </h2>
+            <div className="mt-3.5 flex h-[310px] gap-3 overflow-x-auto px-4 scroll-px-4 no-scrollbar snap-x">
+              {rideColumns.map((column) => (
+                <div key={column[0].title} className="flex w-[200px] shrink-0 snap-start flex-col gap-3">
+                  {column.map((ride) => (
+                    <div key={ride.title} className="min-h-0 flex-1">
+                      <RideTypeCard ride={ride} onClick={() => openRide(ride)} onComingSoon={() => showComingSoon(ride)} variant="corner" />
+                    </div>
+                  ))}
+                  {column.length === 1 && <div className="flex-1" aria-hidden />}
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <div className="px-4">
+            {/* Pit stop tools */}
+            <section aria-labelledby="pit-stop-tools" className="mt-7">
+              <h2 id="pit-stop-tools" className="uppercase" style={sectionTitleStyle}>
+                Pit stop tools
+              </h2>
+              <div className="mt-3.5 flex items-start gap-2">
+                {PIT_STOP_TOOLS.map((tool) => (
+                  <PitStopToolTile
+                    key={tool.label}
+                    label={tool.label}
+                    image={tool.image}
+                    background={tool.background}
+                    onClick={() => navigate(tool.path)}
+                  />
+                ))}
+              </div>
+            </section>
+
+            {/* On the road: where the partner's leads stand now */}
+            <section aria-labelledby="on-the-road" className="mt-7">
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="on-the-road" className="uppercase" style={sectionTitleStyle}>
+                  On the road
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => navigate("/leads-list")}
+                  className="py-2 text-[13px] font-bold"
+                  style={{ color: ds.tealDark, fontFamily: dsFont }}
+                >
+                  All leads ›
+                </button>
+              </div>
+              <div className="mt-3">
+                <OnTheRoadCard
+                  stats={roadStats}
+                  loading={figuresLoading}
+                  error={figuresError}
+                  onRetry={() => {
+                    void refetchLoans();
+                    if (loansCutOff) void refetchPipeline();
+                  }}
                 />
               </div>
-            ))}
-          </div>
-
-          {/* Section Header */}
-          <h3 className="text-[14px] font-bold text-[#0F172A] mb-2.5 mt-4">
-            Training video
-          </h3>
-
-          <div className="flex gap-3 overflow-x-auto no-scrollbar pb-4">
-            {[1, 2, 3].map((item) => (
-              <div
-                key={item}
-                className="shrink-0 w-[160px] h-[110px] rounded-lg relative overflow-hidden cursor-pointer shadow-[0_3px_8px_rgba(0,0,0,0.08)] bg-[#C98A2E]"
-              >
-                <div className="absolute inset-0 bg-black/20 z-10 flex items-center justify-center">
-                  <div className="w-9 h-9 rounded-full bg-white/90 flex items-center justify-center shadow-md">
-                    <PlayCircle size={22} className="text-[#C98A2E] ml-0.5" />
-                  </div>
-                </div>
-              </div>
-            ))}
+            </section>
           </div>
         </div>
       </div>

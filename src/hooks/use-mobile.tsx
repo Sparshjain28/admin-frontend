@@ -36,6 +36,22 @@ export function useIsDesktop() {
   return isDesktop;
 }
 
+const TABLET_QUERY = "(min-width: 768px) and (max-width: 1023px)";
+
+/** Tablets: wider than a phone, narrower than a laptop. */
+export function useIsTablet() {
+  const [isTablet, setIsTablet] = React.useState(() => window.matchMedia(TABLET_QUERY).matches);
+
+  React.useEffect(() => {
+    const mql = window.matchMedia(TABLET_QUERY);
+    const onChange = () => setIsTablet(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+
+  return isTablet;
+}
+
 // The desktop design is drawn on a 1440 x 1000 frame. This is how much that frame is scaled to fit
 // the window, so the dashboard and the top bar of every other page come out the same size.
 export const DESIGN_W = 1440;

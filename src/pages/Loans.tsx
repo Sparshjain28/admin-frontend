@@ -1485,6 +1485,9 @@ export function DesktopLoansWorkflow() {
 
 export default function Loans() {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  // The home's Used Car card opens the Used Car Loan page (Add New Lead + lenders) on tablets too.
+  const location = useLocation();
+  const usedCarPage = (location.state as { view?: string } | null)?.view === "lenders";
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -1492,7 +1495,7 @@ export default function Loans() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  if (isMobile) {
+  if (isMobile || usedCarPage) {
     return <MobileLoansWorkflow />;
   }
 

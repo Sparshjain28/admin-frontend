@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import React, { Suspense, lazy, useEffect, useState } from "react";
-import { isDesktopScreen, useIsDesktop } from "@/hooks/use-mobile";
+import { isDesktopScreen, useIsDesktop, useIsTablet } from "@/hooks/use-mobile";
 import { cleanupDigilocker } from "@/lib/digilockerCleanup";
 import { AuthProvider, useAuth, type AppUser } from "@/contexts/AuthContext";
 import { WEB_COOKIE_AUTH_ENABLED } from "@/lib/api";
@@ -17,6 +17,7 @@ const SSOCallback = lazy(() => import("@/pages/SSOCallback"));
 const ForgotMpin = lazy(() => import("@/pages/ForgotMpin"));
 const SetPermanentMpin = lazy(() => import("@/pages/SetPermanentMpin"));
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
+const MobileDashboard = lazy(() => import("@/components/MobileDashboard"));
 const Loans = lazy(() => import("@/pages/Loans"));
 const CreateLoan = lazy(() => import("@/pages/CreateLoan"));
 const LoanLoginDetails = lazy(() => import("@/pages/LoanLoginDetails"));
@@ -144,12 +145,17 @@ function RoleProtectedRoute({ children, allowedRoles, allowUser }: { children: R
   return <DashboardLayout>{children}</DashboardLayout>;
 }
 
-// Laptops: admin, manager and sales manager get the field app's new dashboard (to try it out).
-// Phones, tablets and the other roles keep the earlier dashboard and its redirects.
+// Laptops: admin, manager and sales manager get the field app's new dashboard (to try it out);
+// on tablets the same roles get the field app's tablet home. Phones (the phone home inside the
+// earlier dashboard) and the other roles keep the earlier dashboard and its redirects.
 const NEW_DASHBOARD_ROLES = ['admin', 'manager', 'sales_manager'];
 function DashboardHome() {
   const isDesktop = useIsDesktop();
+  const isTablet = useIsTablet();
   const { user } = useAuth();
+  if (isTablet && !isDesktop && user && NEW_DASHBOARD_ROLES.includes(user.role)) {
+    return <ProtectedRoute><MobileDashboard layout="tablet" /></ProtectedRoute>;
+  }
   return isDesktop && user && NEW_DASHBOARD_ROLES.includes(user.role) ? (
     <ProtectedRoute bare><DsaPartnerDashboard /></ProtectedRoute>
   ) : (

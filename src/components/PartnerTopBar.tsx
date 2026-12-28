@@ -250,13 +250,27 @@ function useDebounced(value: string, ms: number) {
   return debounced;
 }
 
-function TopBarSearch({ pages }: { pages: MenuItem[] }) {
+// variant "tile" (phone and tablet home): a 44px search tile that opens into the field when tapped;
+// its results line up with the right edge of the bell beside it (44px tile + 9px gap).
+// fill (phone home): the open field takes the whole row; onExpandedChange lets the home hide the
+// greeting and name meanwhile.
+export function TopBarSearch({ pages = [], variant = 'bar', fill = false, onExpandedChange }: { pages?: MenuItem[]; variant?: 'bar' | 'tile'; fill?: boolean; onExpandedChange?: (open: boolean) => void }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const ref = useDismiss(open, () => setOpen(false));
+  const tile = variant === 'tile';
+  // Tile only: whether the field is showing instead of the tile.
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => { onExpandedChange?.(expanded); }, [expanded, onExpandedChange]);
+  const ref = useDismiss(open || expanded, () => {
+    setOpen(false);
+    if (tile) {
+      setExpanded(false);
+      setText('');
+    }
+  });
   const query = useDebounced(text.trim(), 300);
   const ready = query.length >= MIN_CHARS;
   // An RC number ("RJ14 AB 1234") goes to the server without spaces or dashes, as RCs are stored.
@@ -307,6 +321,7 @@ function TopBarSearch({ pages }: { pages: MenuItem[] }) {
 
   const go = (to: string) => {
     setOpen(false);
+    setExpanded(false);
     setText('');
     navigate(to);
   };
@@ -321,6 +336,10 @@ function TopBarSearch({ pages }: { pages: MenuItem[] }) {
       else if (text.trim()) go(`/loans?search=${encodeURIComponent(text.trim())}`);
     } else if (e.key === 'Escape') {
       setOpen(false);
+      if (tile) {
+        setExpanded(false);
+        setText('');
+      }
       e.currentTarget.blur();
     }
   };
@@ -345,18 +364,37 @@ function TopBarSearch({ pages }: { pages: MenuItem[] }) {
     </div>
   );
 
+  if (tile && !expanded) {
+    return (
+      <button
+        type="button"
+        onClick={() => { setExpanded(true); setOpen(true); }}
+        aria-label="Search drafts and leads by name, mobile or RC number"
+        className="flex h-11 w-11 items-center justify-center rounded-[14px] border border-[#BAE6FD] bg-white transition-transform active:scale-95"
+      >
+        <Search size={20} className="text-[#0B1E36]" />
+      </button>
+    );
+  }
+
   return (
-    <div ref={ref} className="relative">
-      <label className={`flex h-[52px] w-[190px] items-center gap-2 rounded-full bg-white px-4 text-[15.5px] ${CHIP_SHADOW}`} style={{ color: C.muted }}>
+    <div ref={ref} className={fill && tile ? 'relative min-w-0 flex-1' : 'relative'}>
+      <label
+        className={tile
+          ? `flex h-11 ${fill ? 'w-full' : 'w-[min(300px,calc(100vw-190px))]'} items-center gap-2 rounded-[14px] border border-[#BAE6FD] bg-white px-3 text-[15px]`
+          : `flex h-[52px] w-[190px] items-center gap-2 rounded-full bg-white px-4 text-[15.5px] ${CHIP_SHADOW}`}
+        style={{ color: C.muted }}
+      >
         <Search size={16} className="shrink-0" />
         <input
           type="search"
+          autoFocus={tile}
           value={text}
           onChange={e => { setText(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder="Search"
-          aria-label="Search pages, or drafts and leads by name, mobile or RC number"
+          placeholder={tile ? 'Search leads' : 'Search'}
+          aria-label={tile ? 'Search drafts and leads by name, mobile or RC number' : 'Search pages, or drafts and leads by name, mobile or RC number'}
           role="combobox"
           aria-expanded={open && text.trim().length > 0}
           aria-controls="topbar-search-results"
@@ -366,7 +404,7 @@ function TopBarSearch({ pages }: { pages: MenuItem[] }) {
         />
       </label>
       {open && text.trim().length > 0 && (
-        <div id="topbar-search-results" role="listbox" className={panelCls} style={{ right: 0, width: 380, borderColor: C.border, maxHeight: 460, overflowY: 'auto' }}>
+        <div id="topbar-search-results" role="listbox" className={panelCls} style={{ right: tile ? -53 : 0, width: tile ? 'min(380px, calc(100vw - 32px))' : 380, borderColor: C.border, maxHeight: 460, overflowY: 'auto', top: tile ? 52 : undefined }}>
           {group('Pages', pageResults, 0)}
           {!ready ? (
             pageResults.length === 0 && <p className="px-[14px] py-3 text-[14px]" style={{ color: C.muted }}>Type at least {MIN_CHARS} letters or digits.</p>

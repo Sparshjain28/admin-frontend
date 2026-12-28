@@ -5,6 +5,17 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-28 - Phone and tablet home from the field app (37218bf + b2ee2ed)
+
+Sharad asked for the field app's new phone/tablet home here too (an exception to "admin gets laptop-only changes").
+- **Phone home** (`MobileDashboard.tsx`, replaces the Nov-27 one, shown inside the earlier Dashboard on phones): payout / disbursed cards (swipe in any direction), six ride cards incl. Other Loan (coming soon, chained number plate), pit stop tools, on the road; no mobile number under the name; Latest Offers removed. The name shown is the user's name (this portal has no firm names).
+- **Search** beside the bell (`TopBarSearch` exported with `variant="tile"`, `fill`, `onExpandedChange`): drafts and leads by name, mobile or RC; on phones it fills the row and the greeting and name step aside. Pages are still searched only in the laptop top bar.
+- **Rides:** New Car opens `/add-lead?case_type=new_car_purchase`; Used Car opens `/loans` with state `{ view: "lenders" }`, which shows the Used Car Loan page (Add New Lead + lenders) straight away (`MobileLoansWorkflow.tsx` skips its Used/New step) and on tablets too (`pages/Loans.tsx`).
+- **Tablet home** (768-1023px, `App.tsx` `DashboardHome`): only admin, manager and sales manager (the laptop new-dashboard roles); other roles keep the earlier dashboard.
+- **Bottom bar** (`MobileBottomNav.tsx`, every phone/tablet page): the field app's design (tyre menu button, bigger on tablets) with this portal's tabs kept (Accountant → /ops/leads, Loan Ops → Add Lead + /loan-ops/dashboard, Ops team → /ops/dashboard).
+- **Also:** `useIsTablet` (`use-mobile.tsx`), `isIndividualExecutiveUser` (`lib/auth.ts`, typed without `any`), plate popup CSS (`index.css`, `sonner.tsx`; laptop popups unchanged), `mobile-home/` MetricStack, RideTypeCard, PitStopToolTile, OnTheRoadCard and six images from the field app.
+- **Verify:** type check (no new errors), lint (no new errors), tests (2 old bank-subcategory failures, same as main), production build with `VITE_API_URL=/api`; local preview (staging, read-only proxy) at 390px and 834px. Not checked: Accountant / Loan Ops / Ops logins, real devices. Staging lender logos 404 (files missing on the staging server).
+
 ### 2026-12-28 - Small fixes (same as the field app, 717e9c2)
 
 - **Back / Edit keeps the step in the URL:** `backToStep()` in `AddLead.tsx` for every Back, Edit, "Credit report", "Vehicle value" and "Change lender" jump and the mobile back; a reload now opens the step on screen.

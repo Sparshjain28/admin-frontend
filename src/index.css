@@ -553,8 +553,9 @@ body {
 }
 
 /* Popup messages as a metal number plate: blue IND strip, then the embossed message.
-   Desktop only; phones and tablets keep the plain popup. */
-@media (min-width: 1024px) {
+   Desktop: every popup. Tablets and phones: only popups that ask for it (className "plate-toast",
+   sonner.tsx), such as the home screen's "coming soon". */
+@media all {
   .toaster [data-sonner-toast].plate-toast[data-styled="true"] {
     --plate-ink: #14171b;
     --plate-strip: #1b4a9c;
@@ -643,6 +644,57 @@ body {
     animation:
       plate-drop 1.5s ease-out var(--wave-delay),
       plate-wave 2.8s ease-in-out calc(1.5s + var(--wave-delay)) infinite;
+  }
+
+  /* A plate that hangs lower (home screen: down to the "Pick a ride" heading, never below it):
+     it is moved down by --plate-drop, the chains grow by the same amount, and it swings from their top.
+     Sonner's own slide-in is turned off so the plate drops once: it falls into place, then swings. */
+  .toaster [data-sonner-toast].plate-toast.plate-hang {
+    margin-top: var(--plate-drop, 0px);
+    transform: none !important;
+  }
+  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::before,
+  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::after { height: calc(84px + var(--plate-drop, 0px)); }
+  .toaster [data-sonner-toast].plate-toast.plate-hang[data-front="true"],
+  .toaster [data-sonner-toast].plate-toast.plate-hang[data-expanded="true"] {
+    transform-origin: 50% calc(-58px - var(--plate-drop, 0px));
+    animation:
+      plate-fall 0.45s ease-out,
+      plate-drop 1.5s ease-out 0.45s,
+      plate-wave 2.8s ease-in-out 1.95s infinite;
+  }
+}
+@keyframes plate-fall {
+  from { translate: 0 -120px; }
+  to { translate: 0 0; }
+}
+
+/* Phones: a smaller plate, only as wide as its text, on the right. */
+@media (max-width: 767px) {
+  .toaster [data-sonner-toast].plate-toast.plate-hang[data-styled="true"] {
+    left: auto;
+    right: 0;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 3px;
+    border-radius: 8px;
+  }
+  .toaster .plate-toast.plate-hang[data-styled="true"] [data-icon] { width: 28px; border-radius: 4px; }
+  .toaster .plate-toast.plate-hang[data-styled="true"] [data-icon] svg { width: 13px; height: 13px; }
+  .toaster .plate-toast.plate-hang[data-styled="true"] [data-icon]::after { font-size: 8px; }
+  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content] { padding: 3px 16px 3px 8px; }
+  .toaster .plate-toast.plate-hang[data-styled="true"] [data-title] { font-size: 10.5px; line-height: 1.3; }
+  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::before,
+  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::after { width: 9px; background-size: 9px 17px; }
+  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::before { left: 8px; }
+  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::after { right: 14px; }
+}
+/* Under 600px sonner's list is the screen width but starts 16px in, so the plate is pulled back by twice that. */
+@media (max-width: 600px) {
+  .toaster [data-sonner-toast].plate-toast.plate-hang[data-styled="true"] {
+    right: calc(var(--mobile-offset-left, 16px) * 2);
+    max-width: calc(100% - var(--mobile-offset-left, 16px) * 2);
   }
 }
 @keyframes plate-drop {

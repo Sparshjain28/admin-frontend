@@ -7,6 +7,29 @@ export const REJOIN_PREFERENCE_LABELS = {
 };
 export type RejoinPreference = keyof typeof REJOIN_PREFERENCE_LABELS;
 
+// The fields the check reads; a logged-in user (AppUser) fits it.
+type ExecutiveCheckUser = {
+  role?: string | null;
+  dsa_id?: unknown;
+  manager_role?: string | null;
+  reporting_to?: unknown;
+  is_individual_executive?: boolean | null;
+} | null | undefined;
+
+export function isIndividualExecutiveUser(user: ExecutiveCheckUser): boolean {
+  if (!user) return false;
+  const role = String(user.role || '').toLowerCase().trim();
+  if (role !== 'executive' && role !== 'advisor') return false;
+  if (user.dsa_id != null) return false;
+  const managerRole = String(user.manager_role || '').trim().toLowerCase().replace(/\s+/g, '_');
+  if (user.reporting_to != null && managerRole !== 'sales_manager') return false;
+  if (typeof user.is_individual_executive === 'boolean') {
+    return user.is_individual_executive;
+  }
+  // An assigned executive needs the server's full hierarchy decision.
+  return user.reporting_to === null && user.dsa_id === null;
+}
+
 export function getDashboardPath(role?: string) {
   switch (role) {
     case 'loan_operations': return '/loan-ops/dashboard';
