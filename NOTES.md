@@ -5,6 +5,13 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-28 - Phone and tablet Leads page: light design (same as the field app, 0733494)
+
+- **Phones and tablets (<1024px):** `LeadsList.tsx` picks the laptop list only from 1024px (`useIsDesktop`); tablets get the card page too, cards in two columns (`useIsTablet`).
+- **`MobileLeadsWorkflow.tsx` (this portal's own version, its filter sheet, error state and infinite scroll kept):** one light band with back, filter (dark when filters are on), "My Leads", search with the orange +, Loans/Drafts switch (active teal); filter sheet in the same colours. Cards: initials instead of the cartoon avatar from an outside image service (that link carried the customer's name), amount and a coloured status pill (now also Rework, Cancelled), the stage road (`add-lead-mobile/StageRoad.tsx`, copied from the field app), RC number · model for used cars, then lender · product and date without labels; drafts show "Draft lead" / "Saved draft" and RC · phone. Card tap still expands (Remarks, Connect with Customer, View Detail / Continue).
+- **Data:** the same `/loans`, `/leads`, `/loan-drafts` calls; no backend change. Laptop list unchanged.
+- **Verify:** no new type or lint errors (the `api.get<LoanPage>` type error and the lint counts are the same as before); local preview (staging, read-only) at 390, 834 and 1280px, filter sheet opens.
+
 ### 2026-12-28 - Drafts: a new car shows brand, model and variant (laptop and phone)
 
 - **Before:** a new car draft had a dash under Vehicle No. on the laptop, and only "New Car" on the phone card.

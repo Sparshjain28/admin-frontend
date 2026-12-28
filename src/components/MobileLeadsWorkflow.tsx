@@ -30,6 +30,8 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { STAGE_LABELS } from "@/types/applicationStages";
+import StageRoad, { draftStepToRoad, loanStageToRoad } from "@/components/add-lead-mobile/StageRoad";
+import { useIsTablet } from "@/hooks/use-mobile";
 
 type LeadsTab = "loans" | "drafts";
 
@@ -46,6 +48,8 @@ type LoanPage = { data: any[]; total: number; totalPages: number };
 export default function MobileLeadsWorkflow() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  // Tablets (768-1023px): wider band and the cards in two columns.
+  const isTablet = useIsTablet();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const activeTab: LeadsTab = requestedTab === "drafts" ? "drafts" : "loans";
@@ -256,7 +260,7 @@ export default function MobileLeadsWorkflow() {
   }, [leads, drafts, activeTab, user, searchQuery, filters.drafts.status]);
 
   const renderEmptyState = () => (
-    <div className="flex flex-col items-center justify-center py-20 px-6 text-center">
+    <div className="col-span-2 flex flex-col items-center justify-center py-20 px-6 text-center">
       <h3 className="text-xl font-bold text-slate-800 mb-2">
         No Applications Found
       </h3>
@@ -299,23 +303,42 @@ export default function MobileLeadsWorkflow() {
         bg: "bg-amber-50 border-amber-100 text-amber-600",
         label: "In Process",
       };
+    if (s.includes("REWORK"))
+      return {
+        bg: "bg-orange-50 border-orange-100 text-orange-600",
+        label: "Rework",
+      };
+    if (s.includes("CANCELLED"))
+      return {
+        bg: "bg-slate-100 border-slate-200 text-slate-500",
+        label: "Cancelled",
+      };
     return {
       bg: "bg-slate-50 border-slate-100 text-slate-500",
-      label: stage || "Submitted",
+      label: "Submitted",
     };
   };
 
+  // "₹8.00 L" for lakhs, plain rupees below a lakh; nothing when there is no amount.
+  const formatAmount = (value: unknown) => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    return n >= 100000 ? `₹${(n / 100000).toFixed(2)} L` : `₹${n.toLocaleString("en-IN")}`;
+  };
+
   return (
-    <div className="min-h-screen bg-[#F5F7FA] pb-28 font-sans overflow-x-hidden relative">
-      {/* --- HEADER --- */}
-      <div className="flex items-center justify-between px-4 pt-4 pb-4">
+    <div className="min-h-screen bg-[#F4F7FB] pb-28 font-sans overflow-x-hidden relative">
+      {/* --- HEADER, SEARCH, TABS: one light band --- */}
+      <div className={`bg-[#E2ECF8] space-y-3 ${isTablet ? "rounded-b-[32px] px-6 pt-6 pb-5" : "rounded-b-[28px] px-4 pt-4 pb-4"}`}>
+      <div className="flex items-center justify-between">
         <button
           onClick={() => navigate("/dashboard")}
-          className="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center hover:bg-indigo-700 shadow-md transition-colors"
+          aria-label="Back to dashboard"
+          className="w-11 h-11 rounded-[14px] bg-white text-[#0B1E36] flex items-center justify-center shadow-sm active:scale-95 transition-transform"
         >
           <ArrowLeft size={20} />
         </button>
-        <h1 className="text-lg font-bold text-slate-800">Leads</h1>
+        <h1 className="text-lg font-extrabold uppercase tracking-wide text-[#0B1E36]">My Leads</h1>
         <Sheet open={filtersOpen} onOpenChange={(open) => {
           if (open) setPendingFilters(activeFilters);
           setFiltersOpen(open);
@@ -324,10 +347,10 @@ export default function MobileLeadsWorkflow() {
             <button
               type="button"
               aria-label={hasActiveFilters ? "Filters (active)" : "Filters"}
-              className={`flex size-11 items-center justify-center rounded-full shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              className={`flex size-11 items-center justify-center rounded-[14px] shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2CC0D8] ${
                 hasActiveFilters
-                  ? "bg-indigo-600 text-white hover:bg-indigo-700"
-                  : "bg-indigo-50 text-indigo-600 hover:bg-indigo-100"
+                  ? "bg-[#0B1E36] text-white"
+                  : "bg-white text-[#0B1E36]"
               }`}
             >
               <Filter size={18} aria-hidden="true" />
@@ -337,7 +360,7 @@ export default function MobileLeadsWorkflow() {
             side="top"
             className="max-h-[85dvh] overflow-y-auto rounded-b-2xl border-slate-100 bg-white px-4 pb-5 pt-[calc(1rem+env(safe-area-inset-top,0px))]
               [&>button]:top-[calc(1rem+env(safe-area-inset-top,0px))] [&>button]:flex [&>button]:size-11 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-full
-              [&>button]:text-indigo-600 [&>button]:focus:ring-indigo-500 [&>button[data-state=open]]:bg-indigo-50"
+              [&>button]:text-[#0E7490] [&>button]:focus:ring-[#2CC0D8] [&>button[data-state=open]]:bg-[#E2ECF8]"
           >
             <SheetTitle className="flex min-h-11 items-center pr-12 text-slate-800">Filters</SheetTitle>
             <SheetDescription className="sr-only">Filter the leads in the current tab.</SheetDescription>
@@ -353,7 +376,7 @@ export default function MobileLeadsWorkflow() {
                 <select
                   value={pendingFilters.status}
                   onChange={(event) => setPendingFilters({ ...pendingFilters, status: event.target.value })}
-                  className="block h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-normal text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="block h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-normal text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2CC0D8]"
                 >
                   <option value="">All</option>
                   {statusOptions.map(({ value, label }) => (
@@ -367,7 +390,7 @@ export default function MobileLeadsWorkflow() {
                   <select
                     value={pendingFilters.caseType}
                     onChange={(event) => setPendingFilters({ ...pendingFilters, caseType: event.target.value })}
-                    className="block h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-normal text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    className="block h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-normal text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2CC0D8]"
                   >
                     <option value="">All Case Types</option>
                     {loanCaseTypes.map(({ value, label }) => (
@@ -380,11 +403,11 @@ export default function MobileLeadsWorkflow() {
                 <button
                   type="button"
                   onClick={() => applyFilters(emptyFilters)}
-                  className="min-h-11 flex-1 rounded-xl border border-indigo-100 bg-indigo-50 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+                  className="min-h-11 flex-1 rounded-xl border border-[#BAE6FD] bg-[#E2ECF8] text-sm font-semibold text-[#0B1E36] hover:bg-[#D3E3F5]"
                 >
                   Reset
                 </button>
-                <button type="submit" className="min-h-11 flex-1 rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700">
+                <button type="submit" className="min-h-11 flex-1 rounded-xl bg-[#0B1E36] text-sm font-semibold text-white hover:bg-[#1E293B]">
                   Apply Filters
                 </button>
               </div>
@@ -393,70 +416,63 @@ export default function MobileLeadsWorkflow() {
         </Sheet>
       </div>
 
-      {/* --- SEGMENTED TABS --- */}
-      <div className="px-4 mb-4">
-        <div className="flex gap-2 overflow-x-auto no-scrollbar py-2 border-b border-slate-200">
-          {/* Loans Tab */}
-          <button
-            type="button"
-            aria-pressed={activeTab === "loans"}
-            onClick={() => selectTab("loans")}
-            className={`flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${activeTab === "loans"
-                ? "bg-indigo-600 text-white shadow-sm"
-                : "text-slate-500 bg-white border border-slate-100"
-              }`}
-          >
-            {activeTab === "loans" && (
-              <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-            )}
-            Loans
-          </button>
-
-          {/* Drafts Tab */}
-          <button
-            type="button"
-            aria-pressed={activeTab === "drafts"}
-            onClick={() => selectTab("drafts")}
-            className={`flex items-center gap-1.5 px-5 py-2.5 rounded-full text-xs font-bold whitespace-nowrap transition-all ${activeTab === "drafts"
-                ? "bg-indigo-600 text-white shadow-sm"
-                : "text-slate-500 bg-white border border-slate-100"
-              }`}
-          >
-            {activeTab === "drafts" && (
-              <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-            )}
-            Drafts
-          </button>
-        </div>
-      </div>
-
-      {/* --- SEARCH BAR --- */}
-      <div className="px-4 mb-4 flex gap-2">
-        <div className="flex-1 bg-white border border-slate-100 rounded-xl px-3 py-2.5 flex items-center gap-2.5 shadow-sm">
-          <Search size={18} className="text-slate-400" />
+      <div className="flex gap-2">
+        <div className="flex-1 bg-white border border-[#BAE6FD] rounded-[16px] px-3.5 h-12 flex items-center gap-2.5">
+          <Search size={18} className="text-[#64748B]" />
           <input
             type="text"
             placeholder="Search by Lead Id, Name"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full text-sm outline-none text-slate-700 bg-transparent font-medium"
+            className="w-full text-sm outline-none text-[#0B1E36] placeholder:text-[#64748B] bg-transparent font-medium"
           />
         </div>
         <button
           onClick={() => navigate("/add-lead")}
-          className="w-11 h-11 shrink-0 bg-gradient-to-tr from-[#E85D04] to-[#F48C06] rounded-xl flex items-center justify-center text-white shadow-md shadow-orange-500/20 active:scale-95 transition-transform"
+          aria-label="Add new lead"
+          className="w-12 h-12 shrink-0 bg-gradient-to-tr from-[#E85D04] to-[#F48C06] rounded-[16px] flex items-center justify-center text-white shadow-md shadow-orange-500/20 active:scale-95 transition-transform"
         >
           <Plus size={22} strokeWidth={2.5} />
         </button>
       </div>
 
+      <div className="grid grid-cols-2 gap-1 bg-white rounded-[18px] p-1">
+          <button
+            type="button"
+            aria-pressed={activeTab === "loans"}
+            onClick={() => selectTab("loans")}
+            className={`flex items-center justify-center gap-2 py-2.5 rounded-[14px] text-sm font-bold transition-all ${
+              activeTab === "loans"
+                ? "bg-[#2CC0D8] text-[#0B1E36] shadow-sm"
+                : "text-[#475569]"
+            }`}
+          >
+            {activeTab !== "loans" && <List size={15} className="text-[#64748B]" />}
+            Loans
+          </button>
+          <button
+            type="button"
+            aria-pressed={activeTab === "drafts"}
+            onClick={() => selectTab("drafts")}
+            className={`flex items-center justify-center gap-2 py-2.5 rounded-[14px] text-sm font-bold transition-all ${
+              activeTab === "drafts"
+                ? "bg-[#2CC0D8] text-[#0B1E36] shadow-sm"
+                : "text-[#475569]"
+            }`}
+          >
+            {activeTab !== "drafts" && <FileText size={15} className="text-[#64748B]" />}
+            Drafts
+          </button>
+      </div>
+      </div>
+
       {/* --- CONTENT LIST --- */}
-      <div className="px-4 space-y-3">
+      <div className={isTablet ? "px-6 pt-5 grid grid-cols-2 gap-4 items-start" : "px-4 pt-4 space-y-3"}>
         {/* Loading Spinner */}
         {((activeTab === "loans" && loansLoading) ||
           (activeTab === "drafts" && (leadsLoading || draftsLoading))) && (
-            <div className="py-20 flex flex-col items-center justify-center space-y-3">
-              <div className="w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+            <div className="col-span-2 py-20 flex flex-col items-center justify-center space-y-3">
+              <div className="w-8 h-8 border-4 border-[#BAE6FD] border-t-[#0E7490] rounded-full animate-spin"></div>
               <p className="text-xs text-slate-400 font-medium">
                 Loading your files...
               </p>
@@ -465,12 +481,12 @@ export default function MobileLeadsWorkflow() {
 
         {/* --- REAL LOAN APPLICATIONS CARDS --- */}
         {activeTab === "loans" && loansError && (
-          <div className="space-y-2 py-10 text-center">
+          <div className="col-span-2 space-y-2 py-10 text-center">
             <p role="alert" className="text-sm font-semibold text-foreground">Could not load loan applications.</p>
             <button
               type="button"
               onClick={() => void refetchLoans()}
-              className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold text-indigo-600"
+              className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold text-[#0E7490]"
             >
               Try Again
             </button>
@@ -484,16 +500,16 @@ export default function MobileLeadsWorkflow() {
             : filteredLoans.map((loan) => {
               const isExpanded = expandedCardId === loan.id;
               const status = getStatusStyle(
-                loan.application_stage || "Submitted",
+                loan.application_stage || "SUBMITTED",
               );
+              const roadStage = loanStageToRoad(loan.application_stage || "Submitted");
               const initials =
                 loan.applicant_name
                   ?.split(" ")
                   .map((n: string) => n[0])
                   .join("")
                   .slice(0, 2)
-                  .toUpperCase() || "SP";
-              const avatarUrl = `https://api.dicebear.com/7.x/avataaars/svg?seed=${loan.applicant_name || "Finonest"}`;
+                  .toUpperCase() || "?";
               const { product, plan } = caseTypeLabel(loan.case_type);
               const newCar = newCarName(loan);
 
@@ -503,56 +519,68 @@ export default function MobileLeadsWorkflow() {
                   onClick={() =>
                     setExpandedCardId(isExpanded ? null : loan.id)
                   }
-                  className="bg-white rounded-2xl shadow-sm border border-slate-100/80 overflow-hidden cursor-pointer hover:shadow-md transition-shadow duration-200"
+                  className={`relative bg-white rounded-[20px] shadow-sm border overflow-hidden cursor-pointer hover:shadow-md transition-all duration-200 ${
+                    isExpanded
+                      ? "border-[#BAE6FD] ring-1 ring-[#2CC0D8]/20"
+                      : "border-[#E2E8F0]"
+                  }`}
                 >
+                  {isExpanded && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-[#2CC0D8]"
+                    />
+                  )}
                   {/* TOP ROW: Avatar + Name + Status */}
                   <div className="flex gap-3 items-center pt-3 pr-3 pl-3">
-                    <div className="w-12 h-12 rounded-full bg-[#FFCA28] border-2 border-white flex items-center justify-center text-white shrink-0 overflow-hidden shadow-sm">
-                      <img
-                        src={avatarUrl}
-                        alt={initials}
-                        className="w-11 h-11 object-cover"
-                      />
+                    <div className="w-12 h-12 rounded-full bg-[#F0B442] flex items-center justify-center text-[#0B1E36] text-sm font-extrabold shrink-0">
+                      {initials}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1 mb-0.5">
-                        <h3 className="text-sm font-bold text-slate-800 leading-tight uppercase truncate">
-                          {loan.applicant_name}
-                        </h3>
-                        <span
-                          className={`text-[9px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${status.bg}`}
-                        >
-                          {status.label}
-                        </span>
-                      </div>
+                      <h3 className="text-[15px] font-bold text-[#0B1E36] leading-tight truncate mb-0.5">
+                        {loan.applicant_name}
+                      </h3>
                       <p className={`text-[10px] font-medium text-slate-400 tracking-tight ${newCar ? "" : "truncate"}`}>
                         {newCar
                           ? `${newCar.car} ${newCar.variant}`.trim()
-                          : loan.maker_model ||
-                            loan.car_model ||
-                            loan.car_make ||
+                          : [
+                              // Used car: the RC number first, then the model.
+                              String(loan.vehicle_number || "").trim().toUpperCase(),
+                              loan.maker_model || loan.car_model || loan.car_make,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") ||
                             loan.loan_number ||
                             String(loan.id)}
                       </p>
                     </div>
+                    <div className="shrink-0 flex flex-col items-end gap-1">
+                      {formatAmount(loan.loan_amount) && (
+                        <span className="text-[15px] font-extrabold text-[#0B1E36] leading-tight">
+                          {formatAmount(loan.loan_amount)}
+                        </span>
+                      )}
+                      <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${status.bg}`}>
+                        {status.label}
+                      </span>
+                    </div>
                   </div>
 
-                  {/* FULL WIDTH: Product/Date grid */}
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-1 px-3 pt-3 pb-3 mt-2 border-t border-slate-50 text-[11px] leading-tight">
-                    <div>
-                      <p className="text-slate-400 font-medium mb-0.5">
-                        Product
-                      </p>
-                      <p className="font-bold text-slate-800 uppercase">
+                  {/* ROAD TRACKER: Current loan stage */}
+                  <StageRoad {...roadStage} />
+
+                  {/* FULL WIDTH: lender · product, date (no labels: the values say what they are) */}
+                  <div className="flex items-center justify-between gap-3 px-3 py-2.5 mt-2 border-t border-[#E2E8F0] text-[11px] leading-tight">
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#0B1E36] capitalize">
+                        {loan.bank_name || loan.financier_name || "Not assigned"}
+                        {" · "}
                         {product}
                         {plan ? ` (${plan})` : ""}
                       </p>
                     </div>
-                    <div>
-                      <p className="text-slate-400 font-medium mb-0.5">
-                        Date & Time
-                      </p>
-                      <p className="font-bold text-slate-800">
+                    <div className="shrink-0 text-right">
+                      <p className="font-bold text-[#0B1E36]">
                         {loan.created_at
                           ? new Date(loan.created_at).toLocaleDateString(
                             "en-IN",
@@ -570,27 +598,15 @@ export default function MobileLeadsWorkflow() {
                   {/* FULL WIDTH: Expandable section */}
                   {isExpanded && (
                     <div className="px-3 pt-3 pb-3 border-t border-slate-100 text-[11px] space-y-3">
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <p className="text-slate-400 font-medium mb-0.5">
-                            Lender
-                          </p>
-                          <p className="font-bold text-slate-800 uppercase">
-                            {loan.bank_name ||
-                              loan.financier_name ||
-                              "NOT ASSIGNED"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-slate-400 font-medium mb-0.5">
-                            Remarks / Comments
-                          </p>
-                          <p className="font-bold text-slate-800 truncate">
-                            {loan.remarks ||
-                              loan.comments ||
-                              "No remarks recorded"}
-                          </p>
-                        </div>
+                      <div>
+                        <p className="text-[#64748B] font-medium mb-0.5">
+                          Remarks / Comments
+                        </p>
+                        <p className="font-bold text-[#0B1E36] truncate">
+                          {loan.remarks ||
+                            loan.comments ||
+                            "No remarks recorded"}
+                        </p>
                       </div>
                       <div
                         className="flex items-center justify-between pt-1"
@@ -598,13 +614,13 @@ export default function MobileLeadsWorkflow() {
                       >
                         <a
                           href={`tel:${loan.mobile}`}
-                          className="text-xs font-bold text-indigo-600 hover:text-indigo-800 transition-colors"
+                          className="text-xs font-bold text-[#0E7490] hover:text-[#0B1E36] transition-colors"
                         >
                           Connect with Customer
                         </a>
                         <button
                           onClick={() => navigate(`/loans/${getLoanUrlId(loan)}`)}
-                          className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-[10px] font-bold shadow-sm"
+                          className="px-3 py-1 bg-[#0B1E36] hover:bg-[#1E293B] text-white rounded-full text-[10px] font-bold shadow-sm"
                         >
                           View Detail
                         </button>
@@ -620,7 +636,7 @@ export default function MobileLeadsWorkflow() {
             type="button"
             onClick={() => void fetchNextPage()}
             disabled={isFetchingNextPage}
-            className="w-full py-3 rounded-2xl border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-60"
+            className="col-span-2 w-full py-3 rounded-2xl border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-60"
           >
             {isFetchingNextPage ? "Loading..." : `Load More (${filteredLoans.length} of ${loanPages?.pages[0]?.total ?? 0})`}
           </button>
@@ -640,8 +656,7 @@ export default function MobileLeadsWorkflow() {
                   .map((n: string) => n[0])
                   .join("")
                   .slice(0, 2)
-                  .toUpperCase() || "SP";
-              const avatarUrl = `https://api.dicebear.com/7.x/avataaars/svg?seed=${draft.customer_name || "Finonest"}`;
+                  .toUpperCase() || "?";
               const newCar = newCarName(draft);
 
               return (
@@ -650,28 +665,32 @@ export default function MobileLeadsWorkflow() {
                   onClick={() =>
                     setExpandedCardId(isExpanded ? null : draft.id)
                   }
-                  className="bg-white rounded-2xl shadow-sm border border-slate-100/80 overflow-hidden cursor-pointer hover:shadow-md transition-shadow duration-200"
+                  className={`relative bg-white rounded-[20px] shadow-sm border overflow-hidden cursor-pointer hover:shadow-md transition-all duration-200 ${
+                    isExpanded
+                      ? "border-[#BAE6FD] ring-1 ring-[#2CC0D8]/20"
+                      : "border-[#E2E8F0]"
+                  }`}
                 >
+                  {isExpanded && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 left-0 w-1 bg-[#2CC0D8]"
+                    />
+                  )}
                   {/* TOP ROW: Avatar + Name + Status */}
                   <div className="flex gap-3 items-center pt-3 pr-3 pl-3">
-                    <div className="w-12 h-12 rounded-full bg-[#FFCA28] border-2 border-white flex items-center justify-center text-white shrink-0 overflow-hidden shadow-sm">
-                      <img
-                        src={avatarUrl}
-                        alt={initials}
-                        className="w-11 h-11 object-cover"
-                      />
+                    <div className="w-12 h-12 rounded-full bg-[#F0B442] flex items-center justify-center text-[#0B1E36] text-sm font-extrabold shrink-0">
+                      {initials}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1 mb-0.5">
-                        <h3 className="text-sm font-bold text-slate-800 leading-tight uppercase truncate">
-                          {draft.customer_name}
-                        </h3>
-                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-md border shrink-0 bg-amber-50 text-amber-700 border-amber-100">
-                          {draft.isLeadDraft ? "DRAFT LEAD" : "SAVED DRAFT"}
-                        </span>
-                      </div>
+                      <h3 className="text-[15px] font-bold text-[#0B1E36] leading-tight truncate mb-0.5">
+                        {draft.customer_name}
+                      </h3>
                       <p className="text-[10px] font-medium text-slate-400 tracking-tight truncate">
-                        {draft.phone}
+                        {/* Used car drafts: RC number (once entered) before the phone. */}
+                        {!newCar && draft.vehicle_number
+                          ? `${String(draft.vehicle_number).trim().toUpperCase()} · ${draft.phone}`
+                          : draft.phone}
                       </p>
                       {newCar && (
                         <p className="text-[10px] font-medium text-slate-400 tracking-tight">
@@ -679,23 +698,30 @@ export default function MobileLeadsWorkflow() {
                         </p>
                       )}
                     </div>
+                    <div className="shrink-0 flex flex-col items-end gap-1">
+                      {formatAmount(draft.amount) && (
+                        <span className="text-[15px] font-extrabold text-[#0B1E36] leading-tight">
+                          {formatAmount(draft.amount)}
+                        </span>
+                      )}
+                      <span className="px-2.5 py-0.5 rounded-full border text-[10px] font-bold bg-amber-50 border-amber-100 text-amber-600">
+                        {draft.isLeadDraft ? "Draft lead" : "Saved draft"}
+                      </span>
+                    </div>
                   </div>
 
-                  {/* FULL WIDTH: Product/Date grid */}
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-1 px-3 pt-3 pb-3 mt-2 border-t border-slate-50 text-[11px] leading-tight">
-                    <div>
-                      <p className="text-slate-400 font-medium mb-0.5">
-                        Product
-                      </p>
-                      <p className="font-bold text-slate-800 uppercase">
+                  {/* ROAD TRACKER: Current draft step */}
+                  <StageRoad {...draftStepToRoad(draft.step)} />
+
+                  {/* FULL WIDTH: product, date */}
+                  <div className="flex items-center justify-between gap-3 px-3 py-2.5 mt-2 border-t border-[#E2E8F0] text-[11px] leading-tight">
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#0B1E36] capitalize">
                         {caseTypeLabel(draft.case_type).product}
                       </p>
                     </div>
-                    <div>
-                      <p className="text-slate-400 font-medium mb-0.5">
-                        Date & Time
-                      </p>
-                      <p className="font-bold text-slate-800">
+                    <div className="shrink-0 text-right">
+                      <p className="font-bold text-[#0B1E36]">
                         {new Date(draft.updated_at).toLocaleDateString(
                           "en-IN",
                           { day: "numeric", month: "short", year: "numeric" },
@@ -707,26 +733,13 @@ export default function MobileLeadsWorkflow() {
                   {/* FULL WIDTH: Expandable section */}
                   {isExpanded && (
                     <div className="px-3 pt-3 pb-3 border-t border-slate-100 text-[11px] space-y-3">
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <p className="text-slate-400 font-medium mb-0.5">
-                            Estimated Loan
-                          </p>
-                          <p className="font-bold text-slate-800">
-                            ₹
-                            {Number(draft.amount || 0).toLocaleString(
-                              "en-IN",
-                            )}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-slate-400 font-medium mb-0.5">
-                            Remarks / Comments
-                          </p>
-                          <p className="font-bold text-slate-800 truncate">
-                            {draft.remarks || "No remarks recorded"}
-                          </p>
-                        </div>
+                      <div>
+                        <p className="text-[#64748B] font-medium mb-0.5">
+                          Remarks / Comments
+                        </p>
+                        <p className="font-bold text-[#0B1E36] truncate">
+                          {draft.remarks || "No remarks recorded"}
+                        </p>
                       </div>
                       <div
                         className="flex items-center justify-between pt-1"
@@ -734,7 +747,7 @@ export default function MobileLeadsWorkflow() {
                       >
                         <a
                           href={`tel:${draft.phone}`}
-                          className="text-xs font-bold text-indigo-600 hover:text-indigo-800 transition-colors"
+                          className="text-xs font-bold text-[#0E7490] hover:text-[#0B1E36] transition-colors"
                         >
                           Connect with Customer
                         </a>
@@ -749,7 +762,7 @@ export default function MobileLeadsWorkflow() {
                               );
                             }
                           }}
-                          className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-[10px] font-bold shadow-sm"
+                          className="px-3 py-1 bg-[#0B1E36] hover:bg-[#1E293B] text-white rounded-full text-[10px] font-bold shadow-sm"
                         >
                           Continue
                         </button>

@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import ApplicationStageModal from '@/components/ApplicationStageModal';
 import { ApplicationStage, ApplicationStageData, STAGE_LABELS, STAGE_COLORS } from '@/types/applicationStages';
 import MobileLeadsWorkflow from '@/components/MobileLeadsWorkflow';
+import { useIsDesktop } from '@/hooks/use-mobile';
 import { creatorNameOf, savedByNameOf, sourcingNameOf } from '@/lib/firmNames';
 import { caseTypeName, newCarName } from '@/lib/caseTypeRules';
 
@@ -71,15 +72,9 @@ const getLoanStageLabel = (stage: string) => {
 };
 
 export default function LeadsList() {
-  // Mobile layout detector hook
-  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
-  useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth < 768);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  return isMobile ? <MobileLeadsWorkflow /> : <DesktopLeadsList />;
+  // Phones and tablets (below 1024px) get the card list; tablets show it in two columns.
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <DesktopLeadsList /> : <MobileLeadsWorkflow />;
 }
 
 function DesktopLeadsList() {
