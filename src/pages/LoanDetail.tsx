@@ -671,8 +671,8 @@ export default function LoanDetail() {
 
   const handleReapply = () => {
     if (!loan) return;
-    sessionStorage.setItem('reapply_loan_data', JSON.stringify(loan));
-    navigate('/add-lead?reapply_loan=true&step=4');
+    sessionStorage.removeItem('reapply_loan_data');
+    navigate(`/add-lead?reapply_loan=true&reapply_loan_id=${encodeURIComponent(String(loan.id))}&step=4`);
   };
 
   const handleSavePartial = async () => {
