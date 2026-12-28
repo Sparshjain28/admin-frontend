@@ -24,11 +24,11 @@ export default function RcKpiStrip({ summary }: RcKpiStripProps) {
 
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
-      {/* 1. Credits (mapped) */}
+      {/* 1. Loan amount (payment limit) */}
       <div className="bg-white border border-slate-200 rounded-xl px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-2xs hover:border-slate-300 transition-colors">
-        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Credits (mapped)</p>
+        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Loan amount (limit)</p>
         <p className="text-lg sm:text-xl font-bold text-slate-900 tabular-nums mt-0.5 tracking-tight">
-          {formatInrExact(summary.creditsMapped)}
+          {formatInrExact(summary.loanLimit ?? summary.creditsMapped)}
         </p>
         <p className="text-[10px] text-slate-400 mt-0.5 truncate" title={creditSubtext}>
           {creditSubtext}

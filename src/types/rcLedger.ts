@@ -46,6 +46,8 @@ export interface RcContextCards {
 
 export interface RcLedgerSummary {
   creditsMapped: number;
+  /** Payment limit for the loan: the loan amount (bank credits no longer set the limit). */
+  loanLimit?: number;
   paidOut: number;
   paidCount: number;
   lockedInRequests: number;

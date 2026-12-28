@@ -17,6 +17,8 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   vi.stubEnv("VITE_WEB_COOKIE_AUTH_ENABLED", "true");
+  // jsdom has no matchMedia; the Lenders step asks it for the screen size.
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   vi.stubEnv("VITE_API_URL", legacyOrigin + "/api");
   vi.stubEnv("VITE_API_BASE_URL", legacyOrigin);
   localStorage.clear();

@@ -79,14 +79,15 @@ export default function RcPaymentReviewModal({
         const paidSoFar = Math.max(0, Number(s.paidOut || 0) - (thisIsPaid ? amt : 0));
         const otherOpen = Math.max(0, Number(s.lockedInRequests || 0) - (thisIsOpen ? amt : 0));
         const otherOpenCount = Math.max(0, Number(s.openRequestsCount || 0) - (thisIsOpen ? 1 : 0));
-        const creditRow = (Array.isArray(res.ledgerRows) ? res.ledgerRows : []).find((r: any) => r?.rowType === 'credit');
+        // The payment limit is the loan amount (bank credits no longer set it).
+        const limit = Number(s.loanLimit ?? s.creditsMapped ?? 0);
         setBalance({
-          credit: Number(s.creditsMapped || 0),
-          creditDate: creditRow?.date || null,
+          credit: limit,
+          creditDate: null,
           paidSoFar,
           otherOpen,
           otherOpenCount,
-          availableAfter: Number((Number(s.creditsMapped || 0) - paidSoFar - otherOpen - amt).toFixed(2)),
+          availableAfter: Number((limit - paidSoFar - otherOpen - amt).toFixed(2)),
         });
         setBalanceState('ready');
       } catch {
@@ -323,7 +324,7 @@ export default function RcPaymentReviewModal({
                   <div className="space-y-1 text-xs">
                     <div className="flex justify-between items-center text-slate-600">
                       <span>
-                        Credit
+                        Loan amount (limit)
                         {balance.creditDate
                           ? ` (mapped ${new Date(balance.creditDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })})`
                           : ''}
@@ -352,7 +353,7 @@ export default function RcPaymentReviewModal({
                     </div>
                     {balance.availableAfter < 0 && (
                       <p className="text-[11px] font-semibold text-rose-700">
-                        This request is over the bill limit by {inr(Math.abs(balance.availableAfter))}.
+                        This request is over the loan amount by {inr(Math.abs(balance.availableAfter))}.
                       </p>
                     )}
                   </div>

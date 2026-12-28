@@ -1,5 +1,6 @@
 import React, { useMemo, useEffect, useState } from 'react';
 import { ChevronLeft, CheckCircle, Loader2, Car, TrendingUp, CreditCard, Shield, AlertCircle } from 'lucide-react';
+import { subBlockClass } from '@/components/add-lead-mobile/subScreens';
 
 interface Props {
   rcData: any;
@@ -37,89 +38,99 @@ const parseDate = (dateStr: string) => {
   return null;
 };
 
-export default function CreditReportSummary({ rcData, fullReport, creditScore, selectedLoanId, onBack, onNext }: any) {
+/** Groups and totals of a credit report, also used by PartnerCreditReport. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- credit reports come in many shapes
+export function summarizeCredit(fullReport: any, selectedLoanId: string) {
+  const accounts = fullReport?.accounts || [];
+  const now = new Date();
+  const threeMonthsAgo = new Date();
+  threeMonthsAgo.setMonth(now.getMonth() - 3);
 
-  const metrics = useMemo(() => {
-    const accounts = fullReport?.accounts || [];
-    const now = new Date();
-    const threeMonthsAgo = new Date();
-    threeMonthsAgo.setMonth(now.getMonth() - 3);
+  const sixMonthsAgo = new Date();
+  sixMonthsAgo.setMonth(now.getMonth() - 6);
 
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(now.getMonth() - 6);
+  let securedNew = 0, unsecuredNew = 0, autoNew = 0, ccNew = 0;
+  let securedNewAmt = 0, unsecuredNewAmt = 0, autoNewAmt = 0, ccNewAmt = 0;
+  let totalOutstanding = 0, totalActive = 0, totalEMI = 0, maxSanctioned = 0;
+  let overdueCount = 0, totalOverdueAmount = 0, dpd6mCount = 0;
 
-    let securedNew = 0, unsecuredNew = 0, autoNew = 0, ccNew = 0;
-    let securedNewAmt = 0, unsecuredNewAmt = 0, autoNewAmt = 0, ccNewAmt = 0;
-    let totalOutstanding = 0, totalActive = 0, totalEMI = 0, maxSanctioned = 0;
-    let overdueCount = 0, totalOverdueAmount = 0, dpd6mCount = 0;
+  const securedLoans: any[] = [];
+  const unsecuredLoans: any[] = [];
+  const autoLoansList: any[] = [];
+  const ccLoans: any[] = [];
+  let selectedAutoLoan = null;
 
-    const securedLoans: any[] = [];
-    const unsecuredLoans: any[] = [];
-    const autoLoansList: any[] = [];
-    const ccLoans: any[] = [];
-    let selectedAutoLoan = null;
+  accounts.forEach((acc: any) => {
+    const type = (acc.account_type || '').toLowerCase().trim();
+    const isAuto = AUTO_LOAN_TYPES.some(t => t.toLowerCase() === type);
+    const isCC = CREDIT_CARD_TYPES.some(t => t.toLowerCase() === type);
+    const isSecured = SECURED_LOAN_TYPES.some(t => t.toLowerCase() === type);
+    
+    const openDate = parseDate(acc.open_date);
+    if (openDate && openDate >= threeMonthsAgo) {
+      if (isAuto) { autoNew++; autoNewAmt += acc.sanctioned_amount || 0; }
+      else if (isCC) { ccNew++; ccNewAmt += acc.sanctioned_amount || 0; }
+      else if (isSecured) { securedNew++; securedNewAmt += acc.sanctioned_amount || 0; }
+      else { unsecuredNew++; unsecuredNewAmt += acc.sanctioned_amount || 0; }
+    }
 
-    accounts.forEach((acc: any) => {
-      const type = (acc.account_type || '').toLowerCase().trim();
-      const isAuto = AUTO_LOAN_TYPES.some(t => t.toLowerCase() === type);
-      const isCC = CREDIT_CARD_TYPES.some(t => t.toLowerCase() === type);
-      const isSecured = SECURED_LOAN_TYPES.some(t => t.toLowerCase() === type);
+    // Always add auto loans to the list (active + closed)
+    if (isAuto) autoLoansList.push(acc);
+
+    const isActive = acc.account_status !== 'Closed';
+
+    if (isActive) {
+      if (isCC) ccLoans.push(acc);
+      else if (isSecured) securedLoans.push(acc);
+      else if (!isAuto) unsecuredLoans.push(acc);
       
-      const openDate = parseDate(acc.open_date);
-      if (openDate && openDate >= threeMonthsAgo) {
-        if (isAuto) { autoNew++; autoNewAmt += acc.sanctioned_amount || 0; }
-        else if (isCC) { ccNew++; ccNewAmt += acc.sanctioned_amount || 0; }
-        else if (isSecured) { securedNew++; securedNewAmt += acc.sanctioned_amount || 0; }
-        else { unsecuredNew++; unsecuredNewAmt += acc.sanctioned_amount || 0; }
+      totalOutstanding += acc.current_balance || 0;
+      totalActive++;
+      totalEMI += acc.emi_amount || 0;
+      if (acc.amount_overdue > 0) {
+        overdueCount++;
+        totalOverdueAmount += acc.amount_overdue;
       }
+    }
 
-      // Always add auto loans to the list (active + closed)
-      if (isAuto) autoLoansList.push(acc);
+    if (acc.account_number === selectedLoanId) {
+      selectedAutoLoan = acc;
+    }
 
-      const isActive = acc.account_status !== 'Closed';
+    if (acc.sanctioned_amount > maxSanctioned) maxSanctioned = acc.sanctioned_amount;
 
-      if (isActive) {
-        if (isCC) ccLoans.push(acc);
-        else if (isSecured) securedLoans.push(acc);
-        else if (!isAuto) unsecuredLoans.push(acc);
-        
-        totalOutstanding += acc.current_balance || 0;
-        totalActive++;
-        totalEMI += acc.emi_amount || 0;
-        if (acc.amount_overdue > 0) {
-          overdueCount++;
-          totalOverdueAmount += acc.amount_overdue;
-        }
-      }
+    // Check DPD in last 6m
+    const hist = acc.payment_history || [];
+    const recentHist = [...hist].sort((a, b) => (b.year - a.year) || (b.month - a.month)).slice(0, 6);
+    if (recentHist.some(h => h.days_past_due > 0)) {
+      dpd6mCount++;
+    }
+  });
 
-      if (acc.account_number === selectedLoanId) {
-        selectedAutoLoan = acc;
-      }
+  // Sort carousels by open date descending
+  securedLoans.sort((a, b) => (parseDate(b.open_date)?.getTime() || 0) - (parseDate(a.open_date)?.getTime() || 0));
+  unsecuredLoans.sort((a, b) => (parseDate(b.open_date)?.getTime() || 0) - (parseDate(a.open_date)?.getTime() || 0));
+  autoLoansList.sort((a, b) => (parseDate(b.open_date)?.getTime() || 0) - (parseDate(a.open_date)?.getTime() || 0));
+  ccLoans.sort((a, b) => (parseDate(b.open_date)?.getTime() || 0) - (parseDate(a.open_date)?.getTime() || 0));
 
-      if (acc.sanctioned_amount > maxSanctioned) maxSanctioned = acc.sanctioned_amount;
+  return {
+    securedNew, unsecuredNew, autoNew, ccNew,
+    securedNewAmt, unsecuredNewAmt, autoNewAmt, ccNewAmt,
+    totalOutstanding, totalActive, totalEMI, maxSanctioned,
+    overdueCount, totalOverdueAmount, dpd6mCount,
+    securedLoans, unsecuredLoans, autoLoansList, ccLoans, selectedAutoLoan
+  };
+}
 
-      // Check DPD in last 6m
-      const hist = acc.payment_history || [];
-      const recentHist = [...hist].sort((a, b) => (b.year - a.year) || (b.month - a.month)).slice(0, 6);
-      if (recentHist.some(h => h.days_past_due > 0)) {
-        dpd6mCount++;
-      }
-    });
+/**
+ * On mobile the page shows one sub-screen at a time (`mobileSub`: 0 credit
+ * snapshot, 1 auto loans, 2 other accounts); `mobileTop` and `mobileAction`
+ * replace the page's own back/next buttons there. Desktop is unchanged.
+ */
+export default function CreditReportSummary({ rcData, fullReport, creditScore, selectedLoanId, onBack, onNext, mobileSub, mobileTop, mobileAction }: any) {
+  const blockClass = (index: number) => (mobileSub == null ? '' : subBlockClass(index, mobileSub));
 
-    // Sort carousels by open date descending
-    securedLoans.sort((a, b) => (parseDate(b.open_date)?.getTime() || 0) - (parseDate(a.open_date)?.getTime() || 0));
-    unsecuredLoans.sort((a, b) => (parseDate(b.open_date)?.getTime() || 0) - (parseDate(a.open_date)?.getTime() || 0));
-    autoLoansList.sort((a, b) => (parseDate(b.open_date)?.getTime() || 0) - (parseDate(a.open_date)?.getTime() || 0));
-    ccLoans.sort((a, b) => (parseDate(b.open_date)?.getTime() || 0) - (parseDate(a.open_date)?.getTime() || 0));
-
-    return {
-      securedNew, unsecuredNew, autoNew, ccNew,
-      securedNewAmt, unsecuredNewAmt, autoNewAmt, ccNewAmt,
-      totalOutstanding, totalActive, totalEMI, maxSanctioned,
-      overdueCount, totalOverdueAmount, dpd6mCount,
-      securedLoans, unsecuredLoans, autoLoansList, ccLoans, selectedAutoLoan
-    };
-  }, [fullReport, selectedLoanId]);
+  const metrics = useMemo(() => summarizeCredit(fullReport, selectedLoanId), [fullReport, selectedLoanId]);
 
   const { selectedAutoLoan: _selected } = metrics;
   // If no specific loan selected, default to first auto loan in the list
@@ -179,17 +190,20 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
       
+      {mobileTop}
+
       {/* Top Header */}
-      <div className="flex items-center mb-6">
+      <div className={`flex items-center mb-6 ${mobileTop ? 'max-md:hidden' : ''}`}>
         <button onClick={onBack} className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 flex items-center justify-center mr-3 hover:bg-blue-200 transition">
           <ChevronLeft size={18} />
         </button>
       </div>
 
-      <div className="bg-gradient-to-br from-[#f8f9ff] to-[#fff5f2] dark:from-slate-900 dark:to-slate-900 rounded-3xl p-4 sm:p-6 shadow-xl border border-white/50 dark:border-slate-800 space-y-6">
+      {/* On mobile the inner cards sit straight on the page card (no second frame, so no extra side gap). */}
+      <div className="bg-gradient-to-br from-[#f8f9ff] to-[#fff5f2] dark:from-slate-900 dark:to-slate-900 rounded-3xl p-4 sm:p-6 shadow-xl border border-white/50 dark:border-slate-800 space-y-6 max-md:p-0 max-md:bg-none max-md:shadow-none max-md:border-0 max-md:rounded-none">
         
         {/* Vehicle Info Card */}
-        <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col sm:flex-row items-center gap-6">
+        <div className={`bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col sm:flex-row items-center gap-6 ${blockClass(0)}`}>
           <div className="w-32 h-20 bg-slate-100 dark:bg-slate-700 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0">
             <Car size={40} className="text-slate-400" />
           </div>
@@ -205,7 +219,7 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
         </div>
 
         {/* 2-Column Grid: Score & New Accounts */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 ${blockClass(0)}`}>
           
           {/* Credit Score Gauge */}
           <div className="bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700 flex flex-col items-center relative overflow-hidden">
@@ -286,7 +300,7 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
         </div>
 
         {/* Auto Loan Summary */}
-        <div className="bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700">
+        <div className={`bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700 ${blockClass(1)}`}>
           <h4 className="text-xs font-bold text-slate-500 mb-4">Auto Loan Summary {selectedAutoLoan ? `(${selectedAutoLoan.subscriber_name})` : ''}</h4>
           
           <div className="grid grid-cols-2 gap-y-6 gap-x-4 mb-6">
@@ -331,7 +345,7 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
 
 
         {/* Auto Loans Carousel */}
-        <div className="bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700 overflow-hidden">
+        <div className={`bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700 overflow-hidden ${blockClass(1)}`}>
           <h4 className="text-xs font-bold text-slate-500 mb-4">Auto Loan Summary <span className="font-normal">(All Accounts)</span></h4>
           <div className="flex overflow-x-auto pb-4 -mx-1 px-1 scrollbar-thin scrollbar-thumb-blue-200">
             {metrics.autoLoansList.length > 0 ? metrics.autoLoansList.map((acc, i) => (
@@ -341,7 +355,7 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
         </div>
 
         {/* Credit Cards Carousel */}
-        <div className="bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700 overflow-hidden">
+        <div className={`bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700 overflow-hidden ${blockClass(2)}`}>
           <h4 className="text-xs font-bold text-slate-500 mb-4">Credit Card Summary <span className="font-normal">(Active Accounts)</span></h4>
           <div className="flex overflow-x-auto pb-4 -mx-1 px-1 scrollbar-thin scrollbar-thumb-blue-200">
             {metrics.ccLoans.length > 0 ? metrics.ccLoans.map((acc, i) => (
@@ -351,7 +365,7 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
         </div>
 
         {/* Secured Loans Carousel */}
-        <div className="bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700 overflow-hidden">
+        <div className={`bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700 overflow-hidden ${blockClass(2)}`}>
           <h4 className="text-xs font-bold text-slate-500 mb-4">Secured Loan Summary <span className="font-normal">(Active Accounts)</span></h4>
           <div className="flex overflow-x-auto pb-4 -mx-1 px-1 scrollbar-thin scrollbar-thumb-blue-200">
             {metrics.securedLoans.length > 0 ? metrics.securedLoans.map((acc, i) => (
@@ -361,7 +375,7 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
         </div>
 
         {/* Unsecured Loans Carousel */}
-        <div className="bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700 overflow-hidden">
+        <div className={`bg-[#eef2ff] dark:bg-slate-800 rounded-2xl p-5 border border-blue-100 dark:border-slate-700 overflow-hidden ${blockClass(2)}`}>
           <h4 className="text-xs font-bold text-slate-500 mb-4">Unsecured Loan Summary <span className="font-normal">(Active Accounts)</span></h4>
           <div className="flex overflow-x-auto pb-4 -mx-1 px-1 scrollbar-thin scrollbar-thumb-blue-200">
             {metrics.unsecuredLoans.length > 0 ? metrics.unsecuredLoans.map((acc, i) => (
@@ -373,7 +387,7 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
         {/* Link Loan Finder logic moved to Step 4 */}
 
         {/* Action Button */}
-        <div className="pt-4 flex justify-between">
+        <div className={`pt-4 flex justify-between ${mobileAction ? 'max-md:hidden' : ''}`}>
           <button onClick={onBack} className="flex items-center gap-2 px-6 py-3 rounded-xl border-2 border-blue-100 text-blue-600 font-bold hover:bg-blue-50 transition">
             Back
           </button>
@@ -384,6 +398,7 @@ export default function CreditReportSummary({ rcData, fullReport, creditScore, s
             Next <ChevronLeft className="rotate-180" size={18} />
           </button>
         </div>
+        {mobileAction && <div className="md:hidden pt-2">{mobileAction}</div>}
 
       </div>
     </div>

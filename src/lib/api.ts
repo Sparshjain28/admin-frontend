@@ -125,6 +125,9 @@ const SESSION_DRAFT_KEYS = [
   'loan_draft_data',
   'reapply_loan_data',
   'current_draft_id',
+  'unsaved_lead_new',
+  'unsaved_lead_used',
+  'add_lead_opened',
 ];
 
 export function sanitizeCachedUser<T extends Record<string, any> | null | undefined>(user: T) {

@@ -25,7 +25,9 @@ import { resolveImageUrl } from "@/lib/api";
 export default function MobileLoansWorkflow() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [view, setView] = useState<"categories" | "lenders">("categories");
+  // The home's Used Car card opens the Used Car Loan view directly (state { view: "lenders" }).
+  const openedOnLenders = (location.state as { view?: string } | null)?.view === "lenders";
+  const [view, setView] = useState<"categories" | "lenders">(openedOnLenders ? "lenders" : "categories");
 
   // Fetch banks/lenders from system API
   const { data: banks = [], isLoading } = useQuery({
@@ -61,7 +63,7 @@ export default function MobileLoansWorkflow() {
       <div className="flex items-center justify-between px-6 pt-4 pb-4">
         <button
           onClick={() => {
-            if (view === "lenders") {
+            if (view === "lenders" && !openedOnLenders) {
               setView("categories");
             } else {
               navigate("/dashboard");

@@ -487,7 +487,9 @@ export async function fetchAndBuildFallbackRcLedger(
   const pddRaw = String(loan?.pdd_status || primaryFolio?.mapped_pdd_status || '').trim();
   const pddCompleted = ['completed', 'yes'].includes(pddRaw.toLowerCase());
   const reservedHoldback = 0;
-  const availableForNewRequest = Number((creditsMapped - paidOut - lockedInRequests).toFixed(2));
+  // Payment limit = loan amount (bank credits no longer set the limit).
+  const loanLimit = Number((parseFloat(loan?.loan_amount || primaryFolio?.mapped_loan_amount || 0) || 0).toFixed(2));
+  const availableForNewRequest = Number((loanLimit - paidOut - lockedInRequests).toFixed(2));
 
   const pipelines = paymentRequestsRaw.map((raw) => ({
     raw,
@@ -695,6 +697,7 @@ export async function fetchAndBuildFallbackRcLedger(
     },
     summary: {
       creditsMapped: Number(creditsMapped.toFixed(2)),
+      loanLimit,
       paidOut,
       paidCount: completedRequests.length + manualDebits.length,
       lockedInRequests,

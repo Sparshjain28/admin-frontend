@@ -369,6 +369,16 @@ export default function StandaloneCreditReports() {
     setCurrentPage(1);
   }, [activeFilters, searchTerm]);
 
+  // Escape closes the open report, unless the consent popup is open over it.
+  React.useEffect(() => {
+    if (!viewReport) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[aria-modal="true"]')) setViewReport(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [viewReport]);
+
   
   const handleBulkUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -888,7 +898,11 @@ export default function StandaloneCreditReports() {
 
       {/* View Report Modal */}
       {viewReport && (
-        <div className="fixed inset-0 bg-black/60 z-40 flex items-end md:items-center justify-center md:p-6">
+        <div
+          // Above the top bar (z-45), which would otherwise cover the close button.
+          className="fixed inset-0 bg-black/60 z-50 flex items-end md:items-center justify-center md:p-6"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setViewReport(null); }}
+        >
           <div className="bg-background w-full md:max-w-4xl lg:max-w-5xl h-[92vh] md:max-h-[90vh] overflow-y-auto md:rounded-2xl shadow-2xl rounded-t-2xl flex flex-col">
             <div className="sticky top-0 bg-background border-b border-border px-4 sm:px-6 py-4 flex items-center justify-between z-10 shrink-0">
               <div className="flex items-center gap-3">
@@ -919,7 +933,7 @@ export default function StandaloneCreditReports() {
 
       {/* New Report Panel */}
       {showPanel && (
-        <div className="fixed inset-0 bg-black/50 z-40 flex items-end md:items-center md:justify-center md:p-6">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end md:items-center md:justify-center md:p-6">
           <div className="bg-background w-full md:max-w-lg md:rounded-2xl overflow-y-auto shadow-2xl rounded-t-2xl max-h-[92vh] md:max-h-[85vh] flex flex-col">
 
             {/* Panel header */}

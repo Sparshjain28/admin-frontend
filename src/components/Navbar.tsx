@@ -395,6 +395,8 @@ interface NavbarProps {
   showExport?: boolean;
   showNotifications?: boolean;
   showProfile?: boolean;
+  // Desktop: a low title row under the top bar, which already has the bell and the profile.
+  slim?: boolean;
   navigation?: readonly BreadcrumbNavItem[];
   selectedManager?: number | null;
   onManagerChange?: (managerId: number | null) => void;
@@ -406,6 +408,7 @@ export default function Navbar({
   showExport = true,
   showNotifications = true,
   showProfile = true,
+  slim = false,
   navigation,
   selectedManager,
   onManagerChange
@@ -440,7 +443,6 @@ export default function Navbar({
     };
   }, [profileOpen]);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   // State for mobile 'More' menu
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const dashboardContext = useDashboardContextSafe();
@@ -462,18 +464,6 @@ export default function Navbar({
     },
     enabled: user?.role === 'admin',
   });
-
-  // Listen to sidebar collapse state from localStorage or context
-  React.useEffect(() => {
-    const checkSidebarState = () => {
-      const collapsed = localStorage.getItem('sidebarCollapsed') === 'true';
-      setSidebarCollapsed(collapsed);
-    };
-    checkSidebarState();
-    window.addEventListener('storage', checkSidebarState);
-    return () => window.removeEventListener('storage', checkSidebarState);
-  }, []);
-
   if (!user) return null;
 
   const initials = user.name
@@ -494,7 +484,7 @@ export default function Navbar({
     path.startsWith('/leads/');
 
   return (
-    <header className={`sticky top-0 w-full border-b border-white/20 dark:border-white/5 justify-between px-3 lg:px-5 gap-2 lg:gap-4 shrink-0 shadow-sm z-[110] bg-white dark:bg-gray-900 backdrop-blur-sm transition-all duration-300 ${
+    <header className={slim ? 'flex h-9 items-center px-[26px]' : `sticky top-0 w-full border-b border-white/20 dark:border-white/5 justify-between px-3 lg:px-5 gap-2 lg:gap-4 shrink-0 shadow-sm z-[110] bg-white dark:bg-gray-900 backdrop-blur-sm transition-all duration-300 ${
       isLeadsPage
         ? 'hidden lg:flex lg:flex-row lg:items-center lg:h-14'
         : 'flex flex-col h-24 lg:flex-row lg:items-center lg:h-14'

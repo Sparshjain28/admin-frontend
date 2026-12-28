@@ -18,6 +18,7 @@ import HierarchyCascadingFilter, { HierarchyFilterState } from '@/components/Hie
 import MultiSelectDropdown from '@/components/MultiSelectDropdown';
 import VisualDateRangePicker from '@/components/VisualDateRangePicker';
 import { assignedNameOf, creatorNameOf, sourcingNameOf } from '@/lib/firmNames';
+import { caseTypeLabel, newCarName } from '@/lib/caseTypeRules';
 
 const truncateVehicleName = (name: string) => {
   if (!name) return '—';
@@ -26,6 +27,13 @@ const truncateVehicleName = (name: string) => {
     return words.slice(0, 3).join(' ') + '...';
   }
   return name;
+};
+
+// "New Car (Purchase)" for a new car loan; every other case type is shown as it was saved.
+const caseTypeText = (caseType?: string) => {
+  const { product, plan } = caseTypeLabel(caseType);
+  if (product.toLowerCase() !== 'new car') return caseType || '—';
+  return `New Car${plan ? ` (${plan.charAt(0).toUpperCase()}${plan.slice(1)})` : ''}`;
 };
 
 const maskMobile = (m: string) => {
@@ -65,9 +73,27 @@ export function DesktopLoansWorkflow() {
   const { user } = useAuth();
 
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState(() => sessionStorage.getItem('loans_search') || '');
+  const [search, setSearch] = useState(() => {
+    const saved = sessionStorage.getItem('loans_search') || '';
+    // A search that came from a link (e.g. the top bar search) is not kept when the page is
+    // opened again without one, e.g. from the menu. A search typed here stays.
+    const fromLink = sessionStorage.getItem('loans_search_from_link');
+    if (fromLink !== null && !new URLSearchParams(window.location.search).has('search')) {
+      sessionStorage.removeItem('loans_search_from_link');
+      if (fromLink === saved) return '';
+    }
+    return saved;
+  });
   const [statusFilter, setStatusFilter] = useState<string[]>(() => {
     const val = sessionStorage.getItem('loans_status');
+    // A status that came from a link (e.g. the dashboard's Rework card) is not kept when the
+    // page is opened again without one, e.g. from the menu. A status picked by hand stays.
+    const fromLink = sessionStorage.getItem('loans_status_from_link');
+    const params = new URLSearchParams(window.location.search);
+    if (fromLink !== null && !params.has('status') && !params.has('application_stage')) {
+      sessionStorage.removeItem('loans_status_from_link');
+      if (fromLink === val) return [];
+    }
     try {
       if (val) {
         const parsed = JSON.parse(val);
@@ -195,11 +221,13 @@ export function DesktopLoansWorkflow() {
       if (urlSearch !== null) {
         setSearch(urlSearch);
         setAppliedSearch(urlSearch);
+        sessionStorage.setItem('loans_search_from_link', urlSearch);
       }
       if (urlStatus !== null) {
         const stages = urlStatus ? urlStatus.split(',').map(s => s.trim()).filter(Boolean) : [];
         setStatusFilter(stages);
         setAppliedStatusFilter(stages);
+        sessionStorage.setItem('loans_status_from_link', JSON.stringify(stages));
       }
       if (urlCaseType !== null) {
         const cases = urlCaseType ? urlCaseType.split(',').map(s => s.trim()).filter(Boolean) : [];
@@ -207,6 +235,21 @@ export function DesktopLoansWorkflow() {
         setAppliedCaseTypeFilter(cases);
       }
       setCurrentPage(1);
+    } else {
+      // Opened again with no filter in the link (e.g. from the menu while already on this page):
+      // a search or status that came from a link is dropped; one picked here stays.
+      const fromSearch = sessionStorage.getItem('loans_search_from_link');
+      if (fromSearch !== null) {
+        sessionStorage.removeItem('loans_search_from_link');
+        setSearch(current => (current === fromSearch ? '' : current));
+        setAppliedSearch(current => (current === fromSearch ? '' : current));
+      }
+      const fromStatus = sessionStorage.getItem('loans_status_from_link');
+      if (fromStatus !== null) {
+        sessionStorage.removeItem('loans_status_from_link');
+        setStatusFilter(current => (JSON.stringify(current) === fromStatus ? [] : current));
+        setAppliedStatusFilter(current => (JSON.stringify(current) === fromStatus ? [] : current));
+      }
     }
   }, [location.search]);
 
@@ -1085,7 +1128,7 @@ export function DesktopLoansWorkflow() {
                 </div>
                 <div>
                   <p className="text-xs font-medium text-muted-foreground mb-1">Case Type</p>
-                  <p className="font-medium text-foreground truncate">{loan.case_type || '—'}</p>
+                  <p className="font-medium text-foreground truncate">{caseTypeText(loan.case_type)}</p>
                 </div>
                 <div>
                   <p className="text-xs font-medium text-muted-foreground mb-1">Sourcing</p>
@@ -1233,7 +1276,7 @@ export function DesktopLoansWorkflow() {
       </Sheet>
 
       {/* Desktop Table View — only on lg+ screens */}
-      <div className="stat-card max-lg:hidden" style={{ height: 'calc(100vh - 120px)', overflowY: 'auto', overflowX: 'auto', paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 }}>
+      <div className="stat-card max-lg:hidden" style={{ height: 'calc(100vh - 226px)', overflowY: 'auto', overflowX: 'auto', paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0 }}>
         {isLoading ? (
           <div className="py-12 text-center text-muted-foreground text-sm">Loading applications…</div>
         ) : loansError ? (
@@ -1268,7 +1311,9 @@ export function DesktopLoansWorkflow() {
                 </tr>
               </thead>
               <tbody>
-                {paginatedLoans.map((loan: any) => (
+                {paginatedLoans.map((loan: any) => {
+                  const newCar = newCarName(loan);
+                  return (
                   <tr key={loan.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors group cursor-pointer" onClick={() => navigate(`/loans/${getLoanUrlId(loan)}`)}>
                     <td className="py-2.5 pr-1 pl-4 whitespace-nowrap w-[110px] min-w-[110px]">
                       <p className="font-mono text-[10px] text-primary font-semibold">{loan.loan_number || loan.id}</p>
@@ -1284,6 +1329,12 @@ export function DesktopLoansWorkflow() {
                       </p>
                     </td>
                     <td className="py-2.5 px-1 whitespace-nowrap w-[150px] min-w-[150px]">
+                      {newCar ? (
+                        <div className="max-w-[140px] whitespace-normal break-words">
+                          <p className="text-foreground text-[10px] font-medium">{newCar.car}</p>
+                          <p className="text-[9px] text-muted-foreground">{newCar.variant || '—'}</p>
+                        </div>
+                      ) : (<>
                       <div className="relative group/vehicle inline-block max-w-[140px]">
                         <p className="text-foreground text-[10px] cursor-help font-medium transition-colors hover:text-primary truncate" title={loan.model_variant_name || loan.car_variant || loan.maker_model || loan.car_model || loan.maker_name || '—'}>
                           {truncateVehicleName(loan.model_variant_name || loan.car_variant || loan.maker_model || loan.car_model || loan.maker_name)}
@@ -1293,8 +1344,9 @@ export function DesktopLoansWorkflow() {
                         </div>
                       </div>
                       <p className="text-[9px] text-muted-foreground max-w-[140px] truncate" title={loan.vehicle_number || ''}>{loan.vehicle_number || '—'}</p>
+                      </>)}
                     </td>
-                    <td className="py-2.5 px-1 text-muted-foreground whitespace-nowrap text-[10px] w-[90px] min-w-[90px] max-w-[90px] truncate" title={loan.case_type || '—'}>{loan.case_type || '—'}</td>
+                    <td className={`py-2.5 px-1 text-muted-foreground text-[10px] w-[90px] min-w-[90px] max-w-[90px] ${newCar ? '' : 'whitespace-nowrap truncate'}`} title={caseTypeText(loan.case_type)}>{caseTypeText(loan.case_type)}</td>
                     <td className="py-2.5 px-1 text-muted-foreground whitespace-nowrap text-[10px] w-[140px] min-w-[140px] max-w-[140px] truncate" title={loan.bank_name || '—'}>{loan.bank_name || '—'}</td>
                     <td className="py-2.5 px-1 whitespace-nowrap w-[145px] min-w-[145px]">
                       <p className="text-foreground text-[10px] max-w-[135px] truncate" title={assignedNameOf(loan) || sourcingNameOf(loan) || '—'}>{assignedNameOf(loan) || sourcingNameOf(loan) || '—'}</p>
@@ -1377,7 +1429,8 @@ export function DesktopLoansWorkflow() {
                       </td>
                     )}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
             {total === 0 && !isLoading && (
@@ -1450,6 +1503,9 @@ export function DesktopLoansWorkflow() {
 
 export default function Loans() {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  // The home's Used Car card opens the Used Car Loan page (Add New Lead + lenders) on tablets too.
+  const location = useLocation();
+  const usedCarPage = (location.state as { view?: string } | null)?.view === "lenders";
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -1457,7 +1513,7 @@ export default function Loans() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  if (isMobile) {
+  if (isMobile || usedCarPage) {
     return <MobileLoansWorkflow />;
   }
 

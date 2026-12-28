@@ -100,7 +100,7 @@ export default function LoanPaymentRequest() {
           0,
           Number(
             (
-              data.summary.creditsMapped -
+              Number(data.summary.loanLimit ?? data.contextCards?.vehicleAndLoan?.loanAmount ?? 0) -
               data.summary.paidOut -
               data.summary.lockedInRequests
             ).toFixed(2)

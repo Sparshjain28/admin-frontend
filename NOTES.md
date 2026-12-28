@@ -5,6 +5,119 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-28 - DSA application: the agreement's audit trail
+
+- **What:** the agreement card has View Audit Trail and Download Audit Trail next to the signed agreement, and a line that says if it is available or not received yet (only for agreements signed on SignCare). It is also in "All documents". Shown on every screen size, like the signed agreement.
+- **Files:** `src/pages/DsaApplications.tsx`.
+- **Why:** asked by Sharad.
+- **Verify:** build passes, type errors and failing tests are the same as on `main`; the card was rendered in a temporary test. Not opened in a browser.
+- **Pending:** goes to `main` with this commit, after the same change in `App-backend`. The panels may need Deploy in the hosting panel.
+
+### 2026-12-28 - Leads page band reaches the screen edges
+
+- **Bug:** from 640px (big phones, tablets) the light band of the phone/tablet Leads page had empty space on the left, right and top: the phone/tablet layout pads full-bleed pages by 24px (`sm:pl-6 sm:pt-6 sm:pr-6`).
+- **Fix:** `MobileLeadsWorkflow.tsx` cancels it on its own root (`sm:-mx-6 sm:-mt-6`). The layout is untouched, so Dashboard, Loans, Profile and the other full-bleed pages keep their padding.
+- **Verify:** local preview at 390, 700 and 834px: band at 0px left and right, no sideways scroll; laptop list unchanged. Not pushed.
+
+### 2026-12-28 - Phone and tablet Leads page: light design (same as the field app, 0733494)
+
+- **Phones and tablets (<1024px):** `LeadsList.tsx` picks the laptop list only from 1024px (`useIsDesktop`); tablets get the card page too, cards in two columns (`useIsTablet`).
+- **`MobileLeadsWorkflow.tsx` (this portal's own version, its filter sheet, error state and infinite scroll kept):** one light band with back, filter (dark when filters are on), "My Leads", search with the orange +, Loans/Drafts switch (active teal); filter sheet in the same colours. Cards: initials instead of the cartoon avatar from an outside image service (that link carried the customer's name), amount and a coloured status pill (now also Rework, Cancelled), the stage road (`add-lead-mobile/StageRoad.tsx`, copied from the field app), RC number · model for used cars, then lender · product and date without labels; drafts show "Draft lead" / "Saved draft" and RC · phone. Card tap still expands (Remarks, Connect with Customer, View Detail / Continue).
+- **Data:** the same `/loans`, `/leads`, `/loan-drafts` calls; no backend change. Laptop list unchanged.
+- **Verify:** no new type or lint errors (the `api.get<LoanPage>` type error and the lint counts are the same as before); local preview (staging, read-only) at 390, 834 and 1280px, filter sheet opens.
+
+### 2026-12-28 - Drafts: a new car shows brand, model and variant (laptop and phone)
+
+- **Before:** a new car draft had a dash under Vehicle No. on the laptop, and only "New Car" on the phone card.
+- **Now:** laptop Pending Leads: brand + model with the variant under it, in place of the vehicle number. Phone Drafts tab: the same in one line under the mobile number. A draft saved before the car was picked keeps the dash. Used car drafts are unchanged.
+- **Files:** `src/pages/LeadsList.tsx` (laptop table), `src/components/MobileLeadsWorkflow.tsx` (Drafts tab); both use the existing `newCarName`. Same change in the field app.
+- **Needs the backend first:** `GET /leads` with `maker_name`, `maker_model`, `model_variant_name` (App-backend `0053a84`, pushed to `staging` and `main` on 2026-12-28; not checked whether it is deployed). Without it nothing breaks, the dash stays.
+- **Why:** asked by Sharad.
+- **Verify:** types (76) and lint (21) same as before, tests 191 pass (same 2 old bank-subcategory failures), production build OK. Production build opened as admin with the new backend code's own answer (made-up leads, one with a very long name) at 1440 and 390px. Not checked: a real login, the live list, a real phone.
+- **Pending:** Pushed to `main` on 2026-12-28 (Sharad's yes). Tablet cards of the Pending Leads page still show "Reg. Number" with a dash. A draft saved from the Create Loan page (`loan_drafts`) shows no car on the phone.
+
+### 2026-12-28 - Laptop: Payouts, Account Payments and Loan Detail > Credit popups open above the top bar
+
+- **Bug:** a wrapper around these popups kept them on a low layer, so the top bar (z-45) stayed on top of them, whatever their own z-index was. The consent popup was also cut to the size of its card.
+- **Now (laptop only, phones and tablets unchanged):** the wrappers no longer do that, so the popups cover the whole screen and the top bar. Only CSS classes changed, no payout or payment logic.
+- **Files:** `src/pages/PayoutManagement.tsx` (`lg:isolation-auto` on the page, card blur removed), `src/pages/LoanDetail/CreditTab.tsx` (blur only below laptop size), `src/components/ConsentModal.tsx` (`!mt-0`: the report box pushed the popup 16px down), `src/pages/AccountPayments.tsx` (`lg:z-auto`).
+- **Rule for later:** `isolate`, `backdrop-blur`, `transform` or `relative z-…` on a page wrapper traps every popup inside it. Avoid them on laptop, or use `createPortal`.
+- **Why:** asked by Sharad after the Credit Reports popup fix.
+- **Verify:** type errors (76) and lint same as before, tests 177 pass (same 2 old bank-subcategory failures), production build OK. Opened as admin with made-up data at 1440x700: "Delete All" in Account Payments and the consent popup cover the whole screen and close; before the fix the top bar was above Delete All. Not checked: a real login, phones, the sales and ops portals, the other Payouts and Account Payments popups one by one (their layer was measured). Pushed to `main` on 2026-12-28.
+
+### 2026-12-28 - Pending Leads (laptop drafts): Case Type is shown
+
+- **Before:** the laptop draft list had no case type, so a new car draft was only a dash under Vehicle No.
+- **Now:** a Case Type column: "New Car (Purchase)", "Used Car (Purchase)", "Used Car (Refinance)", "Used Car (BT/Top-up)", the same words for every spelling it is saved in. Another type is shown as saved, a missing one as a dash. Below 1280px it sits under the vehicle number instead, because a column pushed "Continue" off the screen.
+- **Files:** `src/pages/LeadsList.tsx` (laptop table only), `src/lib/caseTypeRules.ts` (`caseTypeName`, with tests). No backend change: `/leads` already sends the case type. Same change in the field app.
+- **Why:** asked by Sharad.
+- **Verify:** types (76) and lint (15) same as before, tests 191 pass (same 2 old bank-subcategory failures), production build OK. Production build opened as admin with made-up drafts at 1024, 1280 and 1440px (at 1024px the table scrolls sideways a little, as it did before). Not checked: a real login, the live list.
+- **Pending:** Pushed to `main` on 2026-12-28 (Sharad's yes). Tablet cards of this page have no case type. (Brand, model and variant in the drafts: done, see the "Drafts: a new car shows brand, model and variant" entry.)
+
+### 2026-12-28 - Credit Reports (laptop): the report popup closes again
+
+- **Bug:** the close button (X) of the Credit Report popup did nothing. The popup was on layer 40 and the new top bar is on layer 45, so the bar covered the button and took the click. On short screens the back arrow of New Report was covered too. Clicking outside never closed the report; that was not built.
+- **Now:** both popups are above the top bar (z-50). The report also closes on a click outside it or Escape (not while the consent popup is open over it). New Report still ignores outside clicks, so typed details are not lost.
+- **Files:** `src/pages/StandaloneCreditReports.tsx`. No backend change. Same fix in the field app.
+- **Why:** reported by Sharad.
+- **Verify:** type errors (76) and lint same as before, tests 177 pass (same 2 old bank-subcategory failures), production build OK. Production build opened as admin with made-up data at 1440x904 and 1440x700: X, outside click and Escape close the report. Not checked: a real login, the sales and ops portals, phones.
+- **Pending then, fixed the same day (see the "popups open above the top bar" entry):** other popups also open under the top bar, because a wrapper around them traps them: Payouts (`PayoutManagement.tsx`: `isolate` on the page, `lg:backdrop-blur-md` on the card), Account Payments (`AccountPayments.tsx`: `z-10` on the page) and the consent popup in Loan Detail > Credit (`LoanDetail/CreditTab.tsx`: `backdrop-blur-md`, read in code only). Not committed.
+
+### 2026-12-28 - New car leads: right product, and brand + model + variant in the listing (same as the field app)
+
+- **Phone Leads page:** the Product line was "USED CAR" for every lead (it read `product_type`, which the server never sends). It comes from the saved case type now, in Loans and Drafts.
+- **Listing (new car loans only):** laptop loans table: brand + model with the full variant under it, Case Type "New Car (Purchase)" instead of `new_car_purchase` (also on the tablet cards). Phone card: brand, model and variant. Used car rows are unchanged.
+- **Files:** `src/lib/caseTypeRules.ts` (`caseTypeLabel`, `newCarName`, with tests; same file as the field app), `src/pages/Loans.tsx`, `src/components/MobileLeadsWorkflow.tsx`.
+- **Where:** worktree `Websites/admin-frontend-newcar-listing`, branch `feat/newcar-listing`, on `37078fb`.
+- **Why:** asked by Sharad.
+- **Verify:** type errors (76) and lint same as `main`, tests 177 pass (same 2 old bank-subcategory failures), production build OK. Opened at 1440px and 390px with a fake backend (made-up rows). Not checked: a real admin / sales / ops login, tablet cards. Pushed to `main` on 2026-12-28 (Sharad's yes).
+- **Not included:** the Ops leads page (`OperationsLeads.tsx`) and the Excel export.
+
+### 2026-12-28 - Phone and tablet home from the field app (37218bf + b2ee2ed)
+
+Sharad asked for the field app's new phone/tablet home here too (an exception to "admin gets laptop-only changes").
+- **Phone home** (`MobileDashboard.tsx`, replaces the Nov-27 one, shown inside the earlier Dashboard on phones): payout / disbursed cards (swipe in any direction), six ride cards incl. Other Loan (coming soon, chained number plate), pit stop tools, on the road; no mobile number under the name; Latest Offers removed. The name shown is the user's name (this portal has no firm names).
+- **Search** beside the bell (`TopBarSearch` exported with `variant="tile"`, `fill`, `onExpandedChange`): drafts and leads by name, mobile or RC; on phones it fills the row and the greeting and name step aside. Pages are still searched only in the laptop top bar.
+- **Rides:** New Car opens `/add-lead?case_type=new_car_purchase`; Used Car opens `/loans` with state `{ view: "lenders" }`, which shows the Used Car Loan page (Add New Lead + lenders) straight away (`MobileLoansWorkflow.tsx` skips its Used/New step) and on tablets too (`pages/Loans.tsx`).
+- **Tablet home** (768-1023px, `App.tsx` `DashboardHome`): only admin, manager and sales manager (the laptop new-dashboard roles); other roles keep the earlier dashboard.
+- **Bottom bar** (`MobileBottomNav.tsx`, every phone/tablet page): the field app's design (tyre menu button, bigger on tablets) with this portal's tabs kept (Accountant → /ops/leads, Loan Ops → Add Lead + /loan-ops/dashboard, Ops team → /ops/dashboard).
+- **Also:** `useIsTablet` (`use-mobile.tsx`), `isIndividualExecutiveUser` (`lib/auth.ts`, typed without `any`), plate popup CSS (`index.css`, `sonner.tsx`; laptop popups unchanged), `mobile-home/` MetricStack, RideTypeCard, PitStopToolTile, OnTheRoadCard and six images from the field app.
+- **Verify:** type check (no new errors), lint (no new errors), tests (2 old bank-subcategory failures, same as main), production build with `VITE_API_URL=/api`; local preview (staging, read-only proxy) at 390px and 834px. Not checked: Accountant / Loan Ops / Ops logins, real devices. Staging lender logos 404 (files missing on the staging server).
+
+### 2026-12-28 - Small fixes (same as the field app, 717e9c2)
+
+- **Back / Edit keeps the step in the URL:** `backToStep()` in `AddLead.tsx` for every Back, Edit, "Credit report", "Vehicle value" and "Change lender" jump and the mobile back; a reload now opens the step on screen.
+- **Debug logs removed:** the five `console.log("[RC-SOURCE] …")` calls in the laptop `AddLead.tsx` (vehicle maker, model, owner name in the browser console). The phone / new car form in `design-before/` still has its own.
+- **Trend note:** the dashboard "Disbursal trend" subtitle says how many disbursed loans have no disbursal date and are not on the graph.
+- **Verify:** type errors 76 as before (none in these files), lint same, tests 163 pass (same 2 old failures), build passes with no source maps. Not seen on screen.
+- **Pending:** pushed to `main` on 2026-12-28 (Sharad asked).
+
+### 2026-12-26 - Used car Add Lead and dashboard graph fixes (same as the field app)
+
+- **What (laptop only):**
+  - After the credit report consent (OTP, cached report or consent already given) the form goes straight to step 2 (vehicle details); "Submit Lead" is no longer needed twice. Without the RC it stays on step 1 for the RC photos.
+  - "Existing auto loans" list no longer shown on step 1.
+  - Left "Customer verification" panel is only as tall as its content (no spread-out rows).
+  - Customer profile step: fields three a row; "Check before continuing" notice removed.
+  - Dashboard "Disbursal trend": pointing at a month shows its total, amount disbursed that month and loan count; latest month by default; the fixed "₹0.0 L" label is gone.
+- **Files:** `src/pages/AddLead.tsx`, `src/components/CustomerVerificationAside.tsx`, `src/pages/DsaPartnerDashboard.tsx` (taken from the field app commits 2924672 and 232edf8).
+- **Not taken:** the field app's Loan Documents list hiding for DSA / BM / TL / Executive (those roles do not use this portal).
+- **Verify:** type errors same as before (76, none in these files), lint same, tests 163 pass (same 2 old failures in bankSubcategories), build passes with no source maps. Seen locally as Admin: graph hover (Oct), step 1 panel. OTP flow not run end to end.
+- **Pending:** pushed to `main` on 2026-12-26 (Sharad asked). Not checked live after deploy, nor with Sales Manager, Manager or Loan Ops logins.
+
+### 2026-12-26 - Laptop redesign from the field app (top bar, used car Add Lead, dashboard look)
+
+- **What (laptops and desktops, 1024px and up only):**
+  - **Top bar** replaces the sidebar: the same menu and the same role, permission and page-access rules (`useNavItems` in `DashboardLayout.tsx`, now the one place for the menu). The first 4 headings are tabs, the rest go into **More** with their headings. The profile menu keeps the role switch. The logo goes to the user's own dashboard.
+  - **Search box** in the top bar finds the menu's pages (from 2 letters), and drafts and leads (from 3).
+  - **Used car Add Lead:** "Choose a loan product", then the field app's new steps (customer verification, credit report, lenders with approval chance, documents). **Loan Ops** must pick the sourcing member in the "map this lead to someone else" panel of step 1 (list from `/users/my-team/hierarchy`, as before); other staff can still map a lead to someone.
+  - **Dashboard (admin, manager, sales manager):** the field app's new dashboard (`DsaPartnerDashboard`), with the data the API gives these roles, to try it out. The earlier dashboard with its charts and manager filter stays on phones and tablets; Sharad decides later what to keep.
+- **Not changed on purpose:** phones and tablets keep the sidebar and the earlier pages (`src/design-before/`, admin's own versions). New car keeps the earlier form on every screen. Ops, Loan Ops and Accountant dashboards are as before.
+- **Files:** new `PartnerTopBar`, `Partner*` step components, `ChooseLoanProduct`, `design-before/*`, helpers from `web_app` (`approvalChance`, `caseTypeRules`, `vehicleEligibility`, `existingObligations`, `unsavedLead`); changed `App.tsx` (`AddLeadRoute`, `LoanTypeRoute`), `DashboardLayout.tsx`, `AddLead.tsx`, `LinkLoanFinderStep.tsx` (keeps the wait-for-login rule), `Dashboard.tsx`, `Navbar`, `NotificationBell`, `ConsentModal`, `sonner`, `use-mobile`, `index.css`, small link fixes in `LeadsList`, `LeadDetail`, `Loans`. Two tests got a screen-size stub.
+- **Why:** asked by Sharad: the field app's laptop redesign in the admin panel too, desktop only, without the new car UI.
+- **Verify:** on `main` `264e807`: build passes, no source maps; type errors 73 before, 76 now (the 3 extra are in the field app's own Lenders step file, same there); lint same as before on changed files; tests 163 pass, the same 2 fail as on `main`. Opened locally on the staging server as Admin: top bar, More, page search, Choose product, used car step 1, new car old form, new dashboard (trend and PDD cards wait on `/api/dashboard/stats`, which fails on staging); phone size shows the earlier pages. Not checked: Loan Ops, Sales and Manager logins, steps 2 to 7 with a real customer, tablets.
+- **Pending:** pushed to `main` on 2026-12-26, asked by Sharad (on top of `b4585ab`; also on branch `feat/laptop-redesign`). Not yet checked with Sales Manager, Ops or Loan Ops logins, nor live after deploy. Sharad decides later whether the new dashboard stays. Staging `/api/dashboard/stats` returns 500 (backend, also without this change).
+
 ### 2026-12-25 - Firm DSAs: the firm's name in the applications list, leads and loans
 
 - **What:** the DSA applications list shows the firm with the applicant under it, and its search finds a firm by name. Lead and loan lists and details and the operations list show the firm as creator, sourcing person and assigned person. Without the new backend fields everything looks as before.

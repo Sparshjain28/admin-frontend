@@ -196,7 +196,7 @@ export default function RcBillLedgerTable({
                     )}
                   </td>
                   <td className="py-2 px-3 text-right tabular-nums align-top font-bold text-slate-900 border-r border-slate-300">
-                    {formatInrExact(summary.creditsMapped)}
+                    {formatInrExact(summary.loanLimit ?? summary.creditsMapped)}
                   </td>
                   <td className="py-2 px-3 text-right tabular-nums align-top font-bold text-slate-900 border-r border-slate-300">
                     {formatInrExact(summary.availableForNewRequest)}

@@ -455,14 +455,10 @@ export default function RaisePaymentRequestModal({
     return Number.isFinite(n) && n > 0 ? n : 0;
   }, [amount]);
 
-  const creditsMapped = Math.max(0, Number(summary.creditsMapped || 0));
+  // The payment limit is the loan amount minus what is already paid or locked (bank credits no longer set it).
   const availableOnBill = Math.max(0, Number(summary.availableForNewRequest || 0));
   const availableAfter = availableOnBill - parsedAmount;
-  const hasMappedCredit = creditsMapped > 0;
-  const maxAllowedPreMap = Number(contextCards.vehicleAndLoan.loanAmount || Infinity);
-  const exceedsLimit = hasMappedCredit
-    ? parsedAmount > availableOnBill + 0.009
-    : parsedAmount > maxAllowedPreMap + 0.009;
+  const exceedsLimit = parsedAmount > availableOnBill + 0.009;
 
   const expectedBeneficiaryName = useMemo(() => {
     if (selectedPurpose === 'LOAN CLOSURE') {
@@ -743,9 +739,7 @@ export default function RaisePaymentRequestModal({
     }
     if (exceedsLimit) {
       toast.error(
-        hasMappedCredit
-          ? `Request exceeds available bill limit (${formatInrExact(availableOnBill)}).`
-          : 'Request amount exceeds sanctioned loan amount.'
+        `Request exceeds the loan amount still available (${formatInrExact(availableOnBill)}).`
       );
       return;
     }
@@ -925,11 +919,7 @@ export default function RaisePaymentRequestModal({
               <span className="text-slate-600">Available after</span>
               <span
                 className={`font-bold tabular-nums ${
-                  hasMappedCredit
-                    ? availableAfter >= 0
-                      ? 'text-emerald-700'
-                      : 'text-rose-700'
-                    : 'text-slate-800'
+                  availableAfter >= 0 ? 'text-emerald-700' : 'text-rose-700'
                 }`}
               >
                 {formatInrExact(availableAfter)}
