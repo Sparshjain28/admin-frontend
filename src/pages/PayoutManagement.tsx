@@ -2570,7 +2570,7 @@ toast.error("Failed to export data to Excel.");
     }
 
     return (
-        <div className="animate-fade-in pb-16 min-h-screen relative isolate overflow-x-clip">
+        <div className="animate-fade-in pb-16 min-h-screen relative isolate lg:isolation-auto overflow-x-clip">
             {/* Flutter ambient glow: rotated blurred peach -> lavender -> mint blob (mobile / tablet only) */}
             <div
                 aria-hidden="true"
@@ -2707,7 +2707,7 @@ toast.error("Failed to export data to Excel.");
 
             {/* Content Panel below */}
             <div className="px-2.5 sm:px-0">
-                <div className="bg-transparent dark:bg-transparent lg:bg-white/80 lg:dark:bg-slate-900/60 lg:backdrop-blur-md rounded-2xl px-1 sm:px-5 py-0 sm:py-5 border border-transparent lg:border-gray-200/50 lg:dark:border-slate-800/80 shadow-none lg:shadow-md min-h-[400px]">
+                <div className="bg-transparent dark:bg-transparent lg:bg-white/80 lg:dark:bg-slate-900/60 rounded-2xl px-1 sm:px-5 py-0 sm:py-5 border border-transparent lg:border-gray-200/50 lg:dark:border-slate-800/80 shadow-none lg:shadow-md min-h-[400px]">
                 
                 {/* ================================= REWARD TAB ================================= */}
                 {activeTab === 'reward' && (

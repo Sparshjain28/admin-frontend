@@ -5,6 +5,24 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-28 - Laptop: Payouts, Account Payments and Loan Detail > Credit popups open above the top bar
+
+- **Bug:** a wrapper around these popups kept them on a low layer, so the top bar (z-45) stayed on top of them, whatever their own z-index was. The consent popup was also cut to the size of its card.
+- **Now (laptop only, phones and tablets unchanged):** the wrappers no longer do that, so the popups cover the whole screen and the top bar. Only CSS classes changed, no payout or payment logic.
+- **Files:** `src/pages/PayoutManagement.tsx` (`lg:isolation-auto` on the page, card blur removed), `src/pages/LoanDetail/CreditTab.tsx` (blur only below laptop size), `src/components/ConsentModal.tsx` (`!mt-0`: the report box pushed the popup 16px down), `src/pages/AccountPayments.tsx` (`lg:z-auto`).
+- **Rule for later:** `isolate`, `backdrop-blur`, `transform` or `relative z-…` on a page wrapper traps every popup inside it. Avoid them on laptop, or use `createPortal`.
+- **Why:** asked by Sharad after the Credit Reports popup fix.
+- **Verify:** type errors (76) and lint same as before, tests 177 pass (same 2 old bank-subcategory failures), production build OK. Opened as admin with made-up data at 1440x700: "Delete All" in Account Payments and the consent popup cover the whole screen and close; before the fix the top bar was above Delete All. Not checked: a real login, phones, the sales and ops portals, the other Payouts and Account Payments popups one by one (their layer was measured). Committed, not pushed yet.
+
+### 2026-12-28 - Credit Reports (laptop): the report popup closes again
+
+- **Bug:** the close button (X) of the Credit Report popup did nothing. The popup was on layer 40 and the new top bar is on layer 45, so the bar covered the button and took the click. On short screens the back arrow of New Report was covered too. Clicking outside never closed the report; that was not built.
+- **Now:** both popups are above the top bar (z-50). The report also closes on a click outside it or Escape (not while the consent popup is open over it). New Report still ignores outside clicks, so typed details are not lost.
+- **Files:** `src/pages/StandaloneCreditReports.tsx`. No backend change. Same fix in the field app.
+- **Why:** reported by Sharad.
+- **Verify:** type errors (76) and lint same as before, tests 177 pass (same 2 old bank-subcategory failures), production build OK. Production build opened as admin with made-up data at 1440x904 and 1440x700: X, outside click and Escape close the report. Not checked: a real login, the sales and ops portals, phones.
+- **Pending then, fixed the same day (see the "popups open above the top bar" entry):** other popups also open under the top bar, because a wrapper around them traps them: Payouts (`PayoutManagement.tsx`: `isolate` on the page, `lg:backdrop-blur-md` on the card), Account Payments (`AccountPayments.tsx`: `z-10` on the page) and the consent popup in Loan Detail > Credit (`LoanDetail/CreditTab.tsx`: `backdrop-blur-md`, read in code only). Not committed.
+
 ### 2026-12-28 - New car leads: right product, and brand + model + variant in the listing (same as the field app)
 
 - **Phone Leads page:** the Product line was "USED CAR" for every lead (it read `product_type`, which the server never sends). It comes from the saved case type now, in Loans and Drafts.

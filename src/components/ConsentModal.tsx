@@ -182,7 +182,7 @@ function PartnerConsentModal({ isOpen, onClose, onSuccess, mobile, pan, associat
 
   if (consentMode === 'OTP') {
     return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+      <div className="fixed inset-0 z-[100] !mt-0 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
         <div role="dialog" aria-modal="true" aria-label="Customer verification code" className="relative w-full max-w-[400px] rounded-[28px] bg-white shadow-xl animate-in fade-in zoom-in duration-200">
           {!otpBusy && (
             <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 z-10 rounded-full p-1.5 text-[#696A67] hover:bg-[#F7F7F5]">
@@ -217,7 +217,7 @@ function PartnerConsentModal({ isOpen, onClose, onSuccess, mobile, pan, associat
   }
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-[100] !mt-0 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
       <div role="dialog" aria-modal="true" aria-label="Customer consent" className="relative max-h-full w-full max-w-md overflow-y-auto rounded-[28px] bg-white p-7 shadow-xl animate-in fade-in zoom-in duration-200">
         <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 rounded-full p-1.5 text-[#696A67] hover:bg-[#F7F7F5]">
           <X size={18} />

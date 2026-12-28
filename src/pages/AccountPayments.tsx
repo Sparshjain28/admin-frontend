@@ -808,7 +808,7 @@ export default function AccountPayments() {
   ];
 
   return (
-    <div className="flex-1 flex flex-col h-full  overflow-hidden  relative z-10 lg:-mt-8">
+    <div className="flex-1 flex flex-col h-full  overflow-hidden  relative z-10 lg:z-auto lg:-mt-8">
       <div className="flex-1 overflow-y-auto   ">
         {/* Tabs */}
         <div className="flex items-center justify-between gap-2 px-2 sm:px-2 mb-4 border-b border-border mt-3">
