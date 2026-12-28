@@ -771,7 +771,7 @@ export default function SmApprovalsInbox() {
                   {/* Financial Math Box (Placed at the TOP of request with This request highlighted) */}
                   <div className="bg-emerald-50/50 border border-emerald-200/90 rounded-xl p-3 space-y-1.5 shadow-2xs">
                     <div className="flex justify-between text-slate-600">
-                      <span>Bill credit</span>
+                      <span>Loan amount (limit)</span>
                       <span className="font-semibold text-slate-800">{money(selectedItem.billCredit)}</span>
                     </div>
                     <div className="flex justify-between text-slate-500">
@@ -812,7 +812,7 @@ export default function SmApprovalsInbox() {
                     </div>
                     {selectedItem.availableAfter != null && selectedItem.availableAfter < 0 && (
                       <p className="text-[11px] font-semibold text-rose-700">
-                        Over the bill limit by {money(Math.abs(selectedItem.availableAfter))}.
+                        Over the loan amount by {money(Math.abs(selectedItem.availableAfter))}.
                       </p>
                     )}
                     {selectedItem.billCredit == null && (
@@ -1216,9 +1216,9 @@ export default function SmApprovalsInbox() {
                 return (
                   <div className="grid grid-cols-2 md:grid-cols-5 gap-2 sm:gap-2.5">
                     <div className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs">
-                      <span className="text-[10px] text-slate-500 block leading-tight">Credits (mapped)</span>
+                      <span className="text-[10px] text-slate-500 block leading-tight">Loan amount (limit)</span>
                       <span className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 block leading-tight">
-                        {val(s?.creditsMapped)}
+                        {val(s?.loanLimit ?? s?.creditsMapped)}
                       </span>
                       <span className="text-[10px] text-slate-400 truncate block mt-0.5 leading-tight">
                         Bill {s?.billNumber || selectedLedgerBill.billNumber}
