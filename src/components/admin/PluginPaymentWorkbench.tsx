@@ -179,6 +179,8 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     },
   });
 
+  // Accounts audit H-01: true when the VM holds the YES Plugin credentials (default in production).
+  const credentialsOnVm = Boolean((sessionApiRes as any)?.credentialsOnVm);
   const pluginSession = sessionApiRes?.session || {
     state: 'DISCONNECTED',
     windowMinutes: 30,
@@ -615,13 +617,19 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   const readEnteredAdminPin = () => {
     const enteredAdminPin = adminPin.join('');
     if (!/^\d{6}$/.test(enteredAdminPin)) {
-      toast.error('Please enter the complete 6-digit Admin Security PIN');
+      toast.error('Please enter your 6-digit transaction PIN');
       return null;
     }
     return enteredAdminPin;
   };
 
   const validateApprovalPins = () => {
+    // Accounts audit H-01: with credentials on the VM the plugin MPIN is never sent from the browser.
+    if (credentialsOnVm) {
+      const enteredAdminPin = readEnteredAdminPin();
+      if (!enteredAdminPin) return null;
+      return { enteredMpin: undefined as string | undefined, enteredAdminPin };
+    }
     const enteredMpin = otp.join('');
     if (!/^\d{4}$/.test(enteredMpin)) {
       toast.error('Please enter the 4-digit YES Tally Plugin MPIN');
@@ -798,7 +806,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     }
   };
 
-  const renderAdminPinPanel = (title = 'Admin Security PIN (6-Digit) *', helperText = 'Enter the 6-digit Admin Security PIN to authorize.') => (
+  const renderAdminPinPanel = (title = 'Your transaction PIN (6-Digit) *', helperText = 'Enter your personal 6-digit transaction PIN to authorize.') => (
     <div className="bg-amber-50/60 p-3.5 rounded-xl border border-amber-200 space-y-2">
       <div className="flex items-center justify-between text-xs">
         <div className="flex items-center gap-1.5 font-bold text-amber-900">
@@ -831,7 +839,12 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
 
   const renderMpinPanel = (subtitle?: string) => (
     <div className="space-y-3">
-      {/* Step 1: 4-Digit YES Tally Plugin MPIN (not hardcoded) */}
+      {credentialsOnVm ? (
+        <div className="bg-emerald-50 p-3 rounded-xl border border-emerald-200 text-[11px] text-emerald-800">
+          The YES Tally Plugin login and MPIN are stored on the Tally VM. Confirm with your own transaction PIN below.
+        </div>
+      ) : (
+      /* Step 1: 4-Digit YES Tally Plugin MPIN (only when credentials are not kept on the VM) */
       <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
         <div className="flex items-center justify-between text-xs">
           <div className="flex items-center gap-1.5 font-bold text-slate-800">
@@ -860,11 +873,12 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
           ))}
         </div>
       </div>
+      )}
 
-      {/* Step 2: 6-Digit Admin Security PIN */}
+      {/* Step 2: the Admin's own 6-digit transaction PIN (accounts audit M-10) */}
       {renderAdminPinPanel(
-        '2. Admin Security PIN (6-Digit) *',
-        'Enter the 6-digit Admin Security PIN after MPIN to authorize and push to Tally Plugin.'
+        credentialsOnVm ? 'Your transaction PIN (6-Digit) *' : '2. Your transaction PIN (6-Digit) *',
+        'Enter your personal 6-digit transaction PIN to authorize and push to Tally Plugin.'
       )}
     </div>
   );
@@ -1628,7 +1642,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
             {/* Action Buttons */}
             <div className="flex items-center justify-between pt-3 border-t border-slate-100">
               <div className="text-xs">
-                {otp.join('').length === 4 && adminPin.join('').length === 6 ? (
+                {(credentialsOnVm || otp.join('').length === 4) && adminPin.join('').length === 6 ? (
                   <span className="font-semibold text-emerald-700 flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" />
                     <span>MPIN &amp; Admin PIN Ready · Mode: {transferMode}</span>
@@ -1636,7 +1650,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 ) : (
                   <span className="text-slate-400 flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Enter 4-digit MPIN &amp; 6-digit Admin PIN</span>
+                    <span>{credentialsOnVm ? 'Enter your 6-digit transaction PIN' : 'Enter 4-digit MPIN & your 6-digit transaction PIN'}</span>
                   </span>
                 )}
               </div>
@@ -1652,7 +1666,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 <button
                   type="button"
                   onClick={handleConfirmSubmit}
-                  disabled={isSubmitting || otp.join('').length < 4 || adminPin.join('').length < 6}
+                  disabled={isSubmitting || (!credentialsOnVm && otp.join('').length < 4) || adminPin.join('').length < 6}
                   className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <Check className="w-4 h-4" />
@@ -1726,7 +1740,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               <button
                 type="button"
                 onClick={handleConfirmBatchSubmit}
-                disabled={isSubmitting || otp.join('').length < 4 || adminPin.join('').length < 6}
+                disabled={isSubmitting || (!credentialsOnVm && otp.join('').length < 4) || adminPin.join('').length < 6}
                 className="px-4 py-2 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
@@ -2206,8 +2220,8 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 </div>
 
                 {renderAdminPinPanel(
-                  'Admin Security PIN (6-Digit) *',
-                  'Confirm with 6-digit Admin PIN to execute F10 Ad-hoc Voucher immediately.'
+                  'Your transaction PIN (6-Digit) *',
+                  'Confirm with your 6-digit transaction PIN to execute F10 Ad-hoc Voucher immediately.'
                 )}
               </div>
 
@@ -2305,7 +2319,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 </div>
 
                 {renderAdminPinPanel(
-                  'Admin Security PIN (6-Digit) *',
+                  'Your transaction PIN (6-Digit) *',
                   'Confirm with 6-digit Admin PIN to execute Batch F10 Sync in strict FIFO order.'
                 )}
               </div>

@@ -59,6 +59,7 @@ export const NAV_ITEMS: NavItem[] = [
     ]
   },
   { label: 'Folio Accounts', path: '/accountant/folio', icon: <CreditCard size={18} />, roles: ['accountant'] },
+  { label: 'Payment Security', path: '/accountant/payment-security', icon: <ShieldCheck size={18} />, roles: ['accountant', 'sales_manager', 'manager', 'branch_manager'] },
   { label: 'Payouts', path: '/payouts', icon: <Receipt size={18} />, roles: ['accountant'] },
   {
     label: 'Operations', icon: <ShieldCheck size={18} />, roles: ['admin', 'manager', 'sales_manager', 'ops_team', 'operation_team', 'loan_operations'],
@@ -106,6 +107,7 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Accountant Ops Portal', icon: <Wallet size={18} />, roles: ['admin'],
     children: [
       { label: 'Folio Accounts', path: '/accountant/folio', icon: <CreditCard size={16} />, roles: ['admin'] },
+      { label: 'Payment Security', path: '/accountant/payment-security', icon: <ShieldCheck size={16} />, roles: ['admin'] },
     ]
   }
 ];

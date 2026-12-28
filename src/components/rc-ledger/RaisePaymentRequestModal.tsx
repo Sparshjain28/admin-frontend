@@ -1197,7 +1197,7 @@ export default function RaisePaymentRequestModal({
                 <input
                   type="file"
                   multiple
-                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                  accept=".pdf,.jpg,.jpeg,.png,.docx"
                   className="hidden"
                   onChange={async (e) => {
                     await handleAddSupportingFiles(e.target.files);

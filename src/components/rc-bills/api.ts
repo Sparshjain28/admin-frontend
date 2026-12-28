@@ -141,6 +141,15 @@ export async function syncPendingTally(): Promise<{
   return parseJson(res);
 }
 
+/** Receiving bank accounts (from the database; server fallback TALLY_RECEIVING_BANK_LEDGERS). */
+export async function fetchReceivingAccounts(): Promise<string[]> {
+  const res = await fetch(`${API_BASE}/accountant/receiving-accounts`, {
+    headers: authHeaders(),
+  });
+  const data = await parseJson<{ bankAccounts?: string[] }>(res);
+  return Array.isArray(data?.bankAccounts) ? data.bankAccounts : [];
+}
+
 export async function fetchBankInflowFolios(): Promise<BankInflowResponse> {
   const res = await fetch(`${API_BASE}/accountant/bank-inflow/folios`, {
     headers: authHeaders(),
@@ -254,13 +263,36 @@ export async function allocateAndMapBill(
     folio_id: number;
     allocated_amount: number;
     remark: string;
+    mpin?: string;
+    override_reason?: string;
   }
 ) {
-  const res = await fetch(`${API_BASE}/accountant/bill-mapping/${requestId}/allocate`, {
+  // Security audit M-01: allocation needs the approval PIN; outside the variance tolerance (or on a lender
+  // mismatch) an Admin must add an override reason.
+  const body: Record<string, unknown> = { ...payload };
+  if (!body.mpin) {
+    const pin = (window.prompt('Enter your approval PIN to map this bill:') || '').trim();
+    if (!pin) throw new Error('Approval PIN is required to map a bill.');
+    body.mpin = pin;
+  }
+  let res = await fetch(`${API_BASE}/accountant/bill-mapping/${requestId}/allocate`, {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
+  if (res.status === 409) {
+    const peek = await res.clone().json().catch(() => ({} as { code?: string; error?: string }));
+    if ((peek as { code?: string }).code === 'OVERRIDE_REASON_REQUIRED') {
+      const reason = (window.prompt(`${(peek as { error?: string }).error}\n\nOverride reason (min 10 characters):`) || '').trim();
+      if (reason.length >= 10) {
+        res = await fetch(`${API_BASE}/accountant/bill-mapping/${requestId}/allocate`, {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ ...body, override_reason: reason }),
+        });
+      }
+    }
+  }
   return parseJson<{
     message: string;
     billNumber: string;

@@ -119,11 +119,15 @@ export default function LoanPaymentRequest() {
       action: 'approve' | 'reject';
       remark: string;
     }) => {
+      // Audit H-04: the backend requires an SM remark of at least 5 characters to approve.
+      if (action === 'approve' && String(remark || '').trim().length < 5) {
+        throw new Error('Please enter an approval remark (at least 5 characters).');
+      }
       const payload =
         action === 'approve'
           ? {
               status: 'sales_manager_approval',
-              sales_manager_remarks: remark || undefined,
+              sales_manager_remarks: String(remark).trim(),
             }
           : {
               status: 'rejected',

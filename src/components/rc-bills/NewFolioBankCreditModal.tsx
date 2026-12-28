@@ -57,7 +57,7 @@ export default function NewFolioBankCreditModal({
   bankAccounts,
   onCreated,
 }: NewFolioBankCreditModalProps) {
-  const defaultAcct = bankAccounts[0] || 'Yes Bank';
+  const defaultAcct = bankAccounts[0] || '';
   const [receivingAccount, setReceivingAccount] = useState(defaultAcct);
   const [customAccount, setCustomAccount] = useState('');
   const [billNumber, setBillNumber] = useState(() => getBankBillPrefix(defaultAcct));
@@ -85,7 +85,7 @@ export default function NewFolioBankCreditModal({
 
   useEffect(() => {
     if (!open) return;
-    const initialAcct = bankAccounts[0] || 'Yes Bank';
+    const initialAcct = bankAccounts[0] || '';
     setReceivingAccount(initialAcct);
     setCustomAccount('');
     setBillNumber(getBankBillPrefix(initialAcct));
