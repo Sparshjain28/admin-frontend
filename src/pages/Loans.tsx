@@ -18,6 +18,7 @@ import HierarchyCascadingFilter, { HierarchyFilterState } from '@/components/Hie
 import MultiSelectDropdown from '@/components/MultiSelectDropdown';
 import VisualDateRangePicker from '@/components/VisualDateRangePicker';
 import { assignedNameOf, creatorNameOf, sourcingNameOf } from '@/lib/firmNames';
+import { caseTypeLabel, newCarName } from '@/lib/caseTypeRules';
 
 const truncateVehicleName = (name: string) => {
   if (!name) return '—';
@@ -26,6 +27,13 @@ const truncateVehicleName = (name: string) => {
     return words.slice(0, 3).join(' ') + '...';
   }
   return name;
+};
+
+// "New Car (Purchase)" for a new car loan; every other case type is shown as it was saved.
+const caseTypeText = (caseType?: string) => {
+  const { product, plan } = caseTypeLabel(caseType);
+  if (product.toLowerCase() !== 'new car') return caseType || '—';
+  return `New Car${plan ? ` (${plan.charAt(0).toUpperCase()}${plan.slice(1)})` : ''}`;
 };
 
 const maskMobile = (m: string) => {
@@ -1120,7 +1128,7 @@ export function DesktopLoansWorkflow() {
                 </div>
                 <div>
                   <p className="text-xs font-medium text-muted-foreground mb-1">Case Type</p>
-                  <p className="font-medium text-foreground truncate">{loan.case_type || '—'}</p>
+                  <p className="font-medium text-foreground truncate">{caseTypeText(loan.case_type)}</p>
                 </div>
                 <div>
                   <p className="text-xs font-medium text-muted-foreground mb-1">Sourcing</p>
@@ -1303,7 +1311,9 @@ export function DesktopLoansWorkflow() {
                 </tr>
               </thead>
               <tbody>
-                {paginatedLoans.map((loan: any) => (
+                {paginatedLoans.map((loan: any) => {
+                  const newCar = newCarName(loan);
+                  return (
                   <tr key={loan.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors group cursor-pointer" onClick={() => navigate(`/loans/${getLoanUrlId(loan)}`)}>
                     <td className="py-2.5 pr-1 pl-4 whitespace-nowrap w-[110px] min-w-[110px]">
                       <p className="font-mono text-[10px] text-primary font-semibold">{loan.loan_number || loan.id}</p>
@@ -1319,6 +1329,12 @@ export function DesktopLoansWorkflow() {
                       </p>
                     </td>
                     <td className="py-2.5 px-1 whitespace-nowrap w-[150px] min-w-[150px]">
+                      {newCar ? (
+                        <div className="max-w-[140px] whitespace-normal break-words">
+                          <p className="text-foreground text-[10px] font-medium">{newCar.car}</p>
+                          <p className="text-[9px] text-muted-foreground">{newCar.variant || '—'}</p>
+                        </div>
+                      ) : (<>
                       <div className="relative group/vehicle inline-block max-w-[140px]">
                         <p className="text-foreground text-[10px] cursor-help font-medium transition-colors hover:text-primary truncate" title={loan.model_variant_name || loan.car_variant || loan.maker_model || loan.car_model || loan.maker_name || '—'}>
                           {truncateVehicleName(loan.model_variant_name || loan.car_variant || loan.maker_model || loan.car_model || loan.maker_name)}
@@ -1328,8 +1344,9 @@ export function DesktopLoansWorkflow() {
                         </div>
                       </div>
                       <p className="text-[9px] text-muted-foreground max-w-[140px] truncate" title={loan.vehicle_number || ''}>{loan.vehicle_number || '—'}</p>
+                      </>)}
                     </td>
-                    <td className="py-2.5 px-1 text-muted-foreground whitespace-nowrap text-[10px] w-[90px] min-w-[90px] max-w-[90px] truncate" title={loan.case_type || '—'}>{loan.case_type || '—'}</td>
+                    <td className={`py-2.5 px-1 text-muted-foreground text-[10px] w-[90px] min-w-[90px] max-w-[90px] ${newCar ? '' : 'whitespace-nowrap truncate'}`} title={caseTypeText(loan.case_type)}>{caseTypeText(loan.case_type)}</td>
                     <td className="py-2.5 px-1 text-muted-foreground whitespace-nowrap text-[10px] w-[140px] min-w-[140px] max-w-[140px] truncate" title={loan.bank_name || '—'}>{loan.bank_name || '—'}</td>
                     <td className="py-2.5 px-1 whitespace-nowrap w-[145px] min-w-[145px]">
                       <p className="text-foreground text-[10px] max-w-[135px] truncate" title={assignedNameOf(loan) || sourcingNameOf(loan) || '—'}>{assignedNameOf(loan) || sourcingNameOf(loan) || '—'}</p>
@@ -1412,7 +1429,8 @@ export function DesktopLoansWorkflow() {
                       </td>
                     )}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
             {total === 0 && !isLoading && (

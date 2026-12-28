@@ -5,6 +5,16 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-28 - New car leads: right product, and brand + model + variant in the listing (same as the field app)
+
+- **Phone Leads page:** the Product line was "USED CAR" for every lead (it read `product_type`, which the server never sends). It comes from the saved case type now, in Loans and Drafts.
+- **Listing (new car loans only):** laptop loans table: brand + model with the full variant under it, Case Type "New Car (Purchase)" instead of `new_car_purchase` (also on the tablet cards). Phone card: brand, model and variant. Used car rows are unchanged.
+- **Files:** `src/lib/caseTypeRules.ts` (`caseTypeLabel`, `newCarName`, with tests; same file as the field app), `src/pages/Loans.tsx`, `src/components/MobileLeadsWorkflow.tsx`.
+- **Where:** worktree `Websites/admin-frontend-newcar-listing`, branch `feat/newcar-listing`, on `37078fb`.
+- **Why:** asked by Sharad.
+- **Verify:** type errors (76) and lint same as `main`, tests 177 pass (same 2 old bank-subcategory failures), production build OK. Opened at 1440px and 390px with a fake backend (made-up rows). Not checked: a real admin / sales / ops login, tablet cards. Pushed to `main` on 2026-12-28 (Sharad's yes).
+- **Not included:** the Ops leads page (`OperationsLeads.tsx`) and the Excel export.
+
 ### 2026-12-28 - Phone and tablet home from the field app (37218bf + b2ee2ed)
 
 Sharad asked for the field app's new phone/tablet home here too (an exception to "admin gets laptop-only changes").

@@ -115,3 +115,31 @@ export function usedCarCaseOptions(panName: string, rc: RcInfo, financeStatus?: 
   const taxi = checkIsTaxi(rc) || checkIsTaxi(rc.full_rc_data as RcInfo);
   return { options: evaluateLoanOptions(nameSame, financed, taxi), fromData: true, nameSame, financed, taxi };
 }
+
+/**
+ * Product and plan to show for a saved case type, whichever spelling it was saved with:
+ * "new_car_purchase" -> New Car / purchase, "Used Car BT/Top-up" -> Used Car / BT/Top-up, "Purchase" -> Used Car / Purchase.
+ */
+export function caseTypeLabel(caseType: unknown): { product: string; plan: string } {
+  const text = String(caseType ?? '').replace(/_/g, ' ').trim();
+  const match = text.match(/^(new car|used car|two[ -]wheeler)(?: loan)?[\s-]*(.*)$/i);
+  return match ? { product: match[1], plan: match[2] } : { product: 'Used Car', plan: text };
+}
+
+type ListedLoan = { case_type?: string | null; maker_name?: string | null; maker_model?: string | null; model_variant_name?: string | null };
+
+const withoutPrefix = (text: string, prefix: string) =>
+  prefix && `${text} `.toLowerCase().startsWith(`${prefix} `.toLowerCase()) ? text.slice(prefix.length).trim() : text;
+
+/**
+ * Brand + model and variant of a new car loan, for the listings (a new car has no vehicle number to show).
+ * The price list repeats the model in many variants ("Aura S Corporate"); it is said once. Null for any other loan.
+ */
+export function newCarName(loan: ListedLoan): { car: string; variant: string } | null {
+  if (caseTypeLabel(loan.case_type).product.toLowerCase() !== 'new car') return null;
+  const make = (loan.maker_name || '').trim();
+  const model = withoutPrefix((loan.maker_model || '').trim(), make);
+  const variant = withoutPrefix(withoutPrefix((loan.model_variant_name || '').trim(), make), model);
+  const car = [make, model].filter(Boolean).join(' ');
+  return car ? { car, variant } : null;
+}

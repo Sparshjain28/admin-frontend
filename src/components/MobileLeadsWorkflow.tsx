@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getLoanUrlId } from "@/lib/resourceUrl";
+import { caseTypeLabel, newCarName } from "@/lib/caseTypeRules";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -160,7 +161,6 @@ export default function MobileLeadsWorkflow() {
         updated_at: l.created_at,
         isLeadDraft: true,
         case_type: l.case_type || "PURCHASE",
-        product_type: l.product_type || "USED CAR",
         remarks: l.remarks || "No remarks recorded",
         step: l.current_step || l.step || 1,
         isStandaloneDraft: false,
@@ -203,7 +203,6 @@ export default function MobileLeadsWorkflow() {
       updated_at: d.updated_at,
       isStandaloneDraft: true,
       case_type: d.form_data?.case_type || "PURCHASE",
-      product_type: d.form_data?.product_type || "USED CAR",
       remarks: d.remarks || "No remarks recorded",
       step: d.current_step || d.form_data?.step || d.step || 1,
       isLeadDraft: false,
@@ -492,6 +491,8 @@ export default function MobileLeadsWorkflow() {
                   .slice(0, 2)
                   .toUpperCase() || "SP";
               const avatarUrl = `https://api.dicebear.com/7.x/avataaars/svg?seed=${loan.applicant_name || "Finonest"}`;
+              const { product, plan } = caseTypeLabel(loan.case_type);
+              const newCar = newCarName(loan);
 
               return (
                 <div
@@ -521,12 +522,14 @@ export default function MobileLeadsWorkflow() {
                           {status.label}
                         </span>
                       </div>
-                      <p className="text-[10px] font-medium text-slate-400 tracking-tight truncate">
-                        {loan.maker_model ||
-                          loan.car_model ||
-                          loan.car_make ||
-                          loan.loan_number ||
-                          String(loan.id)}
+                      <p className={`text-[10px] font-medium text-slate-400 tracking-tight ${newCar ? "" : "truncate"}`}>
+                        {newCar
+                          ? `${newCar.car} ${newCar.variant}`.trim()
+                          : loan.maker_model ||
+                            loan.car_model ||
+                            loan.car_make ||
+                            loan.loan_number ||
+                            String(loan.id)}
                       </p>
                     </div>
                   </div>
@@ -538,13 +541,8 @@ export default function MobileLeadsWorkflow() {
                         Product
                       </p>
                       <p className="font-bold text-slate-800 uppercase">
-                        {loan.product_type
-                          ? loan.product_type.replace(/_/g, " ")
-                          : "USED CAR"}
-                        {loan.case_type &&
-                          !loan.case_type.includes(loan.product_type || "X")
-                          ? ` (${loan.case_type.replace(/^(USED_CAR_|NEW_CAR_|TWO_WHEELER_)/i, "").replace(/_/g, " ")})`
-                          : ""}
+                        {product}
+                        {plan ? ` (${plan})` : ""}
                       </p>
                     </div>
                     <div>
@@ -681,9 +679,7 @@ export default function MobileLeadsWorkflow() {
                         Product
                       </p>
                       <p className="font-bold text-slate-800 uppercase">
-                        {draft.product_type
-                          ? draft.product_type.replace(/_/g, " ")
-                          : "USED CAR"}
+                        {caseTypeLabel(draft.case_type).product}
                       </p>
                     </div>
                     <div>

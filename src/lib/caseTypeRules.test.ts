@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkIsTaxi, checkNameMatch, evaluateLoanOptions, isRcFinanced, usedCarCaseOptions } from './caseTypeRules';
+import { caseTypeLabel, checkIsTaxi, checkNameMatch, evaluateLoanOptions, isRcFinanced, newCarName, usedCarCaseOptions } from './caseTypeRules';
 
 describe('evaluateLoanOptions (website decision matrix)', () => {
   it.each([
@@ -47,5 +47,36 @@ describe('usedCarCaseOptions', () => {
   it('applies the matrix when both names and the RC are known', () => {
     const r = usedCarCaseOptions('RAHUL SHARMA', { owner_name: 'RAHUL SHARMA', full_rc_data: { vehicle_class: 'Motor Car' } }, 'Active');
     expect(r).toMatchObject({ fromData: true, nameSame: true, financed: true, taxi: false, options: ['used_car_bt_topup'] });
+  });
+});
+
+describe('caseTypeLabel', () => {
+  it.each([
+    ['new_car_purchase', 'new car', 'purchase'],
+    ['New Car - Purchase', 'New Car', 'Purchase'],
+    ['New Car Loan', 'New Car', ''],
+    ['used_car_purchase', 'used car', 'purchase'],
+    ['Used Car-purchase', 'Used Car', 'purchase'],
+    ['Used Car-Refinance', 'Used Car', 'Refinance'],
+    ['Used Car BT/Top-up', 'Used Car', 'BT/Top-up'],
+    ['Purchase', 'Used Car', 'Purchase'],
+    [null, 'Used Car', ''],
+  ])('%s', (caseType, product, plan) => expect(caseTypeLabel(caseType)).toEqual({ product, plan }));
+});
+
+describe('newCarName', () => {
+  const name = (maker_name: string | null, maker_model: string | null, model_variant_name: string | null, case_type = 'new_car_purchase') =>
+    newCarName({ case_type, maker_name, maker_model, model_variant_name });
+
+  it('gives brand + model and the variant', () => expect(name('Hyundai', 'Aura', 'S 1.2 Cng')).toEqual({ car: 'Hyundai Aura', variant: 'S 1.2 Cng' }));
+  it('says a repeated brand or model once', () => {
+    expect(name('Hyundai', 'Aura', 'Aura S Corporate (petrol)')).toEqual({ car: 'Hyundai Aura', variant: 'S Corporate (petrol)' });
+    expect(name('Hyundai', 'Hyundai Aura', 'Hyundai Aura E Cng')).toEqual({ car: 'Hyundai Aura', variant: 'E Cng' });
+  });
+  it('keeps a variant that only starts with the same letters', () => expect(name('Hyundai', 'I', 'I20 Asta')).toEqual({ car: 'Hyundai I', variant: 'I20 Asta' }));
+  it('works with a missing part', () => expect(name('Hyundai', 'Aura', null)).toEqual({ car: 'Hyundai Aura', variant: '' }));
+  it('is null without a car and for a used car', () => {
+    expect(name(null, '', 'S 1.2 Cng')).toBeNull();
+    expect(name('MARUTI', 'IGNIS', 'ZETA', 'Used Car-purchase')).toBeNull();
   });
 });
