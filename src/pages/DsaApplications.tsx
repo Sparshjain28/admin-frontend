@@ -30,7 +30,7 @@ const fmt = (d?: string) => (d ? new Date(d).toLocaleString() : '—');
 const FILE_KIND_LABELS: Record<string, string> = {
   aadhaar_front: 'Aadhaar front', aadhaar_back: 'Aadhaar back', pan_front: 'PAN front', pan_back: 'PAN back',
   office_photo: 'Office photo', registration: 'Registration document', authority: 'Authority proof',
-  gst_udyam_doc: 'GST / Udyam document', signed_agreement: 'Signed agreement',
+  gst_udyam_doc: 'GST / Udyam document', signed_agreement: 'Signed agreement', agreement_audit_trail: 'Agreement audit trail',
   aadhaar_digilocker: 'Aadhaar (DigiLocker)', pan_digilocker: 'PAN (DigiLocker)', udyam_certificate: 'Udyam certificate (from the Udyam portal)', business_pan_card: 'Business PAN card',
 };
 // How the KYC was done, for the note when no Aadhaar document image is stored.
@@ -722,6 +722,11 @@ function Detail({ id }: { id: string }) {
                   </span>
                 </div>
               )}
+              {app.agreement?.accepted_at && app.esign?.provider === 'signcare' && (
+                <div>
+                  Audit trail: <span className="font-medium text-foreground">{app.agreement.audit_file_id ? 'Available' : 'Not received yet'}</span>
+                </div>
+              )}
               {app.esign?.estamp && (
                 <div>
                   E-stamp:{' '}
@@ -753,6 +758,30 @@ function Detail({ id }: { id: string }) {
                   <Download size={12} />
                   Download Signed Agreement
                 </Button>
+              )}
+              {app.agreement?.audit_file_id && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-xs gap-1.5"
+                    onClick={() => openDsaFile(app.agreement.audit_file_id, FILE_KIND_LABELS.agreement_audit_trail).catch((e) => toast.error(e.message))}
+                  >
+                    <ExternalLink size={12} />
+                    View Audit Trail
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-xs gap-1.5"
+                    onClick={() => downloadAgreementPdf(app.id, app.agreement.audit_file_id, `Agreement_Audit_Trail_${app.application_no || app.id}.pdf`).catch((e) => toast.error(e.message))}
+                  >
+                    <Download size={12} />
+                    Download Audit Trail
+                  </Button>
+                </>
               )}
               {status === 'submitted' && !agreementSigned && (
                 <Button

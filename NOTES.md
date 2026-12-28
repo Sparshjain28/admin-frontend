@@ -5,6 +5,14 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-28 - DSA application: the agreement's audit trail
+
+- **What:** the agreement card has View Audit Trail and Download Audit Trail next to the signed agreement, and a line that says if it is available or not received yet (only for agreements signed on SignCare). It is also in "All documents". Shown on every screen size, like the signed agreement.
+- **Files:** `src/pages/DsaApplications.tsx`.
+- **Why:** asked by Sharad.
+- **Verify:** build passes, type errors and failing tests are the same as on `main`; the card was rendered in a temporary test. Not opened in a browser.
+- **Pending:** goes to `main` with this commit, after the same change in `App-backend`. The panels may need Deploy in the hosting panel.
+
 ### 2026-12-28 - Leads page band reaches the screen edges
 
 - **Bug:** from 640px (big phones, tablets) the light band of the phone/tablet Leads page had empty space on the left, right and top: the phone/tablet layout pads full-bleed pages by 24px (`sm:pl-6 sm:pt-6 sm:pr-6`).
