@@ -113,24 +113,6 @@ throw error;
     navigate(`/add-lead?reapply_lead_id=${id}&step=4`);
   };
 
-  const handleConvertToLoan = async () => {
-    try {
-      const response = await fetch(`${API_URL}/loan-drafts/lead/${id}`, {
-        headers: getAuthHeaders()
-      });
-      if (response.ok) {
-        const draft = await response.json();
-        sessionStorage.setItem('loan_draft_data', JSON.stringify(draft));
-        const stepToResume = lead?.current_step || lead?.step || 1;
-        navigate(`/add-lead?leadId=${id}&hasDraft=true&step=${stepToResume}`);
-      } else {
-        navigate(`/add-lead?leadId=${id}&step=1`);
-      }
-    } catch (error) {
-      navigate(`/add-lead?leadId=${id}&step=1`);
-    }
-  };
-
   const handleConfirmReapply = () => {
     const selectedBank = banks.find(bank => bank.name === selectedFinancier);
     cloneMutation.mutate(selectedBank?.id);

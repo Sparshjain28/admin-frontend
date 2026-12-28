@@ -621,6 +621,10 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
   const [searchParams] = useSearchParams();
   const leadId = searchParams.get('leadId');
   const reapplyLeadId = searchParams.get('reapply_lead_id');
+  const reapplyLoanId = searchParams.get('reapply_loan_id');
+  const reapplyLoanIdRef = React.useRef<string | number | undefined>(
+    reapplyLoanId ? (/^\d+$/.test(reapplyLoanId) ? Number(reapplyLoanId) : reapplyLoanId) : undefined
+  );
   const loadId = leadId || reapplyLeadId;
   // Loan Ops create leads for a member of their team: picking that sourcing member is required.
   const isLoanOps = user?.role === 'loan_operations';
@@ -664,11 +668,26 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
     const isReapplyLoan = searchParams.get('reapply_loan') === 'true';
     if (isReapplyLoan && !hasLoadedLead.current) {
       hasLoadedLead.current = true;
+      sessionStorage.removeItem('reapply_loan_data');
       if (loadId) { fetch(`${API_URL}/documents/lead/${loadId}`, { headers: getAuthHeaders() }).then(res => res.json()).then(data => { if (Array.isArray(data)) setExistingDocs(data); }).catch(() => { }); }
-      try {
-        const savedData = sessionStorage.getItem('reapply_loan_data');
-        if (savedData) {
-          const loanData = JSON.parse(savedData);
+      if (!reapplyLoanId) {
+        setIsReapplyLoading(false);
+        setDraftLoaded(true);
+        return;
+      }
+      let cancelled = false;
+      fetch(`${API_URL}/loans/${encodeURIComponent(reapplyLoanId)}`, { headers: getAuthHeaders() })
+        .then(res => {
+          if (!res.ok) throw new Error('loan');
+          return res.json();
+        })
+        .then((loanData) => {
+          if (cancelled || !loanData || loanData.error) {
+            setIsReapplyLoading(false);
+            setDraftLoaded(true);
+            return;
+          }
+          reapplyLoanIdRef.current = loanData.id ?? reapplyLoanIdRef.current;
           // Fetch existing documents for the loan and prefill them as File objects (prefilled images)
           const docTypeMap: { [key: string]: string } = {
             aadhar_front: 'aadharFront', aadhar_back: 'aadharBack', aadhaar_front: 'aadharFront', aadhaar_back: 'aadharBack',
@@ -682,9 +701,10 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
           vehicle_quotation: 'vehicleQuotation', quotation: 'vehicleQuotation', salary_slip: 'salarySlip', form_16: 'form16', form_26as: 'form26as',
           itr_fy2526: 'itrFy2526', computation_fy2526: 'computationFy2526', itr_fy2425: 'itrFy2425', computation_fy2425: 'computationFy2425',
           };
-          fetch(`${API_URL}/loans/${loanData.id}/documents`, { headers: getAuthHeaders() })
+          fetch(`${API_URL}/loans/${encodeURIComponent(String(loanData.id))}/documents`, { headers: getAuthHeaders() })
             .then(res => res.json())
             .then((data) => {
+              if (cancelled) return;
               if (Array.isArray(data)) {
                 const docList = data.filter((d: any) => d.document_type && d.id != null);
                 setExistingDocs(docList);
@@ -714,7 +734,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               } else {
                 setIsReapplyLoading(false);
               }
-            }).catch(() => setIsReapplyLoading(false));;
+            }).catch(() => setIsReapplyLoading(false));
 
           let stageData = null;
           try {
@@ -797,11 +817,16 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
           if (stageData?.selectedEmail && !storedEmail) { setSelectedEmail(stageData.selectedEmail); }
 
           if (!stageData?.selectedLoanId && loanData.financier_name) { setSelectedLoanId(loanData.financier_name); setSelectedBankDetails(loanData as any); }
-        }
-      } catch (e) {
-      }
-      setDraftLoaded(true);
-      return;
+          setDraftLoaded(true);
+        })
+        .catch(() => {
+          if (!cancelled) {
+            toast.error('Failed to load loan details for reapply');
+            setIsReapplyLoading(false);
+            setDraftLoaded(true);
+          }
+        });
+      return () => { cancelled = true; };
     }
 
     if (loadId && !hasLoadedLead.current) {
@@ -1505,7 +1530,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
     ...form,
     leadId: isReapplyMode ? undefined : (leadId || createdLeadIdRef.current || undefined),
     reapply_from_lead_id: (isReapplyMode && loadId) ? loadId : undefined, // Support cloning from reapply
-    reapply_from_loan_id: searchParams.get('reapply_loan') === 'true' ? (JSON.parse(sessionStorage.getItem('reapply_loan_data') || '{}').id) : undefined,
+    reapply_from_loan_id: searchParams.get('reapply_loan') === 'true' ? (reapplyLoanIdRef.current || undefined) : undefined,
     selectedEmail: selectedEmail === 'other' ? manualEmail : selectedEmail,
     selectedAddress: selectedAddress === 'other' ? combinedManualAddress : selectedAddress,
     residenceType,
@@ -1658,7 +1683,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
         // CRITICAL: links the loan back to the draft lead — the one in the URL, or the draft saved during this visit.
         lead_id: isReapplyMode ? undefined : (leadId || createdLeadIdRef.current || undefined),
         reapply_from_lead_id: (isReapplyMode && loadId) ? loadId : undefined,
-        reapply_from_loan_id: searchParams.get('reapply_loan') === 'true' ? (JSON.parse(sessionStorage.getItem('reapply_loan_data') || '{}').id) : undefined,
+        reapply_from_loan_id: searchParams.get('reapply_loan') === 'true' ? (reapplyLoanIdRef.current || undefined) : undefined,
         applicant_name: form.customer_name,
         customer_name: form.customer_name,
         mobile: form.mobile,

@@ -755,14 +755,17 @@ failedCount++;
 }
   };
 
-  // Pre-fill from reapply loan data (runs immediately on mount)
+  // Pre-fill from reapply loan id fetched via authenticated API (never store loan PII in sessionStorage)
   useEffect(() => {
     const isReapply = searchParams.get('reapply');
     if (isReapply !== 'true') return;
-    const stored = sessionStorage.getItem('reapply_loan_data');
-    if (!stored) return;
-    const loan = JSON.parse(stored);
-    setForm(f => ({
+    sessionStorage.removeItem('reapply_loan_data');
+    const reapplyLoanId = searchParams.get('reapply_loan_id');
+    if (!reapplyLoanId) return;
+    let cancelled = false;
+    api.get(`/loans/${encodeURIComponent(reapplyLoanId)}`).then((loan: any) => {
+      if (cancelled || !loan || loan.error) return;
+      setForm(f => ({
       ...f,
       customerId: loan.customer_id || '',
       customerName: loan.applicant_name || '',
@@ -826,9 +829,12 @@ failedCount++;
       existingTenure: loan.existing_tenure ? String(loan.existing_tenure) : '',
       existingEmi: loan.existing_emi ? String(loan.existing_emi) : '',
       noOfEmiPaid: loan.no_of_emi_paid ? String(loan.no_of_emi_paid) : '',
-    }));
-    sessionStorage.removeItem('reapply_loan_data');
-    toast.success('Loan data pre-filled. Edit and submit to reapply.');
+      }));
+      toast.success('Loan data pre-filled. Edit and submit to reapply.');
+    }).catch(() => {
+      if (!cancelled) toast.error('Failed to load loan details for reapply');
+    });
+    return () => { cancelled = true; };
   }, []);
 
   // Auto-fetch lead data when leadId is in URL
