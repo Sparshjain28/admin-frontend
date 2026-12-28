@@ -5,6 +5,14 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-28 - Small fixes (same as the field app, 717e9c2)
+
+- **Back / Edit keeps the step in the URL:** `backToStep()` in `AddLead.tsx` for every Back, Edit, "Credit report", "Vehicle value" and "Change lender" jump and the mobile back; a reload now opens the step on screen.
+- **Debug logs removed:** the five `console.log("[RC-SOURCE] …")` calls in the laptop `AddLead.tsx` (vehicle maker, model, owner name in the browser console). The phone / new car form in `design-before/` still has its own.
+- **Trend note:** the dashboard "Disbursal trend" subtitle says how many disbursed loans have no disbursal date and are not on the graph.
+- **Verify:** type errors 76 as before (none in these files), lint same, tests 163 pass (same 2 old failures), build passes with no source maps. Not seen on screen.
+- **Pending:** pushed to `main` on 2026-12-28 (Sharad asked).
+
 ### 2026-12-26 - Used car Add Lead and dashboard graph fixes (same as the field app)
 
 - **What (laptop only):**

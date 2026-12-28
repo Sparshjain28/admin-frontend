@@ -898,12 +898,6 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               else if (stageData.selectedBankDetails?.presented_lenders) setPresentedLenders(stageData.selectedBankDetails.presented_lenders);
               if (stageData.loanStatus) setLoanStatusFilter(stageData.loanStatus);
               if (stageData.rc_data) {
-                console.log("[RC-SOURCE] from draft stage_data:", {
-                  maker: stageData.rc_data.maker_name,
-                  model: stageData.rc_data.model_name,
-                  owner: stageData.rc_data.owner_name,
-                  hasFullRc: !!stageData.rc_data.full_rc_data
-                });
                 setRcData(stageData.rc_data);
               }
               if (stageData.vehicle_age) setVehicleAge(stageData.vehicle_age);
@@ -1082,6 +1076,13 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
   };
 
   // Helper to update step + URL + auto-save
+  // Back / Edit / jumps to an earlier step: the URL keeps the step, so a reload opens the same step.
+  const backToStep = (target: number) => {
+    setStep(target);
+    const url = new URL(window.location.href);
+    url.searchParams.set('step', String(target));
+    window.history.replaceState({}, '', url.toString());
+  };
   const goToStep = (newStep: number, overrideSelectedLoanId?: string, overrideIsServiceable?: boolean) => {
     const activeLender = overrideSelectedLoanId !== undefined ? overrideSelectedLoanId : selectedLender;
     if (newStep >= 5) {
@@ -1430,18 +1431,10 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
         }
       }
       if (data.rcData) {
-        console.log("[RC-SOURCE] from step1 response:", {
-          maker: data.rcData.maker_name,
-          model: data.rcData.model_name,
-          owner: data.rcData.owner_name,
-          hasFullRc: !!data.rcData.full_rc_data,
-          fullRcKeys: data.rcData.full_rc_data ? Object.keys(data.rcData.full_rc_data).slice(0, 20) : []
-        });
         setRcData(data.rcData);
         setRcLookupFailed(false);
         setShowRcOcrForm(false);
       } else {
-        console.log("[RC-SOURCE] step1 response has NO rcData");
         if (form.case_type !== 'new_car_purchase') setRcLookupFailed(true);
       }
       if (data.vehicleAge) {
@@ -1889,14 +1882,6 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
   // On Step 2, if RC details are missing (e.g. draft/reapply loaded directly to step 2),
   // fetch them from /add-lead/details so the vehicle section is never blank.
   React.useEffect(() => {
-    console.log("[RC-SOURCE] Step 2 entered:", {
-      rcDataPresent: !!rcData,
-      maker: rcData?.maker_name,
-      model: rcData?.model_name,
-      owner: rcData?.owner_name,
-      vehicle_number: form.vehicle_number,
-      step
-    });
     if (step === 2 && !rcData && form.vehicle_number) {
       fetch(`${API_URL}/add-lead/details`, {
         method: "POST",
@@ -1908,12 +1893,6 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
           return res.json();
         })
         .then(data => {
-          console.log("[RC-SOURCE] from /add-lead/details response:", {
-            hasRcData: !!data?.rcData,
-            maker: data?.rcData?.maker_name,
-            model: data?.rcData?.model_name,
-            owner: data?.rcData?.owner_name
-          });
           if (data?.rcData) {
             setRcData(data.rcData);
             setRcLookupFailed(false);
@@ -2501,7 +2480,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
   // Mobile back: walks back through website steps, then leaves the page.
   const handleMobileBack = () => {
     if (step > 1) {
-      setStep(step - 1);
+      backToStep(step - 1);
     } else {
       navigate(-1);
     }
@@ -2752,7 +2731,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
       maxLoanAmount={selectedBankDetails?.maxLoanAmount}
       tenure={selectedBankDetails?.maxTenure}
       lender={selectedLender}
-      onEdit={() => setStep(1)}
+      onEdit={() => backToStep(1)}
     />
   );
 
@@ -3735,7 +3714,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                       </div>
                     </div>
                     {!isMobile && <div className="mt-6">{communicationDetails}</div>}
-                    <PartnerFooter onBack={() => setStep(1)} onNext={() => goToStep(3)} nextDisabled={step2NextBlocked} nextLabel={<>{idvLoading && <Loader2 size={15} className="animate-spin" />}View credit report &rarr;</>} />
+                    <PartnerFooter onBack={() => backToStep(1)} onNext={() => goToStep(3)} nextDisabled={step2NextBlocked} nextLabel={<>{idvLoading && <Loader2 size={15} className="animate-spin" />}View credit report &rarr;</>} />
                   </div>
                 </div>
               ) : (
@@ -3957,7 +3936,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                       {financeBoxes}
                       {communicationDetails}
                     </VehicleVerificationCard>
-                    <PartnerFooter onBack={() => setStep(1)} onNext={() => goToStep(3)} nextDisabled={step2NextBlocked} nextLabel={<>{idvLoading && <Loader2 size={15} className="animate-spin" />}View credit report &rarr;</>} />
+                    <PartnerFooter onBack={() => backToStep(1)} onNext={() => goToStep(3)} nextDisabled={step2NextBlocked} nextLabel={<>{idvLoading && <Loader2 size={15} className="animate-spin" />}View credit report &rarr;</>} />
                     </>
                   );
                 })()
@@ -3983,7 +3962,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               fullReport={fullReport}
               creditScore={creditScore}
               selectedLoanId={selectedLoanId}
-              onBack={() => setStep(2)}
+              onBack={() => backToStep(2)}
               onNext={() => goToStep(4)}
             />
           )}
@@ -3993,7 +3972,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               fullReport={fullReport}
               creditScore={creditScore}
               selectedLoanId={selectedLoanId}
-              onBack={() => setStep(2)}
+              onBack={() => backToStep(2)}
               onNext={() => goToStep(4)}
               mobileTop={
                 <JourneyHeader
@@ -4297,7 +4276,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               </FormSection>
               </div>
 
-              <PartnerFooter onBack={() => setStep(4)} onNext={() => goToStep(6)} nextDisabled={step5IncomeIncomplete || step5PersonalIncomplete} nextLabel="Next: KYC Upload &rarr;" />
+              <PartnerFooter onBack={() => backToStep(4)} onNext={() => goToStep(6)} nextDisabled={step5IncomeIncomplete || step5PersonalIncomplete} nextLabel="Next: KYC Upload &rarr;" />
 
               <div className="md:hidden pt-2">
                 <DriveButton
@@ -4316,9 +4295,9 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               <div className="lg:order-1">
                 <CustomerLenderAside
                   lender={pickedLenderCard}
-                  onViewReport={() => setStep(3)}
-                  onViewVehicle={() => setStep(2)}
-                  onChangeLender={() => setStep(4)}
+                  onViewReport={() => backToStep(3)}
+                  onViewVehicle={() => backToStep(2)}
+                  onChangeLender={() => backToStep(4)}
                 />
               </div>
               </div>
@@ -4660,7 +4639,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   drop={<BulkDocDrop options={docOptions} onAssign={assignDropped} identify={isNewCar ? undefined : identifyDropped} />}
                   lender={pickedLenderCard}
                   onEmi={() => setEmiOpen(true)}
-                  onChangeLender={() => setStep(4)}
+                  onChangeLender={() => backToStep(4)}
                 />
                 <EmiCalculatorDialog
                   open={emiOpen}
@@ -4691,7 +4670,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   </p>
                 )}
                 <PartnerNotice title="Document check">Open each file once and check that the name, number and photo are clear.</PartnerNotice>
-                <PartnerFooter onBack={() => setStep(5)} onNext={() => goToStep(7)} nextDisabled={!isKycComplete} nextLabel="Next: Review & Submit &rarr;" />
+                <PartnerFooter onBack={() => backToStep(5)} onNext={() => goToStep(7)} nextDisabled={!isKycComplete} nextLabel="Next: Review & Submit &rarr;" />
                 </div>
                 </div>
               </div>
@@ -4731,7 +4710,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 </div>
                 <ReviewSection
                   title="Customer & vehicle"
-                  onEdit={() => setStep(1)}
+                  onEdit={() => backToStep(1)}
                   rows={[
                     { label: 'Customer name', value: form.customer_name },
                     { label: 'Mobile', value: form.mobile },
@@ -4747,7 +4726,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 />
                 <ReviewSection
                   title="Income & personal"
-                  onEdit={() => setStep(5)}
+                  onEdit={() => backToStep(5)}
                   rows={[
                     { label: 'Income source', value: form.incomeSource || 'N/A' },
                     ...incomeRows,
@@ -4759,7 +4738,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 />
                 <ReviewSection
                   title="Selected lender"
-                  onEdit={() => setStep(4)}
+                  onEdit={() => backToStep(4)}
                   rows={[
                     { label: 'Lender', value: selectedLoanId || 'No bank selected' },
                     ...(selectedBankDetails
@@ -4775,7 +4754,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 />
                 <ReviewSection
                   title="Documents"
-                  onEdit={() => setStep(6)}
+                  onEdit={() => backToStep(6)}
                   rows={[
                     { label: 'KYC', value: kycNames.length ? kycNames.join(', ') : 'None' },
                     { label: 'Additional', value: extraFiles.length ? extraFiles.join(', ') : 'None' },
@@ -5018,7 +4997,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 <PartnerNotice title="Final review">Please review all details before creating the loan application. This will generate a distinct Loan ID and submit all documents.</PartnerNotice>
                 <PartnerFooter
                   backLabel="Back to documents"
-                  onBack={() => setStep(6)}
+                  onBack={() => backToStep(6)}
                   nextDisabled={submitLeadMutation.isPending}
                   onNext={() => {
                     if (isMutatingRef.current || blockedByVehicle()) return;

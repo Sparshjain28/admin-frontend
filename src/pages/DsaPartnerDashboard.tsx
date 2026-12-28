@@ -287,6 +287,8 @@ function useLoanSummary(userId: number | undefined, period: Period) {
     retry: () => { void loans.refetch(); },
     periodLoans,
     trend,
+    // Disbursed loans with no disbursement date: they cannot be placed on the graph.
+    undatedDisbursed: disbursed.filter(l => !l.disbursement_date).length,
     applied,
     financed,
     thisMonth: trend[TREND_MONTHS - 1].total - trend[TREND_MONTHS - 2].total,
@@ -679,7 +681,12 @@ export default function DsaPartnerDashboard() {
               {/* Disbursal trend */}
               <Link to={hasWallet ? '/payouts' : '/loans?status=DISBURSED'} className={`${cardCls} h-[300px] p-[23px]`} style={{ borderColor: C.border }}>
                 <Tag id="trend" />
-                <p className="text-[14px] leading-[1.2]" style={{ color: C.muted }}>Last {TREND_MONTHS} months</p>
+                <p className="text-[14px] leading-[1.2]" style={{ color: C.muted }}>
+                  Last {TREND_MONTHS} months
+                  {!ls.loading && !ls.failed && ls.undatedDisbursed > 0 && (
+                    <> · {ls.undatedDisbursed} disbursed {ls.undatedDisbursed === 1 ? 'loan has' : 'loans have'} no disbursal date, not shown</>
+                  )}
+                </p>
                 <div className="mt-[3px] flex items-center gap-4">
                   <h2 className="text-[27px] leading-none tracking-[-0.86px]">Disbursal trend</h2>
                   {ls.thisMonth > 0 && <span className="rounded-full px-[10px] py-1 text-[12px] font-medium" style={{ background: '#dcf5e5', color: '#18744b' }}>+₹{toLakh(ls.thisMonth)} L this month</span>}
