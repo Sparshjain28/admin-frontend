@@ -9,6 +9,10 @@ interface RcHeaderAndContextProps {
   contextCards: RcContextCards;
   onOpenMappingModal: () => void;
   onOpenPaymentModal: () => void;
+  /** Code of a bill mapping request that is still waiting for the Accountant (e.g. MAP-1000099). */
+  pendingMappingCode?: string | null;
+  /** Bill number on that pending request, if one is already known (e.g. YB-123). */
+  pendingMappingBill?: string | null;
 }
 
 /** Renders the Image-1 style Customer · Loan header bar, DM/Payment action buttons, and 3 context cards. */
@@ -17,6 +21,8 @@ export default function RcHeaderAndContext({
   contextCards,
   onOpenMappingModal,
   onOpenPaymentModal,
+  pendingMappingCode = null,
+  pendingMappingBill = null,
 }: RcHeaderAndContextProps) {
   const [revealMobile, setRevealMobile] = useState(false);
 
@@ -61,7 +67,19 @@ export default function RcHeaderAndContext({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {!hasMappedBill || loanHeader.billMappingUnlocked ? (
+          {!hasMappedBill && pendingMappingCode ? (
+            <div
+              title={`A bill mapping request${pendingMappingBill ? ` for Bill ${String(pendingMappingBill).toUpperCase()}` : ''} is waiting for the Accountant. A new one can be raised only if it is sent back or withdrawn.`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-xs font-medium cursor-not-allowed select-none"
+            >
+              <Lock className="w-3.5 h-3.5 text-amber-600" />
+              <span>
+                {pendingMappingBill
+                  ? `Mapping requested (Bill ${String(pendingMappingBill).toUpperCase()})`
+                  : 'Mapping requested'}
+              </span>
+            </div>
+          ) : !hasMappedBill || loanHeader.billMappingUnlocked ? (
             <button
               type="button"
               onClick={onOpenMappingModal}

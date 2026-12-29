@@ -612,7 +612,7 @@ export default function RcPaymentRequestsSection({
   if (primaryMapping) {
     const raisedDate = formatShortDate(primaryMapping.requestedAt);
     const mappedDate = formatShortDate(primaryMapping.mappedAt);
-    mappingHistorySubtitle = `Mapping history: ${primaryMapping.requestCode} raised by you${
+    mappingHistorySubtitle = `Mapping history: ${primaryMapping.billNumber ? `Bill ${String(primaryMapping.billNumber).toUpperCase()} ` : ''}raised by you${
       raisedDate ? ` on ${raisedDate}` : ''
     } with the ${primaryMapping.lenderName} DM → ${
       primaryMapping.status === 'completed'
@@ -651,13 +651,15 @@ export default function RcPaymentRequestsSection({
               >
                 <GitCompareArrows className="w-3.5 h-3.5 text-[#0d7489] shrink-0" />
                 <span>
-                  <span className="font-bold text-slate-800">{m.requestCode}</span>
+                  <span className="font-bold text-slate-800">
+                    {m.billNumber ? `Bill ${String(m.billNumber).toUpperCase()}` : 'Bill mapping'}
+                  </span>
                   {' · '}
                   <span>{m.lenderName} DM</span>
                   {' → '}
                   {m.status === 'completed' ? (
                     <span className="font-bold text-emerald-700">
-                      Mapped (Bill {m.billNumber || 'YB-022'})
+                      {m.billNumber ? `Mapped (Bill ${String(m.billNumber).toUpperCase()})` : 'Mapped'}
                     </span>
                   ) : m.status === 'rejected' ? (
                     <span className="font-bold text-rose-600">Rejected</span>

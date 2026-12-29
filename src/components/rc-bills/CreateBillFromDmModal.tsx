@@ -8,7 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { createAndMapBillFromDm, formatINR } from './api';
+import { createAndMapBillFromDm, fetchBankInflowFolios, formatINR } from './api';
 import type { BillMappingRequestItem } from './types';
 
 interface CreateBillFromDmModalProps {
@@ -52,6 +52,35 @@ export function getBankBillPrefix(bankName: string): string {
   return letters.length >= 2 ? `${letters.slice(0, 2)}-` : `${letters}-`;
 }
 
+/** A date from the server (YYYY-MM-DD or a full timestamp) as YYYY-MM-DD for a date input; '' if unusable. */
+function toDateInputValue(value: unknown): string {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return '';
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+/** Next free bill number for a bank prefix, from the bills that already exist (e.g. YB-026 -> YB-027). */
+export function suggestNextBillNumber(prefix: string, existingBills: string[]): string {
+  if (!prefix) return '';
+  const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`^${esc}(\\d+)$`, 'i');
+  let max = 0;
+  let width = 3;
+  for (const bill of existingBills) {
+    const m = re.exec(String(bill || '').trim());
+    if (m) {
+      max = Math.max(max, Number(m[1]));
+      width = Math.max(width, m[1].length);
+    }
+  }
+  return `${prefix}${String(max + 1).padStart(width, '0')}`;
+}
+
 export default function CreateBillFromDmModal({
   isOpen,
   onClose,
@@ -74,39 +103,53 @@ export default function CreateBillFromDmModal({
   const [loanAccountNumber, setLoanAccountNumber] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [remark, setRemark] = useState('');
+  const [existingBills, setExistingBills] = useState<string[]>([]);
 
   // Auto-fill from request whenever request changes or modal opens
   useEffect(() => {
     if (request && isOpen) {
-      const lender = request.lenderName || 'Bajaj Finserv Ltd';
-      setLenderName(lender);
+      // Everything comes from the DM details the DSA / SM sent with the bill mapping request.
+      // Missing values stay empty (nothing is invented) and must be filled in by the Accountant.
+      setLenderName(request.lenderName && request.lenderName !== 'N/A' ? request.lenderName : '');
 
       const defaultBank = DEFAULT_BANK_NAMES[0];
       setReceivingBank(defaultBank);
 
-      // Pre-fill bill prefix as per selected bank
+      // Bill number: the one already on the request (re-map), else the bank prefix until the
+      // next free number is known (filled in below once the existing bills are loaded).
       const initialPrefix = getBankBillPrefix(defaultBank);
-      setBillNumber(initialPrefix);
+      setBillNumber(request.billNumber ? String(request.billNumber).toUpperCase() : initialPrefix);
 
-      setCustomerName(request.customerName || 'Customer');
-      setLoanAccountNumber(request.loanAccount || '');
-      setSanctionedAmount(Number(request.sanctionedAmount || request.netDisbursed || 100000));
+      setCustomerName(request.customerName && request.customerName !== 'Unknown Customer' ? request.customerName : '');
+      setLoanAccountNumber(request.loanAccount && request.loanAccount !== '-' ? request.loanAccount : '');
+      setSanctionedAmount(Number(request.sanctionedAmount || request.netDisbursed || 0));
       setPfAmount(Number(request.pfAmount || 0));
       setInsuranceAmount(Number(request.insuranceAmount || 0));
       setDocCharges(Number(request.docCharges || 0));
-      const net = Number(request.netDisbursed || 100000);
+      const net = Number(request.netDisbursed || 0);
       setNetDisbursed(net);
 
-      // Value date
-      if (request.valueDate) {
-        setDisbursementDate(request.valueDate);
-      } else {
-        const today = new Date().toISOString().split('T')[0];
-        setDisbursementDate(today);
-      }
+      // Value date from the DM (the date input needs YYYY-MM-DD); today if the DM has none.
+      const dmDate = toDateInputValue(request.valueDate);
+      setDisbursementDate(dmDate || toDateInputValue(new Date().toISOString()));
 
       setUtrReference(request.utrReference || '');
       setRemark('');
+
+      let cancelled = false;
+      fetchBankInflowFolios()
+        .then((res) => {
+          if (cancelled) return;
+          const bills = (res?.folios || []).map((fo) => fo.billNumber).filter(Boolean);
+          setExistingBills(bills);
+          if (!request.billNumber) setBillNumber(suggestNextBillNumber(initialPrefix, bills));
+        })
+        .catch(() => {
+          /* the prefix stays; the Accountant types the number */
+        });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [request, isOpen]);
 
@@ -115,6 +158,10 @@ export default function CreateBillFromDmModal({
   const handleBankChange = (newBank: string) => {
     setReceivingBank(newBank);
     const newPrefix = getBankBillPrefix(newBank);
+    if (existingBills.length > 0) {
+      setBillNumber(suggestNextBillNumber(newPrefix, existingBills));
+      return;
+    }
     setBillNumber((prev) => {
       const parts = prev.split('-');
       if (parts.length >= 2) {

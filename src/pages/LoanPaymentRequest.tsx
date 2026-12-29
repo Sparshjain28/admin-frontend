@@ -88,7 +88,7 @@ export default function LoanPaymentRequest() {
   };
 
   const pendingMappingRequest = data?.mappingHistory?.find(
-    (m) => m.status !== 'completed' && m.status !== 'rejected'
+    (m) => m.status !== 'completed' && m.status !== 'rejected' && m.status !== 'withdrawn'
   );
 
   const normalizedSummary = data?.summary
@@ -235,6 +235,8 @@ export default function LoanPaymentRequest() {
         contextCards={data.contextCards}
         onOpenMappingModal={() => setShowMappingModal(true)}
         onOpenPaymentModal={() => setShowPaymentModal(true)}
+        pendingMappingCode={pendingMappingRequest?.requestCode || null}
+        pendingMappingBill={pendingMappingRequest?.billNumber || null}
       />
 
       {/* Pending Bill Mapping Notice */}
@@ -243,7 +245,14 @@ export default function LoanPaymentRequest() {
           <div className="flex items-center gap-2 text-amber-900">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              <span className="font-semibold">{pendingMappingRequest.requestCode}</span> DM upload is
+              {pendingMappingRequest.billNumber ? (
+                <>
+                  <span className="font-semibold">Bill {String(pendingMappingRequest.billNumber).toUpperCase()}</span>{' '}
+                  DM upload is
+                </>
+              ) : (
+                'Your DM upload is'
+              )}{' '}
               currently awaiting Accountant / Admin bill mapping. Once mapped, credits &amp; payment
               requests unlock automatically.
             </span>
