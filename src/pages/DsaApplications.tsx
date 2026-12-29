@@ -727,7 +727,6 @@ function Detail({ id }: { id: string }) {
                 ['Finonest signatory', `${offline.saved.finonest_signatory.name}, ${offline.saved.finonest_signatory.role}`],
                 ['Stamp', `${offline.saved.stamp.number} · ₹${offline.saved.stamp.amount} · ${new Date(`${offline.saved.stamp.date}T00:00:00`).toLocaleDateString()}`],
                 ['Reason', offline.saved.reason],
-                ['Original kept at', offline.saved.original_location],
                 ...(offline.saved.witnesses.length ? [['Witnesses', offline.saved.witnesses.join(', ')]] : []),
                 ['Recorded by', `${offline.saved.recorded_by_name || '-'} on ${fmt(offline.saved.recorded_at)}`],
               ].map(([label, value]) => <div key={label}>{label}: <span className="break-words font-medium text-foreground">{value}</span></div>))}

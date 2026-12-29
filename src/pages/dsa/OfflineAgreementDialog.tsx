@@ -15,7 +15,7 @@ export type OfflineAgreementInfo = {
   defaults: { firm_name: string | null; signer_name: string; signer_role: string; place: string; finonest_name: string; finonest_role: string };
   saved: null | {
     signed_on: string; signer_name: string; signer_role: string; place: string; finonest_signatory: { name: string; role: string };
-    stamp: { number: string; amount: number; date: string }; reason: string; original_location: string; witnesses: string[];
+    stamp: { number: string; amount: number; date: string }; reason: string; witnesses: string[];
     recorded_at: string; recorded_by_name: string | null;
   };
 };
@@ -30,7 +30,7 @@ type Props = {
 
 const EMPTY = {
   signer_name: '', signer_role: '', place: '', finonest_name: '', finonest_role: '', signed_on: '', stamp_number: '', stamp_amount: '', stamp_date: '',
-  reason: '', original_location: '', witness_1: '', witness_2: '',
+  reason: '', witness_1: '', witness_2: '',
 };
 type Form = typeof EMPTY;
 type Errors = Partial<Record<keyof Form | 'document' | 'confirmed', string>>;
@@ -38,7 +38,6 @@ type Errors = Partial<Record<keyof Form | 'document' | 'confirmed', string>>;
 const REQUIRED: Partial<Record<keyof Form, string>> = {
   signer_name: 'Signed by', signer_role: 'Role of the signer', place: 'Place of signing', finonest_name: 'Finonest signatory', finonest_role: 'Role',
   signed_on: 'Date of signing', stamp_number: 'Stamp number', stamp_amount: 'Stamp amount', stamp_date: 'Stamp date', reason: 'Reason',
-  original_location: 'Where the original is kept',
 };
 const MAX_BYTES = 10 * 1024 * 1024;
 const REASONS = ['Mobile number is not linked to Aadhaar', 'Aadhaar eSign did not work', 'Signed in person at the office'];
@@ -51,7 +50,7 @@ const startValues = ({ defaults, saved }: OfflineAgreementInfo): Form => ({
   ...(saved && {
     signer_name: saved.signer_name, signer_role: saved.signer_role, place: saved.place, finonest_name: saved.finonest_signatory.name, finonest_role: saved.finonest_signatory.role,
     signed_on: saved.signed_on, stamp_number: saved.stamp.number, stamp_amount: String(saved.stamp.amount), stamp_date: saved.stamp.date,
-    reason: saved.reason, original_location: saved.original_location, witness_1: saved.witnesses[0] || '', witness_2: saved.witnesses[1] || '',
+    reason: saved.reason, witness_1: saved.witnesses[0] || '', witness_2: saved.witnesses[1] || '',
   }),
 });
 
@@ -157,7 +156,6 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
     ['Finonest signatory', `${form.finonest_name}, ${form.finonest_role}`],
     ['Stamp', `${form.stamp_number} · ₹${form.stamp_amount} · ${showDate(form.stamp_date)}`],
     ['Reason', form.reason],
-    ['Original kept at', form.original_location],
     ...(form.witness_1.trim() || form.witness_2.trim() ? [['Witnesses', [form.witness_1, form.witness_2].map((w) => w.trim()).filter(Boolean).join(', ')] as [string, ReactNode]] : []),
   ];
 
@@ -215,7 +213,6 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
             </Section>
             <Section title="For our record">
               {field('reason', 'Why it was signed offline', { list: 'offline-reasons', maxLength: 300 })}
-              {field('original_location', 'Where the original is kept')}
               <datalist id="offline-reasons">{REASONS.map((r) => <option key={r} value={r} />)}</datalist>
             </Section>
             <Section title="Already filled in" hint={`Taken from the application and the agreement. Change only what is different on the signed copy.${info.defaults.firm_name ? ` Firm: ${info.defaults.firm_name}.` : ''}`}>
