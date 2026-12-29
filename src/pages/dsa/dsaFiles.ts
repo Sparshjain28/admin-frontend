@@ -59,8 +59,8 @@ export async function uploadDsaFile(path: string, kind: DsaFileKind, file: File,
   return data.file;
 }
 
-// What Schedule 1 of the signed copy says, to fill the form: of the given file, or else of the copy already saved. `locked` names the values that need no correction.
-export type SignedCopyReading = { source: 'text' | 'scan' | null; values: { signed_on?: string; place?: string; signer_name?: string }; locked: string[] };
+// What the signed copy says (Schedule 1 and the signatures), to fill the form: of the given file, or else of the copy already saved. `locked` names the values that need no correction.
+export type SignedCopyReading = { source: 'text' | 'scan' | null; values: { signed_on?: string; place?: string; signer_name?: string; finonest_name?: string; finonest_role?: string }; locked: string[] };
 export async function readSignedCopy(appId: number | string, signedCopy: File | null): Promise<SignedCopyReading> {
   const fd = new FormData();
   if (signedCopy) fd.append('document', signedCopy);

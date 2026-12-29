@@ -3,12 +3,14 @@ import { toast } from 'sonner';
 import { AlertTriangle, ChevronDown, FileText, Loader2, Lock, Upload } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { fetchAgreementPdfUrl, readSignedCopy, saveOfflineAgreement, type SignedCopyReading } from '@/pages/dsa/dsaFiles';
 import { showDate, showStamp } from '@/pages/dsa/dsaConfig';
 
-// The agreement was signed on paper: the team uploads the signed copy with its details. What Schedule 1 of the copy says is filled in and
+// The agreement was signed on paper: the team uploads the signed copy with its details. What the copy itself says is filled in and
 // locked. Two screens: fill in, then check everything next to the PDF before saving. The backend (utils/dsaOfflineAgreement.js) has the same rules and the last word.
 
 export type OfflineAgreementInfo = {
@@ -41,8 +43,10 @@ const REQUIRED: Partial<Record<keyof Form, string>> = {
   signed_on: 'Date of signing', reason: 'Reason',
 };
 const STAMP_FIELDS = ['stamp_number', 'stamp_amount', 'stamp_date', 'witness_1', 'witness_2'] as const;
+const COPY_FIELDS = ['signed_on', 'place', 'signer_name', 'finonest_name', 'finonest_role'] as const; // what the signed copy itself says
 const MAX_BYTES = 10 * 1024 * 1024;
 const REASONS = ['Mobile number is not linked to Aadhaar', 'Aadhaar eSign did not work', 'Signed in person at the office'];
+const fileSize = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 const todayInIndia = () => new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
 
 const startValues = ({ defaults, saved }: OfflineAgreementInfo): Form => ({
@@ -55,12 +59,17 @@ const startValues = ({ defaults, saved }: OfflineAgreementInfo): Form => ({
   }),
 });
 
-function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+// A part that is closed until it is clicked. Its line shows what is in it.
+function Disclosure({ id, title, summary, open, onToggle, children }: { id: string; title: string; summary: string; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
-    <section className="rounded-lg border border-border p-3">
-      <b className="text-xs text-foreground">{title}</b>
-      {hint && <div className="text-[11px] text-muted-foreground" aria-live="polite">{hint}</div>}
-      <div className="mt-2 grid gap-3 sm:grid-cols-2">{children}</div>
+    <section>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle}
+        className="flex min-h-11 w-full items-center gap-3 rounded-md text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <span className="shrink-0 font-medium text-foreground">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-right text-xs text-foreground/70">{open ? '' : summary}</span>
+        <ChevronDown size={16} className={`shrink-0 text-foreground/60 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div id={id} className="grid gap-3 pb-4 pt-1 sm:grid-cols-2">{children}</div>}
     </section>
   );
 }
@@ -83,14 +92,14 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
   const today = useMemo(todayInIndia, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setSignedCopy(null); return; } // else the file chosen last time would be read again next time
     setForm(startValues(info)); setErrors({}); setSignedCopy(null); setConfirmed(false); setChecking(false); setStampOpen(false);
     filledIn.current = {};
     // Only when it opens: a reload of the page behind it must not wipe what is being typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // Schedule 1 of the signed copy (the new file, or the one already saved) fills the date, place and name. A failure is no obstacle: they can be typed.
+  // The signed copy (the new file, or the one already saved) fills the date, place, name and who signed for Finonest. A failure is no obstacle: they can be typed.
   useEffect(() => {
     if (!open || (!signedCopy && !savedCopyId)) return;
     let alive = true;
@@ -172,23 +181,41 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
     } finally { setSaving(false); }
   };
 
-  // A mistake inside the closed section must be seen.
-  useEffect(() => { if (STAMP_FIELDS.some((key) => errors[key])) setStampOpen(true); }, [errors]);
+  // A mistake inside a closed part, or further down, must be seen.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (STAMP_FIELDS.some((key) => errors[key])) setStampOpen(true);
+    const frame = requestAnimationFrame(() => body.current?.querySelector('[id$="-error"]')?.scrollIntoView({ block: 'nearest' }));
+    return () => cancelAnimationFrame(frame);
+  }, [errors]);
 
-  const errorOf = (key: keyof Errors) => (errors[key] ? <p id={`offline-${key}-error`} className="mt-1 text-[11px] text-red-600 dark:text-red-400">{errors[key]}</p> : null);
-  const isLocked = (key: keyof Form) => !!read?.locked.includes(key);
+  const errorOf = (key: keyof Errors) => (errors[key] ? <p id={`offline-${key}-error`} className="mt-1 text-xs text-red-700 dark:text-red-400">{errors[key]}</p> : null);
   const field = (key: keyof Form, label: string, props: React.ComponentProps<typeof Input> = {}) => (
     <div>
-      <Label htmlFor={`offline-${key}`} className="flex items-center gap-1 text-xs">
-        {label}{REQUIRED[key] ? '' : ' (optional)'}{isLocked(key) && <Lock size={11} className="text-muted-foreground" aria-label="Locked: taken from the signed copy" />}
-      </Label>
-      <Input id={`offline-${key}`} className={`mt-1 h-9 text-sm ${isLocked(key) ? 'cursor-not-allowed bg-muted text-muted-foreground' : ''}`} readOnly={isLocked(key)}
-        value={form[key]} onChange={set(key)} aria-invalid={!!errors[key]}
+      <Label htmlFor={`offline-${key}`} className="block text-xs leading-4 text-foreground/70">{label}</Label>
+      <Input id={`offline-${key}`} className="mt-1 h-9 text-sm" value={form[key]} onChange={set(key)} aria-invalid={!!errors[key]}
         aria-describedby={errors[key] ? `offline-${key}-error` : undefined} maxLength={200} {...props} />
       {errorOf(key)}
     </div>
   );
+  // A value taken from the signed copy is plain text with a lock, anything else can be typed.
+  const copyField = (key: keyof Form, label: string, props: React.ComponentProps<typeof Input> = {}) => {
+    if (!reading && !read?.locked.includes(key)) return field(key, label, props);
+    return (
+      <div>
+        <div className="text-xs font-medium leading-4 text-foreground/70">{label}</div>
+        {reading ? <Skeleton className="mt-1 h-9 w-full" /> : (
+          <div id={`offline-${key}`} className={`mt-1 flex items-center gap-1.5 text-sm font-medium text-foreground ${key === 'signer_name' ? 'min-h-9' : 'min-h-6'}`}>
+            <span className="min-w-0 break-words">{key === 'signed_on' ? showDate(form[key]) : form[key]}</span>
+            <Lock size={12} className="shrink-0 text-foreground/50" aria-label="Locked: taken from the signed copy" />
+          </div>
+        )}
+        {!reading && errorOf(key)}
+      </div>
+    );
+  };
   const stamp = showStamp({ number: form.stamp_number.trim(), amount: form.stamp_amount.trim(), date: form.stamp_date });
+  const witnesses = [form.witness_1, form.witness_2].map((w) => w.trim()).filter(Boolean).join(', ');
   const rows: [string, ReactNode][] = [
     ...(info.defaults.firm_name ? [['Firm', info.defaults.firm_name] as [string, ReactNode]] : []),
     ['Signed by', `${form.signer_name}, ${form.signer_role}`],
@@ -197,103 +224,120 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
     ['Finonest signatory', `${form.finonest_name}, ${form.finonest_role}`],
     ...(stamp ? [['Stamp', stamp] as [string, ReactNode]] : []),
     ['Reason', form.reason],
-    ...(form.witness_1.trim() || form.witness_2.trim() ? [['Witnesses', [form.witness_1, form.witness_2].map((w) => w.trim()).filter(Boolean).join(', ')] as [string, ReactNode]] : []),
+    ...(witnesses ? [['Witnesses', witnesses] as [string, ReactNode]] : []),
   ];
 
-  const schedule1Hint = reading ? <span className="flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" /> Reading the signed copy…</span>
-    : read?.locked.length ? (Object.keys(read.values).length > read.locked.length
-      ? 'Taken from the signed copy. Check the values without a lock.' : 'Taken from the signed copy. Values with a lock cannot be changed.')
-      : read?.source ? 'Taken from the signed copy. Please check them.'
-        : read ? 'These could not be read from the signed copy. Please fill them in.' : 'Upload the signed agreement first: these are read from it.';
+  const hasCopy = !!signedCopy || !!savedCopyId;
+  const copyHint = reading ? 'Reading the signed copy…'
+    : read?.locked.length ? (COPY_FIELDS.every((key) => read.locked.includes(key)) ? 'Taken from the signed copy.' : 'Taken from the signed copy. Check the ones without a lock.')
+      : read?.source ? 'Taken from the signed copy. Please check them.' : 'These could not be read from the signed copy. Please fill them in.';
   const nameWarning = nameDiffers && (
-    <p className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+    <p className="flex items-start gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
       <AlertTriangle size={13} className="mt-0.5 shrink-0" />The name on the verified PAN is {info.defaults.signer_name}. Check that this person may sign the agreement.
     </p>
   );
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!saving) onOpenChange(o); }}>
-      <DialogContent className={`z-[1050] flex max-h-[90vh] flex-col gap-3 p-4 sm:p-6 ${checking ? 'h-[90vh] max-w-5xl' : 'max-w-2xl'}`}
+      <DialogContent className={`z-[1050] flex max-h-[90vh] flex-col gap-0 bg-card p-0 sm:rounded-xl ${checking ? 'h-[90vh] max-w-5xl' : 'max-w-xl'}`}
         onInteractOutside={(e) => e.preventDefault()}>
-        <DialogHeader>
+        <DialogHeader className="space-y-1 border-b border-border px-4 py-4 pr-12 text-left sm:px-6">
           <DialogTitle>{checking ? 'Check before saving' : 'Agreement signed offline'}</DialogTitle>
-          <DialogDescription>
-            {checking ? 'Compare the details with the signed copy. Use Edit to change anything.' : 'Upload the signed copy and fill in what is written on it.'}
+          <DialogDescription className="text-foreground/70">
+            {checking ? 'Compare these details with the signed copy.' : info.defaults.firm_name || info.defaults.signer_name}
           </DialogDescription>
         </DialogHeader>
 
         {checking ? (
-          <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto md:grid-cols-[320px_1fr] md:overflow-hidden">
-            <div className="space-y-2 md:overflow-y-auto">
+          <div className="grid min-h-0 flex-1 overflow-y-auto md:grid-cols-[300px_1fr] md:overflow-hidden">
+            <div className="space-y-4 px-4 py-4 sm:px-6 md:overflow-y-auto md:border-r md:border-border">
               {nameWarning}
-              <dl className="divide-y divide-border rounded-lg border border-border">
+              <dl className="space-y-3.5">
                 {rows.map(([label, value]) => (
-                  <div key={label} className="px-3 py-2"><dt className="text-[11px] text-muted-foreground">{label}</dt><dd className="break-words text-sm text-foreground">{value}</dd></div>
+                  <div key={label}><dt className="text-xs text-foreground/70">{label}</dt><dd className="mt-0.5 break-words text-sm font-medium text-foreground">{value}</dd></div>
                 ))}
               </dl>
             </div>
-            <div className="min-h-[360px] overflow-hidden rounded-lg border border-border bg-muted/30">
-              {pdfError ? <div className="flex h-full items-center justify-center p-6 text-sm text-red-600">{pdfError}</div>
-                : pdfUrl ? <iframe title="Signed agreement" src={pdfUrl} className="h-full w-full" />
-                  : <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading the signed copy…</div>}
+            <div className="min-h-[360px] bg-muted/40">
+              {pdfError ? <div className="flex h-full items-center justify-center p-6 text-sm text-red-700 dark:text-red-400">{pdfError}</div>
+                : pdfUrl ? <iframe title="Signed agreement" src={`${pdfUrl}#navpanes=0&view=FitH`} className="h-full min-h-[360px] w-full" />
+                  : <div className="flex h-full items-center justify-center gap-2 text-sm text-foreground/70"><Loader2 className="h-4 w-4 animate-spin" /> Loading the signed copy…</div>}
             </div>
           </div>
         ) : (
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-0.5">
-            <section className="rounded-lg border border-border p-3">
-              <b className="text-xs text-foreground">Signed agreement (all pages)</b>
-              <label className={`mt-2 flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-2 text-xs focus-within:ring-2 focus-within:ring-ring hover:bg-muted/50 ${errors.document ? 'border-red-500' : 'border-border'}`}>
-                {signedCopy || savedCopyId ? <FileText size={14} className="shrink-0 text-emerald-600" /> : <Upload size={14} className="shrink-0 text-muted-foreground" />}
-                <span className="min-w-0 flex-1 truncate">{signedCopy ? signedCopy.name : savedCopyId ? 'Already uploaded. Choose a file to replace it.' : 'Choose a PDF (up to 10 MB)'}</span>
-                <input type="file" className="sr-only" aria-label="Signed agreement (all pages)" accept="application/pdf" onChange={pickCopy} />
+          <div ref={body} className="min-h-0 flex-1 divide-y divide-border overflow-y-auto px-4 sm:px-6">
+            <div className="py-4">
+              <label className={`flex cursor-pointer items-center gap-3 rounded-lg border px-4 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${hasCopy ? 'py-2.5' : 'border-dashed py-5'} ${
+                errors.document ? 'border-red-600' : hasCopy ? 'border-border' : 'border-primary/50'} hover:bg-muted/40`}>
+                {hasCopy ? <FileText size={20} className="shrink-0 text-primary" /> : <Upload size={20} className="shrink-0 text-primary" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-foreground">{signedCopy ? signedCopy.name : hasCopy ? 'Signed copy already uploaded' : 'Choose the signed agreement'}</span>
+                  <span className="block text-xs text-foreground/70">{signedCopy ? fileSize(signedCopy.size) : hasCopy ? 'Saved with this application' : 'One PDF with all pages, up to 10 MB'}</span>
+                </span>
+                {hasCopy && <span className="shrink-0 text-sm font-medium text-primary">Replace</span>}
+                <input type="file" className="sr-only" aria-label="Signed agreement (all pages)" accept="application/pdf" aria-invalid={!!errors.document}
+                  aria-describedby={errors.document ? 'offline-document-error' : undefined} onChange={pickCopy} />
               </label>
               {errorOf('document')}
-            </section>
-            <Section title="Schedule 1 of the agreement" hint={schedule1Hint}>
-              {field('signed_on', 'Date of signing', { type: 'date', max: today })}
-              {field('place', 'Place of signing', { maxLength: 120 })}
-              {field('signer_name', 'Signed by', { maxLength: 120 })}
-              {field('signer_role', 'Role of the signer', { maxLength: 80 })}
-            </Section>
-            {nameWarning}
-            <section className="rounded-lg border border-border">
-              <button type="button" aria-expanded={stampOpen} aria-controls="offline-stamp" onClick={() => setStampOpen((o) => !o)}
-                className="flex w-full items-center justify-between rounded-lg p-3 text-left text-xs font-bold text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <span>Stamp and witnesses <span className="font-normal text-muted-foreground">(optional)</span></span>
-                <ChevronDown size={14} className={`shrink-0 text-muted-foreground transition-transform ${stampOpen ? 'rotate-180' : ''}`} />
-              </button>
-              {stampOpen && (
-                <div id="offline-stamp" className="grid gap-3 px-3 pb-3 sm:grid-cols-2">
-                  {field('stamp_number', 'Stamp / e-stamp number', { maxLength: 60 })}
-                  {field('stamp_amount', 'Stamp amount (₹)', { inputMode: 'decimal', maxLength: 10 })}
-                  {field('stamp_date', 'Stamp date', { type: 'date', max: today })}
-                  {field('witness_1', 'Witness 1', { maxLength: 120 })}
-                  {field('witness_2', 'Witness 2', { maxLength: 120 })}
+              {hasCopy && (
+                <div className="mt-4">
+                  <p className="text-sm font-medium text-foreground">Details in the agreement</p>
+                  <p className="text-xs text-foreground/70" aria-live="polite">{copyHint}</p>
+                  <div className="mt-3 grid gap-x-4 gap-y-3 sm:grid-cols-2">
+                    {copyField('signed_on', 'Date of signing', { type: 'date', max: today })}
+                    {copyField('place', 'Place of signing', { maxLength: 120 })}
+                    {copyField('signer_name', 'Signed by', { maxLength: 120 })}
+                    {field('signer_role', 'Role of the signer', { maxLength: 80 })}
+                    {copyField('finonest_name', 'Signed for Finonest', { maxLength: 120 })}
+                    {copyField('finonest_role', 'Role at Finonest', { maxLength: 80 })}
+                  </div>
+                  {!reading && nameWarning && <div className="mt-3">{nameWarning}</div>}
                 </div>
               )}
-            </section>
-            <Section title="For our record">
-              {field('reason', 'Why it was signed offline', { list: 'offline-reasons', maxLength: 300 })}
-              <datalist id="offline-reasons">{REASONS.map((r) => <option key={r} value={r} />)}</datalist>
-            </Section>
-            <Section title="Signed for Finonest" hint="Change only what is different on the signed copy.">
-              {field('finonest_name', 'Finonest signatory', { maxLength: 120 })}
-              {field('finonest_role', 'Role of the Finonest signatory', { maxLength: 80 })}
-            </Section>
-            <div>
-              <label className="flex items-start gap-2 text-xs text-foreground">
-                <input type="checkbox" className="mt-0.5" checked={confirmed} onChange={(e) => { setConfirmed(e.target.checked); setErrors((x) => ({ ...x, confirmed: undefined })); }} />
-                <span>I have checked the signed copy: both sides have signed, every page is there and nothing is left blank.</span>
-              </label>
+            </div>
+
+            <div className="py-4">
+              <Label htmlFor="offline-reason" className="text-sm">Why was it signed offline?</Label>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {REASONS.map((r) => (
+                  <button key={r} type="button" aria-pressed={form.reason === r} onClick={() => set('reason')({ target: { value: r } })}
+                    className={`min-h-8 rounded-full border px-3 py-1 text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      form.reason === r ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-foreground hover:bg-muted/60'}`}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+              <Input id="offline-reason" className="mt-2 h-9 text-sm" placeholder="Choose one above, or write another reason" value={form.reason} onChange={set('reason')} maxLength={300}
+                aria-invalid={!!errors.reason} aria-describedby={errors.reason ? 'offline-reason-error' : undefined} />
+              {errorOf('reason')}
+            </div>
+
+            <Disclosure id="offline-stamp" title="Stamp and witnesses" summary={[stamp, witnesses].filter(Boolean).join(' · ') || 'Optional'} open={stampOpen} onToggle={() => setStampOpen((o) => !o)}>
+              {field('stamp_number', 'Stamp / e-stamp number', { maxLength: 60 })}
+              {field('stamp_amount', 'Stamp amount (₹)', { inputMode: 'decimal', maxLength: 10 })}
+              {field('stamp_date', 'Stamp date', { type: 'date', max: today })}
+              <div className="hidden sm:block" />
+              {field('witness_1', 'Witness 1', { maxLength: 120 })}
+              {field('witness_2', 'Witness 2', { maxLength: 120 })}
+            </Disclosure>
+
+            <div className="py-4">
+              <div className="flex items-start gap-2.5">
+                <Checkbox id="offline-confirmed" className="mt-0.5" checked={confirmed} aria-invalid={!!errors.confirmed} aria-describedby={errors.confirmed ? 'offline-confirmed-error' : undefined}
+                  onCheckedChange={(on) => { setConfirmed(on === true); setErrors((x) => ({ ...x, confirmed: undefined })); }} />
+                <label htmlFor="offline-confirmed" className="cursor-pointer text-sm text-foreground">
+                  I have checked the signed copy: both sides have signed, every page is there and nothing is left blank.
+                </label>
+              </div>
               {errorOf('confirmed')}
             </div>
           </div>
         )}
 
-        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
-          <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => (checking ? setChecking(false) : onOpenChange(false))}>{checking ? 'Edit' : 'Cancel'}</Button>
-          <Button type="button" size="sm" className="bg-emerald-600 text-white hover:bg-emerald-700" disabled={saving || reading || (checking && !pdfUrl)} onClick={checking ? save : check}>
-            {saving && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}{checking ? 'Save' : 'Check details'}
+        <div className="flex justify-end gap-2 border-t border-border px-4 py-3 sm:px-6">
+          <Button type="button" variant="outline" disabled={saving} onClick={() => (checking ? setChecking(false) : onOpenChange(false))}>{checking ? 'Back to edit' : 'Cancel'}</Button>
+          <Button type="button" disabled={saving || reading || (checking && !pdfUrl)} onClick={checking ? save : check}>
+            {saving && <Loader2 className="animate-spin" />}{checking ? 'Save agreement' : 'Check details'}
           </Button>
         </div>
       </DialogContent>
