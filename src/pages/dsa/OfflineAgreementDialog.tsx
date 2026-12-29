@@ -5,19 +5,18 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { fetchAgreementPdfUrl, openDsaFile, saveOfflineAgreement } from '@/pages/dsa/dsaFiles';
+import { fetchAgreementPdfUrl, saveOfflineAgreement } from '@/pages/dsa/dsaFiles';
 
 // The agreement was signed on paper: the team uploads the signed copy with its details. Two screens: fill in, then check everything
 // next to the PDF before saving. The backend (utils/dsaOfflineAgreement.js) has the same rules and the last word.
 
 export type OfflineAgreementInfo = {
   mode: 'new' | 'edit' | 'complete' | null;
-  needs_board_resolution: boolean;
   defaults: { firm_name: string | null; signer_name: string; signer_role: string; place: string; finonest_name: string; finonest_role: string };
   saved: null | {
     signed_on: string; signer_name: string; signer_role: string; place: string; finonest_signatory: { name: string; role: string };
     stamp: { number: string; amount: number; date: string }; reason: string; original_location: string; witnesses: string[];
-    board_resolution_file_id: number | null; recorded_at: string; recorded_by_name: string | null;
+    recorded_at: string; recorded_by_name: string | null;
   };
 };
 
@@ -34,7 +33,7 @@ const EMPTY = {
   reason: '', original_location: '', witness_1: '', witness_2: '',
 };
 type Form = typeof EMPTY;
-type Errors = Partial<Record<keyof Form | 'document' | 'board_resolution' | 'confirmed', string>>;
+type Errors = Partial<Record<keyof Form | 'document' | 'confirmed', string>>;
 
 const REQUIRED: Partial<Record<keyof Form, string>> = {
   signer_name: 'Signed by', signer_role: 'Role of the signer', place: 'Place of signing', finonest_name: 'Finonest signatory', finonest_role: 'Role',
@@ -70,7 +69,6 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
   const [form, setForm] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [signedCopy, setSignedCopy] = useState<File | null>(null);
-  const [resolution, setResolution] = useState<File | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -78,12 +76,11 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
   const [pdfError, setPdfError] = useState('');
 
   const savedCopyId = app.agreement?.method === 'offline' ? app.agreement.file_id ?? null : null;
-  const savedResolutionId = info.saved?.board_resolution_file_id ?? null;
   const today = useMemo(todayInIndia, [open]);
 
   useEffect(() => {
     if (!open) return;
-    setForm(startValues(info)); setErrors({}); setSignedCopy(null); setResolution(null); setConfirmed(false); setChecking(false);
+    setForm(startValues(info)); setErrors({}); setSignedCopy(null); setConfirmed(false); setChecking(false);
     // Only when it opens: a reload of the page behind it must not wipe what is being typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -105,14 +102,13 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
     setErrors((x) => ({ ...x, [key]: undefined }));
   };
 
-  const pick = (key: 'document' | 'board_resolution', keep: (f: File | null) => void, onlyPdf: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => {
+  const pickCopy = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const okType = onlyPdf ? file.type === 'application/pdf' : ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type);
-    const problem = !okType ? (onlyPdf ? 'Choose a PDF file' : 'Choose a PDF, JPG, PNG or WEBP file') : file.size > MAX_BYTES ? 'The file must be 10 MB or smaller' : undefined;
-    setErrors((x) => ({ ...x, [key]: problem }));
-    if (!problem) keep(file);
+    const problem = file.type !== 'application/pdf' ? 'Choose a PDF file' : file.size > MAX_BYTES ? 'The file must be 10 MB or smaller' : undefined;
+    setErrors((x) => ({ ...x, document: problem }));
+    if (!problem) setSignedCopy(file);
   };
 
   const nameDiffers = !!form.signer_name.trim() && form.signer_name.trim().toUpperCase() !== info.defaults.signer_name.trim().toUpperCase();
@@ -124,7 +120,6 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
     if (!found.stamp_date && form.stamp_date > today) found.stamp_date = 'The date cannot be in the future';
     if (!found.stamp_amount && (!/^\d{1,7}(\.\d{1,2})?$/.test(form.stamp_amount.trim()) || Number(form.stamp_amount) <= 0)) found.stamp_amount = 'Enter the amount in rupees';
     if (!signedCopy && !savedCopyId) found.document = 'Upload the signed agreement';
-    if (info.needs_board_resolution && !resolution && !savedResolutionId) found.board_resolution = 'Upload the board resolution';
     if (!confirmed) found.confirmed = 'Tick this after checking the signed copy';
     setErrors(found);
     if (Object.keys(found).length > 0) toast.error('Please correct the highlighted fields.');
@@ -134,7 +129,7 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
   const save = async () => {
     setSaving(true);
     try {
-      await saveOfflineAgreement(app.id, { ...form, confirmed: 'true' }, signedCopy, resolution);
+      await saveOfflineAgreement(app.id, { ...form, confirmed: 'true' }, signedCopy);
       toast.success('Signed offline agreement saved');
       onOpenChange(false);
       onSaved();
@@ -154,18 +149,6 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
       {errorOf(key)}
     </div>
   );
-  const upload = (key: 'document' | 'board_resolution', label: string, file: File | null, keep: (f: File | null) => void, savedId: number | null, onlyPdf: boolean) => (
-    <div>
-      <span className="text-xs font-medium text-foreground">{label}</span>
-      <label className={`mt-1 flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-2 text-xs focus-within:ring-2 focus-within:ring-ring hover:bg-muted/50 ${errors[key] ? 'border-red-500' : 'border-border'}`}>
-        {file || savedId ? <FileText size={14} className="shrink-0 text-emerald-600" /> : <Upload size={14} className="shrink-0 text-muted-foreground" />}
-        <span className="min-w-0 flex-1 truncate">{file ? file.name : savedId ? 'Already uploaded. Choose a file to replace it.' : onlyPdf ? 'Choose a PDF (up to 10 MB)' : 'Choose a PDF or photo (up to 10 MB)'}</span>
-        <input type="file" className="sr-only" aria-label={label} accept={onlyPdf ? 'application/pdf' : 'application/pdf,image/jpeg,image/png,image/webp'} onChange={pick(key, keep, onlyPdf)} />
-      </label>
-      {errorOf(key)}
-    </div>
-  );
-
   const rows: [string, ReactNode][] = [
     ...(info.defaults.firm_name ? [['Firm', info.defaults.firm_name] as [string, ReactNode]] : []),
     ['Signed by', `${form.signer_name}, ${form.signer_role}`],
@@ -176,9 +159,6 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
     ['Reason', form.reason],
     ['Original kept at', form.original_location],
     ...(form.witness_1.trim() || form.witness_2.trim() ? [['Witnesses', [form.witness_1, form.witness_2].map((w) => w.trim()).filter(Boolean).join(', ')] as [string, ReactNode]] : []),
-    ...(info.needs_board_resolution ? [['Board resolution', resolution ? resolution.name : (
-      <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => openDsaFile(savedResolutionId!, 'Board resolution').catch((e) => toast.error(e.message))}>View the uploaded file</button>
-    )] as [string, ReactNode]] : []),
   ];
 
   const nameWarning = nameDiffers && (
@@ -216,10 +196,15 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
           </div>
         ) : (
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-0.5">
-            <Section title="Documents">
-              {upload('document', 'Signed agreement (all pages)', signedCopy, setSignedCopy, savedCopyId, true)}
-              {info.needs_board_resolution && upload('board_resolution', 'Board resolution', resolution, setResolution, savedResolutionId, false)}
-            </Section>
+            <section className="rounded-lg border border-border p-3">
+              <b className="text-xs text-foreground">Signed agreement (all pages)</b>
+              <label className={`mt-2 flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-2 text-xs focus-within:ring-2 focus-within:ring-ring hover:bg-muted/50 ${errors.document ? 'border-red-500' : 'border-border'}`}>
+                {signedCopy || savedCopyId ? <FileText size={14} className="shrink-0 text-emerald-600" /> : <Upload size={14} className="shrink-0 text-muted-foreground" />}
+                <span className="min-w-0 flex-1 truncate">{signedCopy ? signedCopy.name : savedCopyId ? 'Already uploaded. Choose a file to replace it.' : 'Choose a PDF (up to 10 MB)'}</span>
+                <input type="file" className="sr-only" aria-label="Signed agreement (all pages)" accept="application/pdf" onChange={pickCopy} />
+              </label>
+              {errorOf('document')}
+            </section>
             <Section title="From the signed copy">
               {field('signed_on', 'Date of signing', { type: 'date', max: today })}
               {field('stamp_number', 'Stamp / e-stamp number', { maxLength: 60 })}

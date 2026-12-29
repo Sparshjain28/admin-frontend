@@ -1,5 +1,9 @@
 import { API_URL, getAuthHeaders } from '@/lib/api';
 
+// No answer at all (no internet, server restarting): the browser's own text ("Failed to fetch") says nothing to the user.
+const ask = (url: string, init: RequestInit) => fetch(url, init)
+  .catch(() => { throw new Error('Could not connect. Please check your internet connection and try again.'); });
+
 // Business documents are private: they cannot be opened from a plain link. The browser asks for the file with the
 // user's portal session, and the backend decides whether the user may see it.
 // Fired by openDsaFile; the DsaFileViewerHost mounted in the app shows the file inside the page.
@@ -9,7 +13,7 @@ export type DsaFileEventDetail = { id: number | string; label?: string };
 // The file as a blob: URL plus its type (image/..., application/pdf).
 export async function fetchDsaFileBlob(fileId: number | string): Promise<{ url: string; type: string }> {
   const base = API_URL;
-  const res = await fetch(`${base}/dsa-applications/files/${fileId}`, {
+  const res = await ask(`${base}/dsa-applications/files/${fileId}`, {
     headers: getAuthHeaders(),
   });
   if (!res.ok) {
@@ -45,7 +49,7 @@ export async function uploadDsaFile(path: string, kind: DsaFileKind, file: File,
   fd.append('kind', kind);
   for (const [k, v] of Object.entries(extra)) fd.append(k, String(v));
   fd.append('document', file);
-  const res = await fetch(`${base}${path}`, {
+  const res = await ask(`${base}${path}`, {
     method: 'POST',
     headers: getAuthHeaders(),
     body: fd,
@@ -55,14 +59,12 @@ export async function uploadDsaFile(path: string, kind: DsaFileKind, file: File,
   return data.file;
 }
 
-// The agreement signed on paper: the signed copy, a company's board resolution and the typed details. On a change the files can be left
-// out. An error carries `fields` (one message per wrong field) when the server names them.
-export async function saveOfflineAgreement(appId: number | string, details: Record<string, string>, signedCopy: File | null, boardResolution: File | null): Promise<void> {
+// The agreement signed on paper: the signed copy and the typed details. On a change the file can be left out. An error carries `fields` (one message per wrong field) when the server names them.
+export async function saveOfflineAgreement(appId: number | string, details: Record<string, string>, signedCopy: File | null): Promise<void> {
   const fd = new FormData();
   for (const [k, v] of Object.entries(details)) fd.append(k, v);
   if (signedCopy) fd.append('document', signedCopy);
-  if (boardResolution) fd.append('board_resolution', boardResolution);
-  const res = await fetch(`${API_URL}/dsa-applications/${appId}/agreement/offline`, { method: 'POST', headers: getAuthHeaders(), body: fd });
+  const res = await ask(`${API_URL}/dsa-applications/${appId}/agreement/offline`, { method: 'POST', headers: getAuthHeaders(), body: fd });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.success) throw Object.assign(new Error(data?.error || data?.message || 'Could not save the agreement'), { fields: data?.fields });
 }
@@ -70,7 +72,7 @@ export async function saveOfflineAgreement(appId: number | string, details: Reco
 // A private file as an object URL (for a thumbnail), fetched with the user's login. The caller revokes it.
 export async function fetchDsaFileUrl(fileId: number | string): Promise<string> {
   const base = API_URL;
-  const res = await fetch(`${base}/dsa-applications/files/${fileId}`, { headers: getAuthHeaders() });
+  const res = await ask(`${base}/dsa-applications/files/${fileId}`, { headers: getAuthHeaders() });
   if (!res.ok) throw new Error('Could not load the photo');
   return URL.createObjectURL(await res.blob());
 }
@@ -87,7 +89,7 @@ function reviewerAgreementPath(appId: number | string, fileId: number | string |
 // Show the signed file when available, or request a preview for this application.
 export async function fetchAgreementPdfUrl(appId: number | string, fileId?: number | string | null): Promise<string> {
   const url = `${API_URL}${reviewerAgreementPath(appId, fileId, 'preview')}`;
-  const res = await fetch(url, { headers: getAuthHeaders() });
+  const res = await ask(url, { headers: getAuthHeaders() });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: 'Could not open the agreement' }));
     throw new Error(err.error || err.message || 'Could not open the agreement');
@@ -100,7 +102,7 @@ export async function fetchAgreementPdfUrl(appId: number | string, fileId?: numb
 export async function downloadAgreementPdf(appId: number | string, fileId?: number | string | null, filename = 'Finonest_Channel_Partner_Agreement.pdf'): Promise<void> {
   const url = `${API_URL}${reviewerAgreementPath(appId, fileId, 'download')}`;
 
-  const res = await fetch(url, {
+  const res = await ask(url, {
     headers: getAuthHeaders(),
   });
   if (!res.ok) {

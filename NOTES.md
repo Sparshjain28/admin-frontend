@@ -7,8 +7,9 @@ Newest entry on top.
 
 ### 2026-12-29 - DSA application: Signed Offline (staging only)
 
-- **What:** the agreement card has **Signed Offline** next to Send Agreement: upload the signed PDF (and a board resolution for a company), fill in the details, check everything next to the PDF, then save. Until approval it is **Edit Offline Details**; an approved one without its scan shows **Add Signed Copy**. The badge says "Signed offline" instead of "eSigned via Aadhaar", with the recorded details under it.
+- **What:** the agreement card has **Signed Offline** next to Send Agreement: upload the signed PDF, fill in the details, check everything next to the PDF, then save. Until approval it is **Edit Offline Details**; an approved one without its scan shows **Add Signed Copy**. The badge says "Signed offline" instead of "eSigned via Aadhaar", with the recorded details under it.
 - **Files:** `src/pages/dsa/OfflineAgreementDialog.tsx` (new), `src/pages/DsaApplications.tsx`, `src/pages/dsa/dsaFiles.ts`, `src/pages/dsa/AgreementPdfViewer.tsx`.
+- **Same day:** the board resolution upload of the first version is removed (Sharad did not want it). When the server cannot be reached, DSA files and agreements now say "Could not connect. Please check your internet connection and try again." instead of the browser's "Failed to fetch".
 - **Needs:** the backend with `POST /dsa-applications/:id/agreement/offline`. With an older backend the button does not show.
 - **Why:** asked by Sharad.
 - **Verify:** opened in a browser against a local test backend (laptop and phone width): errors, upload, check screen, save, edit. Build passes; type errors and failing tests are the same as before.

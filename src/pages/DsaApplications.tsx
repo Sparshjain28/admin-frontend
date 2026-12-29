@@ -31,7 +31,7 @@ const fmt = (d?: string) => (d ? new Date(d).toLocaleString() : '—');
 const FILE_KIND_LABELS: Record<string, string> = {
   aadhaar_front: 'Aadhaar front', aadhaar_back: 'Aadhaar back', pan_front: 'PAN front', pan_back: 'PAN back',
   office_photo: 'Office photo', registration: 'Registration document', authority: 'Authority proof',
-  gst_udyam_doc: 'GST / Udyam document', signed_agreement: 'Signed agreement', agreement_audit_trail: 'Agreement audit trail', agreement_board_resolution: 'Board resolution',
+  gst_udyam_doc: 'GST / Udyam document', signed_agreement: 'Signed agreement', agreement_audit_trail: 'Agreement audit trail',
   aadhaar_digilocker: 'Aadhaar (DigiLocker)', pan_digilocker: 'PAN (DigiLocker)', udyam_certificate: 'Udyam certificate (from the Udyam portal)', business_pan_card: 'Business PAN card',
 };
 // How the KYC was done, for the note when no Aadhaar document image is stored.
@@ -815,18 +815,6 @@ function Detail({ id }: { id: string }) {
                   }}
                 >
                   {agreementSentAt ? 'Send Agreement Again' : 'Send Agreement for eSign'}
-                </Button>
-              )}
-              {offline?.saved?.board_resolution_file_id && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="text-xs gap-1.5"
-                  onClick={() => openDsaFile(offline.saved!.board_resolution_file_id!, FILE_KIND_LABELS.agreement_board_resolution).catch((e) => toast.error(e.message))}
-                >
-                  <ExternalLink size={12} />
-                  View Board Resolution
                 </Button>
               )}
               {offline?.mode && (
