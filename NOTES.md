@@ -8,9 +8,10 @@ Newest entry on top.
 ### 2026-12-29 - DSA application: Signed Offline (staging only)
 
 - **What:** the agreement card has **Signed Offline** next to Send Agreement: upload the signed PDF, fill in the details, check everything next to the PDF, then save. Until approval it is **Edit Offline Details**; an approved one without its scan shows **Add Signed Copy**. The badge says "Signed offline" instead of "eSigned via Aadhaar", with the recorded details under it.
-- **Files:** `src/pages/dsa/OfflineAgreementDialog.tsx` (new), `src/pages/DsaApplications.tsx`, `src/pages/dsa/dsaFiles.ts`, `src/pages/dsa/AgreementPdfViewer.tsx`.
+- **Schedule 1:** after the upload the date, place and signer name are read from the signed copy, filled in and locked. A value from a scan that the backend could not confirm stays open for a correction; if nothing can be read, all are typed. Stamp details are optional.
+- **Files:** `src/pages/dsa/OfflineAgreementDialog.tsx` (new), `src/pages/DsaApplications.tsx`, `src/pages/dsa/dsaFiles.ts`, `src/pages/dsa/dsaConfig.ts`, `src/pages/dsa/AgreementPdfViewer.tsx`.
 - **Same day:** the board resolution upload and the "Where the original is kept" field of the first version are removed (Sharad did not want them). When the server cannot be reached, DSA files and agreements now say "Could not connect. Please check your internet connection and try again." instead of the browser's "Failed to fetch".
-- **Needs:** the backend with `POST /dsa-applications/:id/agreement/offline`. With an older backend the button does not show.
+- **Needs:** the backend with `POST /dsa-applications/:id/agreement/offline` and `.../offline/read`. With an older backend the button does not show.
 - **Why:** asked by Sharad.
 - **Verify:** opened in a browser against a local test backend (laptop and phone width): errors, upload, check screen, save, edit. Build passes; type errors and failing tests are the same as before.
 - **Pending:** a check on staging, then `main` when Sharad says so.

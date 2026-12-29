@@ -59,6 +59,17 @@ export async function uploadDsaFile(path: string, kind: DsaFileKind, file: File,
   return data.file;
 }
 
+// What Schedule 1 of the signed copy says, to fill the form: of the given file, or else of the copy already saved. `locked` names the values that need no correction.
+export type SignedCopyReading = { source: 'text' | 'scan' | null; values: { signed_on?: string; place?: string; signer_name?: string }; locked: string[] };
+export async function readSignedCopy(appId: number | string, signedCopy: File | null): Promise<SignedCopyReading> {
+  const fd = new FormData();
+  if (signedCopy) fd.append('document', signedCopy);
+  const res = await ask(`${API_URL}/dsa-applications/${appId}/agreement/offline/read`, { method: 'POST', headers: getAuthHeaders(), body: fd });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.success) throw new Error(data?.error || data?.message || 'Could not read the signed copy');
+  return { source: data.source ?? null, values: data.values || {}, locked: data.locked || [] };
+}
+
 // The agreement signed on paper: the signed copy and the typed details. On a change the file can be left out. An error carries `fields` (one message per wrong field) when the server names them.
 export async function saveOfflineAgreement(appId: number | string, details: Record<string, string>, signedCopy: File | null): Promise<void> {
   const fd = new FormData();

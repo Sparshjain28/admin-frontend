@@ -9,7 +9,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { LANE_CORRECTABLE, LANE_EDITABLE, LANE_SECTIONS, STATUS_META, STEP_FIELDS, STEP_LABELS, firmNameOf, laneOf, proofRuleOf, regComplete, regDocsOf, officePhotoNote, photoSlotTitle, summaryRows, type Field } from '@/pages/dsa/dsaConfig';
+import { LANE_CORRECTABLE, LANE_EDITABLE, LANE_SECTIONS, STATUS_META, STEP_FIELDS, STEP_LABELS, firmNameOf, laneOf, proofRuleOf, regComplete, regDocsOf, officePhotoNote, photoSlotTitle, showStamp, summaryRows, type Field } from '@/pages/dsa/dsaConfig';
 import { openDsaFile, uploadDsaFile, downloadAgreementPdf } from '@/pages/dsa/dsaFiles';
 import { AgreementPdfViewer } from '@/pages/dsa/AgreementPdfViewer';
 import { OfflineAgreementDialog, type OfflineAgreementInfo } from '@/pages/dsa/OfflineAgreementDialog';
@@ -725,7 +725,7 @@ function Detail({ id }: { id: string }) {
                 ['Signer', `${offline.saved.signer_name}, ${offline.saved.signer_role}`],
                 ['Place', offline.saved.place],
                 ['Finonest signatory', `${offline.saved.finonest_signatory.name}, ${offline.saved.finonest_signatory.role}`],
-                ['Stamp', `${offline.saved.stamp.number} · ₹${offline.saved.stamp.amount} · ${new Date(`${offline.saved.stamp.date}T00:00:00`).toLocaleDateString()}`],
+                ...(showStamp(offline.saved.stamp) ? [['Stamp', showStamp(offline.saved.stamp)]] : []),
                 ['Reason', offline.saved.reason],
                 ...(offline.saved.witnesses.length ? [['Witnesses', offline.saved.witnesses.join(', ')]] : []),
                 ['Recorded by', `${offline.saved.recorded_by_name || '-'} on ${fmt(offline.saved.recorded_at)}`],

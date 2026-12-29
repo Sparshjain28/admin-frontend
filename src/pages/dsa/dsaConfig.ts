@@ -293,3 +293,9 @@ export const officePhotoNote = (photo: any, firmAddress: any) => {
   if ((firmAddress?.location_mode ?? firmAddress?.mode) !== 'gps' || firmAddress.lat == null) return 'location not shared';
   return `${metresBetween(photo.lat, photo.lng, firmAddress.lat, firmAddress.lng)} m from the office location`;
 };
+
+// Details of an agreement signed offline. A date is YYYY-MM-DD.
+export const showDate = (d: string) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '-');
+// "IN-RJ 123 · ₹500 · 27 Dec 2026", with only the parts that are known; '' when the agreement has no stamp details.
+export const showStamp = (stamp: { number?: string | null; amount?: number | string | null; date?: string | null } | null | undefined) => (
+  [stamp?.number, stamp?.amount && `₹${stamp.amount}`, stamp?.date && showDate(stamp.date)].filter(Boolean).join(' · '));
