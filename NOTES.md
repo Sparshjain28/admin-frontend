@@ -5,6 +5,16 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-29 - Add Lead: customer details no longer kept in browser storage (VAPT)
+
+- **Before:** while the first page of Add Lead was filled, the form (mobile, PAN, vehicle number, income) and the full PAN / RC answers were kept as plain text in `sessionStorage` (`unsaved_lead_new`, `unsaved_lead_used`).
+- **Now:** they stay in the memory of the page. The storage holds only the id of the server's draft. Details left there by the older version are removed when Add Lead opens. Sign out clears both.
+- **For the user:** leaving the form and coming back still keeps it, and a saved draft still reopens after a refresh. A refresh (or a session that ran out) before Save draft / Submit Lead now empties the form, and the PAN / RC checks run again.
+- **Files:** `src/lib/unsavedLead.ts`, `src/lib/api.ts` (`clearAuthStorage`). Same change in the field app (App-Frontend). No backend change.
+- **Why:** VAPT finding, asked by Sharad.
+- **Verify:** types (76 errors) and the 2 failing `bankSubcategories` tests are the same as before; production build OK. Production build opened at laptop size against a fake local backend with made-up details: storage empty while filling, coming back keeps the form, refresh before the draft, sign out. Not checked: a real login, the live site.
+- **Pending:** goes to `main` and `staging` with this commit; live only after the deploy.
+
 ### 2026-12-28 - DSA application: the agreement's audit trail
 
 - **What:** the agreement card has View Audit Trail and Download Audit Trail next to the signed agreement, and a line that says if it is available or not received yet (only for agreements signed on SignCare). It is also in "All documents". Shown on every screen size, like the signed agreement.

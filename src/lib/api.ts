@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import type { PortalType } from '@/utils/portalConfig';
+import { forgetTypedLeads } from '@/lib/unsavedLead';
 
 export const WEB_COOKIE_AUTH_ENABLED = import.meta.env.VITE_WEB_COOKIE_AUTH_ENABLED === 'true' &&
   typeof window !== 'undefined' &&
@@ -262,6 +263,7 @@ export function clearAuthStorage(options?: { redirectOnUnauthorized?: boolean })
   }
   authToken = null;
   setWebCsrfToken(null);
+  forgetTypedLeads();
   try {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('auth_token');
