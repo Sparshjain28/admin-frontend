@@ -1,5 +1,7 @@
 // The lead being filled in this tab, so leaving the form and coming back does not empty it.
-// Kept in this tab only, for the signed-in user, and removed on sign out (see SESSION_DRAFT_KEYS in lib/api).
+// What was typed and the PAN / RC answers stay in the memory of the page, never in the browser's storage:
+// a refresh before the server has the draft empties the form. The storage only holds the id of that draft.
+// Both are for the signed-in user only and removed on sign out (see clearAuthStorage in lib/api).
 
 export type LeadKind = 'new' | 'used';
 
@@ -19,6 +21,8 @@ export type UnsavedLead = {
 
 const keyOf = (kind: LeadKind) => `unsaved_lead_${kind}`;
 
+const inMemory = new Map<LeadKind, { userId: string; lead: UnsavedLead }>();
+
 /** The product picked for a new lead, from the link of the form. */
 export const leadKindOf = (params: URLSearchParams): LeadKind | null => {
   const caseType = params.get('case_type') || '';
@@ -28,17 +32,27 @@ export const leadKindOf = (params: URLSearchParams): LeadKind | null => {
 
 export function readUnsavedLead(kind: LeadKind | null, userId: unknown): UnsavedLead | null {
   if (!kind) return null;
+  const typed = inMemory.get(kind);
+  if (typed) return typed.userId === String(userId) ? typed.lead : null;
   try {
     const saved = JSON.parse(sessionStorage.getItem(keyOf(kind)) || 'null');
-    return saved && saved.userId === String(userId) ? saved.lead : null;
+    // An older version of the app kept the typed details here.
+    if (saved?.lead?.form) sessionStorage.removeItem(keyOf(kind));
+    const leadId = saved?.userId === String(userId) ? saved.lead?.leadId : undefined;
+    return leadId ? { leadId: String(leadId) } : null;
   } catch {
     return null; // Storage blocked or unreadable: the form simply starts empty.
   }
 }
 
 export function writeUnsavedLead(kind: LeadKind, userId: unknown, lead: UnsavedLead) {
+  clearUnsavedLead(kind);
+  if (!lead.leadId) {
+    inMemory.set(kind, { userId: String(userId), lead });
+    return;
+  }
   try {
-    sessionStorage.setItem(keyOf(kind), JSON.stringify({ userId: String(userId), lead }));
+    sessionStorage.setItem(keyOf(kind), JSON.stringify({ userId: String(userId), lead: { leadId: lead.leadId } }));
   } catch {
     // Storage blocked or full: the form still works, it just cannot be reopened.
   }
@@ -63,7 +77,11 @@ export function startFreshIfNewMark(kind: LeadKind | null, mark: number) {
   clearUnsavedLead(kind);
 }
 
+/** Drops the typed details of every lead from memory, on sign out. */
+export const forgetTypedLeads = () => inMemory.clear();
+
 export function clearUnsavedLead(kind: LeadKind) {
+  inMemory.delete(kind);
   try {
     sessionStorage.removeItem(keyOf(kind));
   } catch {
