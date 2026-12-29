@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, FileText, Loader2, Lock, Upload } from 'lucide-react';
+import { AlertTriangle, ChevronDown, FileText, Loader2, Lock, Upload } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,6 +40,7 @@ const REQUIRED: Partial<Record<keyof Form, string>> = {
   signer_name: 'Signed by', signer_role: 'Role of the signer', place: 'Place of signing', finonest_name: 'Finonest signatory', finonest_role: 'Role',
   signed_on: 'Date of signing', reason: 'Reason',
 };
+const STAMP_FIELDS = ['stamp_number', 'stamp_amount', 'stamp_date', 'witness_1', 'witness_2'] as const;
 const MAX_BYTES = 10 * 1024 * 1024;
 const REASONS = ['Mobile number is not linked to Aadhaar', 'Aadhaar eSign did not work', 'Signed in person at the office'];
 const todayInIndia = () => new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
@@ -70,6 +71,7 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
   const [signedCopy, setSignedCopy] = useState<File | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [stampOpen, setStampOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState('');
@@ -82,7 +84,7 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
 
   useEffect(() => {
     if (!open) return;
-    setForm(startValues(info)); setErrors({}); setSignedCopy(null); setConfirmed(false); setChecking(false);
+    setForm(startValues(info)); setErrors({}); setSignedCopy(null); setConfirmed(false); setChecking(false); setStampOpen(false);
     filledIn.current = {};
     // Only when it opens: a reload of the page behind it must not wipe what is being typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -170,6 +172,9 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
     } finally { setSaving(false); }
   };
 
+  // A mistake inside the closed section must be seen.
+  useEffect(() => { if (STAMP_FIELDS.some((key) => errors[key])) setStampOpen(true); }, [errors]);
+
   const errorOf = (key: keyof Errors) => (errors[key] ? <p id={`offline-${key}-error`} className="mt-1 text-[11px] text-red-600 dark:text-red-400">{errors[key]}</p> : null);
   const isLocked = (key: keyof Form) => !!read?.locked.includes(key);
   const field = (key: keyof Form, label: string, props: React.ComponentProps<typeof Input> = {}) => (
@@ -251,13 +256,22 @@ export function OfflineAgreementDialog({ open, onOpenChange, app, info, onSaved 
               {field('signer_role', 'Role of the signer', { maxLength: 80 })}
             </Section>
             {nameWarning}
-            <Section title="Stamp and witnesses">
-              {field('stamp_number', 'Stamp / e-stamp number', { maxLength: 60 })}
-              {field('stamp_amount', 'Stamp amount (₹)', { inputMode: 'decimal', maxLength: 10 })}
-              {field('stamp_date', 'Stamp date', { type: 'date', max: today })}
-              {field('witness_1', 'Witness 1', { maxLength: 120 })}
-              {field('witness_2', 'Witness 2', { maxLength: 120 })}
-            </Section>
+            <section className="rounded-lg border border-border">
+              <button type="button" aria-expanded={stampOpen} aria-controls="offline-stamp" onClick={() => setStampOpen((o) => !o)}
+                className="flex w-full items-center justify-between rounded-lg p-3 text-left text-xs font-bold text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <span>Stamp and witnesses <span className="font-normal text-muted-foreground">(optional)</span></span>
+                <ChevronDown size={14} className={`shrink-0 text-muted-foreground transition-transform ${stampOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {stampOpen && (
+                <div id="offline-stamp" className="grid gap-3 px-3 pb-3 sm:grid-cols-2">
+                  {field('stamp_number', 'Stamp / e-stamp number', { maxLength: 60 })}
+                  {field('stamp_amount', 'Stamp amount (₹)', { inputMode: 'decimal', maxLength: 10 })}
+                  {field('stamp_date', 'Stamp date', { type: 'date', max: today })}
+                  {field('witness_1', 'Witness 1', { maxLength: 120 })}
+                  {field('witness_2', 'Witness 2', { maxLength: 120 })}
+                </div>
+              )}
+            </section>
             <Section title="For our record">
               {field('reason', 'Why it was signed offline', { list: 'offline-reasons', maxLength: 300 })}
               <datalist id="offline-reasons">{REASONS.map((r) => <option key={r} value={r} />)}</datalist>
