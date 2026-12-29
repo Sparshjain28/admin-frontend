@@ -305,7 +305,9 @@ export default function RaiseBillMappingModal({
     }
     if (pendingMappingRequest) {
       toast.error(
-        `Request ${pendingMappingRequest.requestCode} is already pending bill mapping.`
+        pendingMappingRequest.billNumber
+          ? `A bill mapping request for Bill ${String(pendingMappingRequest.billNumber).toUpperCase()} is already pending.`
+          : 'A bill mapping request is already pending for this loan.'
       );
       return;
     }
@@ -405,9 +407,13 @@ export default function RaiseBillMappingModal({
             <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 flex items-start gap-2 text-xs text-amber-900">
               <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <span>
-                Mapping request{' '}
-                <span className="font-semibold">{pendingMappingRequest.requestCode}</span> is
-                already open and awaiting Accountant verification.
+                A mapping request
+                {pendingMappingRequest.billNumber ? (
+                  <>
+                    {' '}for <span className="font-semibold">Bill {String(pendingMappingRequest.billNumber).toUpperCase()}</span>
+                  </>
+                ) : null}{' '}
+                is already open and awaiting Accountant verification.
               </span>
             </div>
           )}

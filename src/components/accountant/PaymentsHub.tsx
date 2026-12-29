@@ -177,6 +177,13 @@ export default function PaymentsHub() {
     if (Array.isArray(rawPayments)) {
       rawPayments.forEach((p: any) => {
         if (!p.id) return;
+        // Bill mapping requests are handled in the Bill Mapping tab, not in the Payments Hub.
+        if (
+          String(p.txn_type || '').toUpperCase() === 'BILL_MAPPING_REQUEST' ||
+          String(p.purpose || '').toUpperCase().includes('BILL MAPPING')
+        ) {
+          return;
+        }
         const code = p.request_id
           ? String(p.request_id).startsWith('RCP-')
             ? String(p.request_id)
@@ -667,7 +674,6 @@ export default function PaymentsHub() {
     { key: 'rc_seller_payment', itemType: 'RC_SELLER_PAYMENT', label: 'RC - Seller payment', activeClass: 'bg-violet-700 text-white shadow-2xs', idleClass: 'text-violet-700 hover:bg-violet-50' },
     { key: 'rc_challan', itemType: 'RC_CHALLAN', label: 'RC - Challan', activeClass: 'bg-amber-700 text-white shadow-2xs', idleClass: 'text-amber-700 hover:bg-amber-50' },
     { key: 'rc_puc', itemType: 'RC_PUC', label: 'RC - PUC', activeClass: 'bg-slate-700 text-white shadow-2xs', idleClass: 'text-slate-700 hover:bg-slate-200/70' },
-    { key: 'rc_bill_mapping', itemType: 'RC_BILL_MAPPING', label: 'RC - Bill mapping', activeClass: 'bg-sky-700 text-white shadow-2xs', idleClass: 'text-sky-700 hover:bg-sky-50' },
     { key: 'rc_other', itemType: 'RC_PAYMENT', label: 'RC - Other', activeClass: 'bg-slate-800 text-white shadow-2xs', idleClass: 'text-slate-600 hover:bg-slate-200/70' },
   ];
 
