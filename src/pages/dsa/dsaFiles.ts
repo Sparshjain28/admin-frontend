@@ -55,6 +55,18 @@ export async function uploadDsaFile(path: string, kind: DsaFileKind, file: File,
   return data.file;
 }
 
+// The agreement signed on paper: the signed copy, a company's board resolution and the typed details. On a change the files can be left
+// out. An error carries `fields` (one message per wrong field) when the server names them.
+export async function saveOfflineAgreement(appId: number | string, details: Record<string, string>, signedCopy: File | null, boardResolution: File | null): Promise<void> {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(details)) fd.append(k, v);
+  if (signedCopy) fd.append('document', signedCopy);
+  if (boardResolution) fd.append('board_resolution', boardResolution);
+  const res = await fetch(`${API_URL}/dsa-applications/${appId}/agreement/offline`, { method: 'POST', headers: getAuthHeaders(), body: fd });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.success) throw Object.assign(new Error(data?.error || data?.message || 'Could not save the agreement'), { fields: data?.fields });
+}
+
 // A private file as an object URL (for a thumbnail), fetched with the user's login. The caller revokes it.
 export async function fetchDsaFileUrl(fileId: number | string): Promise<string> {
   const base = API_URL;

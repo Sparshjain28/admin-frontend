@@ -11,10 +11,11 @@ type Props = {
   fileId?: number | string | null;
   title?: string;
   filename?: string;
+  offline?: boolean; // signed on paper, not with Aadhaar eSign
 };
 
 // Shows the Channel Partner Agreement PDF inside the page (signed copy when fileId is given).
-export function AgreementPdfViewer({ open, onOpenChange, appId, fileId, title = 'Channel Partner Agreement', filename = 'Channel_Partner_Agreement.pdf' }: Props) {
+export function AgreementPdfViewer({ open, onOpenChange, appId, fileId, title = 'Channel Partner Agreement', filename = 'Channel_Partner_Agreement.pdf', offline = false }: Props) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -35,7 +36,7 @@ export function AgreementPdfViewer({ open, onOpenChange, appId, fileId, title = 
       <DialogContent overlayClassName="z-[1050]" className="z-[1050] flex h-[90vh] max-w-5xl flex-col gap-3 p-4 sm:p-6">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{fileId ? 'Signed copy with the Aadhaar eSign stamp.' : 'Preview of the agreement with your details.'}</DialogDescription>
+          <DialogDescription>{fileId ? (offline ? 'Scanned copy of the agreement signed on paper.' : 'Signed copy with the Aadhaar eSign stamp.') : 'Preview of the agreement with your details.'}</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-muted/30">
           {error ? (

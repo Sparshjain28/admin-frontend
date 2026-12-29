@@ -5,6 +5,15 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-29 - DSA application: Signed Offline (staging only)
+
+- **What:** the agreement card has **Signed Offline** next to Send Agreement: upload the signed PDF (and a board resolution for a company), fill in the details, check everything next to the PDF, then save. Until approval it is **Edit Offline Details**; an approved one without its scan shows **Add Signed Copy**. The badge says "Signed offline" instead of "eSigned via Aadhaar", with the recorded details under it.
+- **Files:** `src/pages/dsa/OfflineAgreementDialog.tsx` (new), `src/pages/DsaApplications.tsx`, `src/pages/dsa/dsaFiles.ts`, `src/pages/dsa/AgreementPdfViewer.tsx`.
+- **Needs:** the backend with `POST /dsa-applications/:id/agreement/offline`. With an older backend the button does not show.
+- **Why:** asked by Sharad.
+- **Verify:** opened in a browser against a local test backend (laptop and phone width): errors, upload, check screen, save, edit. Build passes; type errors and failing tests are the same as before.
+- **Pending:** a check on staging, then `main` when Sharad says so.
+
 ### 2026-12-29 - Add Lead: customer details no longer kept in browser storage (VAPT)
 
 - **Before:** while the first page of Add Lead was filled, the form (mobile, PAN, vehicle number, income) and the full PAN / RC answers were kept as plain text in `sessionStorage` (`unsaved_lead_new`, `unsaved_lead_used`).

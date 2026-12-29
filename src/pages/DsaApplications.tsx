@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { LANE_CORRECTABLE, LANE_EDITABLE, LANE_SECTIONS, STATUS_META, STEP_FIELDS, STEP_LABELS, firmNameOf, laneOf, proofRuleOf, regComplete, regDocsOf, officePhotoNote, photoSlotTitle, summaryRows, type Field } from '@/pages/dsa/dsaConfig';
 import { openDsaFile, uploadDsaFile, downloadAgreementPdf } from '@/pages/dsa/dsaFiles';
 import { AgreementPdfViewer } from '@/pages/dsa/AgreementPdfViewer';
+import { OfflineAgreementDialog, type OfflineAgreementInfo } from '@/pages/dsa/OfflineAgreementDialog';
 import { CURRENT_AGREEMENT_VERSION, agreementTitle } from '@/pages/dsa/dsaAgreement';
 import { recordRows } from '@/pages/dsa/dsaRecord';
 
@@ -30,7 +31,7 @@ const fmt = (d?: string) => (d ? new Date(d).toLocaleString() : '—');
 const FILE_KIND_LABELS: Record<string, string> = {
   aadhaar_front: 'Aadhaar front', aadhaar_back: 'Aadhaar back', pan_front: 'PAN front', pan_back: 'PAN back',
   office_photo: 'Office photo', registration: 'Registration document', authority: 'Authority proof',
-  gst_udyam_doc: 'GST / Udyam document', signed_agreement: 'Signed agreement', agreement_audit_trail: 'Agreement audit trail',
+  gst_udyam_doc: 'GST / Udyam document', signed_agreement: 'Signed agreement', agreement_audit_trail: 'Agreement audit trail', agreement_board_resolution: 'Board resolution',
   aadhaar_digilocker: 'Aadhaar (DigiLocker)', pan_digilocker: 'PAN (DigiLocker)', udyam_certificate: 'Udyam certificate (from the Udyam portal)', business_pan_card: 'Business PAN card',
 };
 // How the KYC was done, for the note when no Aadhaar document image is stored.
@@ -391,6 +392,7 @@ function Detail({ id }: { id: string }) {
   const [fixSteps, setFixSteps] = useState<string[]>([]);
   const [ack, setAck] = useState(false);
   const [showAgreement, setShowAgreement] = useState(false);
+  const [showOffline, setShowOffline] = useState(false);
   const [managerId, setManagerId] = useState('');
 
   const load = useCallback(async () => {
@@ -430,6 +432,10 @@ function Detail({ id }: { id: string }) {
   const files: any[] = res.files || [];
   // The applicant signs only after the team sends the agreement (Send Agreement for eSign), and a DSA is approved only once signed.
   const agreementSigned = !!app.agreement?.accepted_at && app.esign?.state === 'completed';
+  // Signed on paper instead (Signed Offline). One recorded without its scanned copy has nothing to open yet.
+  const offline: OfflineAgreementInfo | null = res.offline_agreement || null;
+  const signedOffline = agreementSigned && app.agreement.method === 'offline';
+  const copyMissing = signedOffline && !app.agreement.file_id;
   const agreementSentAt: string | null = app.data?.agreement_request?.sent_at || null;
   // The agreement's name in its version: signed or started ones keep theirs (older: v1), a new one is the current version.
   const docTitle = agreementTitle(app.agreement?.accepted_at ? (app.agreement.version || 'v1')
@@ -691,7 +697,7 @@ function Detail({ id }: { id: string }) {
               {app.agreement?.accepted_at ? (
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
                   <CheckCircle2 size={12} />
-                  eSigned via Aadhaar
+                  {signedOffline ? 'Signed offline' : 'eSigned via Aadhaar'}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
@@ -708,12 +714,23 @@ function Detail({ id }: { id: string }) {
                 Agreement Status:{' '}
                 <span className="font-medium text-foreground">
                   {app.agreement?.accepted_at
-                    ? `Signed by ${app.agreement.signed_name} on ${fmt(app.agreement.accepted_at)}`
+                    ? `Signed by ${app.agreement.signed_name} on ${signedOffline ? new Date(app.agreement.accepted_at).toLocaleDateString() : fmt(app.agreement.accepted_at)}`
                     : agreementSentAt
                       ? `Sent for eSign on ${fmt(agreementSentAt)}, applicant has not signed yet`
                       : status === 'submitted' ? 'Not sent yet. Review the application, then send the agreement.' : 'Not sent yet'}
                 </span>
               </div>
+              {copyMissing && <div className="text-amber-700 dark:text-amber-300">The signed copy is not uploaded yet.</div>}
+              {signedOffline && offline?.saved && ([
+                ['Signer', `${offline.saved.signer_name}, ${offline.saved.signer_role}`],
+                ['Place', offline.saved.place],
+                ['Finonest signatory', `${offline.saved.finonest_signatory.name}, ${offline.saved.finonest_signatory.role}`],
+                ['Stamp', `${offline.saved.stamp.number} · ₹${offline.saved.stamp.amount} · ${new Date(`${offline.saved.stamp.date}T00:00:00`).toLocaleDateString()}`],
+                ['Reason', offline.saved.reason],
+                ['Original kept at', offline.saved.original_location],
+                ...(offline.saved.witnesses.length ? [['Witnesses', offline.saved.witnesses.join(', ')]] : []),
+                ['Recorded by', `${offline.saved.recorded_by_name || '-'} on ${fmt(offline.saved.recorded_at)}`],
+              ].map(([label, value]) => <div key={label}>{label}: <span className="break-words font-medium text-foreground">{value}</span></div>))}
               {app.esign?.mail_status && (
                 <div>
                   Email copy:{' '}
@@ -738,17 +755,19 @@ function Detail({ id }: { id: string }) {
             </div>
 
             <div className="mt-3 flex flex-wrap gap-2 pt-2 border-t border-border">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="text-xs gap-1.5"
-                onClick={() => setShowAgreement(true)}
-              >
-                <ExternalLink size={12} />
-                {app.agreement?.accepted_at ? 'View Signed Agreement' : 'Preview Agreement'}
-              </Button>
-              {app.agreement?.accepted_at && (
+              {!copyMissing && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-xs gap-1.5"
+                  onClick={() => setShowAgreement(true)}
+                >
+                  <ExternalLink size={12} />
+                  {app.agreement?.accepted_at ? 'View Signed Agreement' : 'Preview Agreement'}
+                </Button>
+              )}
+              {app.agreement?.accepted_at && !copyMissing && (
                 <Button
                   type="button"
                   size="sm"
@@ -798,7 +817,24 @@ function Detail({ id }: { id: string }) {
                   {agreementSentAt ? 'Send Agreement Again' : 'Send Agreement for eSign'}
                 </Button>
               )}
-              {app.agreement?.accepted_at && app.esign?.mail_status && app.esign.mail_status !== 'sent' && (
+              {offline?.saved?.board_resolution_file_id && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-xs gap-1.5"
+                  onClick={() => openDsaFile(offline.saved!.board_resolution_file_id!, FILE_KIND_LABELS.agreement_board_resolution).catch((e) => toast.error(e.message))}
+                >
+                  <ExternalLink size={12} />
+                  View Board Resolution
+                </Button>
+              )}
+              {offline?.mode && (
+                <Button type="button" variant="outline" size="sm" className="text-xs" disabled={busy} onClick={() => setShowOffline(true)}>
+                  {{ new: 'Signed Offline', edit: 'Edit Offline Details', complete: 'Add Signed Copy' }[offline.mode]}
+                </Button>
+              )}
+              {app.agreement?.accepted_at && !copyMissing && app.esign?.mail_status && app.esign.mail_status !== 'sent' && (
                 <Button
                   type="button"
                   variant="outline"
@@ -811,7 +847,8 @@ function Detail({ id }: { id: string }) {
                 </Button>
               )}
             </div>
-            <AgreementPdfViewer open={showAgreement} onOpenChange={setShowAgreement} appId={app.id}
+            {offline && <OfflineAgreementDialog open={showOffline} onOpenChange={setShowOffline} app={app} info={offline} onSaved={load} />}
+            <AgreementPdfViewer open={showAgreement} onOpenChange={setShowAgreement} appId={app.id} offline={signedOffline}
               fileId={app.agreement?.accepted_at ? app.agreement?.file_id : null}
               title={app.agreement?.accepted_at ? `Signed ${docTitle} · ${app.application_no || app.id}` : `${docTitle} (preview)`}
               filename={`${app.agreement?.accepted_at ? 'Signed_' : ''}Channel_Partner_Agreement_${app.application_no || app.id}.pdf`} />
@@ -829,7 +866,7 @@ function Detail({ id }: { id: string }) {
               )}
               {!agreementSigned && (
                 <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                  {agreementSentAt ? 'Waiting for the applicant to eSign the agreement. A DSA can be approved once it is signed.' : 'Send the agreement for eSign first. A DSA can be approved once it is signed.'}
+                  {agreementSentAt ? 'Waiting for the applicant to eSign the agreement. A DSA can be approved once it is signed.' : 'Send the agreement for eSign, or add the copy signed offline. A DSA can be approved once it is signed.'}
                 </p>
               )}
               <Button className="w-full" disabled={busy || !managerId || (flags.length > 0 && !ack) || !agreementSigned}
