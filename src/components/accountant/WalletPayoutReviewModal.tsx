@@ -63,11 +63,11 @@ export default function WalletPayoutReviewModal({
 
   useEffect(() => {
     setRemark('');
-    setOtp(['', '', '', '', '', '']);
+    setOtp(['', '', '', '']);
     setShowAccountNumber(false);
   }, [item?.id]);
 
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
+  const [otp, setOtp] = useState(['', '', '', '']);
   const otpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
   const [submittingAction, setSubmittingAction] = useState<string | null>(null);
@@ -79,7 +79,7 @@ export default function WalletPayoutReviewModal({
     const newOtp = [...otp];
     newOtp[index] = digit;
     setOtp(newOtp);
-    if (digit && index < 5) {
+    if (digit && index < 3) {
       otpInputsRef.current[index + 1]?.focus();
     }
   };
@@ -100,8 +100,8 @@ export default function WalletPayoutReviewModal({
       return;
     }
     const fullOtp = otp.join('');
-    if (fullOtp.length !== 4 && fullOtp.length !== 6) {
-      toast.error('Enter your 6-digit transaction PIN (or your 4-digit MPIN if you have not set one).');
+    if (fullOtp.length < 4) {
+      toast.error('Please enter your 4-digit Accountant MPIN.');
       return;
     }
     try {
@@ -406,7 +406,7 @@ export default function WalletPayoutReviewModal({
 
                   <div className="space-y-1 pt-1.5 border-t border-slate-200">
                     <div className="flex items-center justify-between text-[10px] font-bold text-slate-700">
-                      <span>Approval PIN <span className="text-rose-500">*</span> <span className="font-normal text-slate-500">(6-digit transaction PIN, or 4-digit MPIN if you have not set one)</span></span>
+                      <span>Accountant MPIN (4 digits) <span className="text-rose-500">*</span></span>
                     </div>
                     <div className="flex items-center gap-2">
                       {otp.map((digit, idx) => (
@@ -466,7 +466,7 @@ export default function WalletPayoutReviewModal({
 
               <button
                 type="button"
-                disabled={!allChecksPassed || !remark.trim() || ![4, 6].includes(otp.join('').length) || !!submittingAction}
+                disabled={!allChecksPassed || !remark.trim() || otp.join('').length < 4 || !!submittingAction}
                 onClick={handleApprove}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0d7489] hover:bg-[#0b6173] text-white text-xs font-bold shadow-xs transition disabled:opacity-50"
               >

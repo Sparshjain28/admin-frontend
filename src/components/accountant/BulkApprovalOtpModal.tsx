@@ -14,7 +14,7 @@ export default function BulkApprovalOtpModal({
   onClose,
   onConfirm,
 }: BulkApprovalOtpModalProps) {
-  const [pin, setPin] = useState(['', '', '', '', '', '']);
+  const [pin, setPin] = useState(['', '', '', '']);
   const pinInputsRef = useRef<(HTMLInputElement | null)[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -34,14 +34,14 @@ export default function BulkApprovalOtpModal({
   const handlePinChange = (index: number, val: string) => {
     // Handle paste or typing multiple digits
     if (val.length > 1) {
-      const digits = val.replace(/\D/g, '').slice(0, 6).split('');
+      const digits = val.replace(/\D/g, '').slice(0, 4).split('');
       if (digits.length > 0) {
         const nextPin = [...pin];
         digits.forEach((d, i) => {
-          if (index + i < 6) nextPin[index + i] = d;
+          if (index + i < 4) nextPin[index + i] = d;
         });
         setPin(nextPin);
-        const nextFocus = Math.min(index + digits.length, 5);
+        const nextFocus = Math.min(index + digits.length, 3);
         pinInputsRef.current[nextFocus]?.focus();
         return;
       }
@@ -51,7 +51,7 @@ export default function BulkApprovalOtpModal({
     const newPin = [...pin];
     newPin[index] = digit;
     setPin(newPin);
-    if (digit && index < 5) {
+    if (digit && index < 3) {
       pinInputsRef.current[index + 1]?.focus();
     }
   };
@@ -70,22 +70,22 @@ export default function BulkApprovalOtpModal({
       }
     } else if (e.key === 'ArrowLeft' && index > 0) {
       pinInputsRef.current[index - 1]?.focus();
-    } else if (e.key === 'ArrowRight' && index < 5) {
+    } else if (e.key === 'ArrowRight' && index < 3) {
       pinInputsRef.current[index + 1]?.focus();
     }
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4);
     if (!pasted) return;
     const digits = pasted.split('');
-    const nextPin = ['', '', '', '', '', ''];
+    const nextPin = ['', '', '', ''];
     digits.forEach((d, i) => {
       nextPin[i] = d;
     });
     setPin(nextPin);
-    const focusIdx = Math.min(digits.length, 5);
+    const focusIdx = Math.min(digits.length, 3);
     pinInputsRef.current[focusIdx]?.focus();
   };
 
@@ -96,8 +96,8 @@ export default function BulkApprovalOtpModal({
     }
 
     const fullPin = pin.join('');
-    if (fullPin.length !== 4 && fullPin.length !== 6) {
-      toast.error('Enter your 6-digit transaction PIN (or your 4-digit MPIN if you have not set one).');
+    if (fullPin.length < 4) {
+      toast.error('Please enter your complete 4-digit Accountant MPIN.');
       pinInputsRef.current[fullPin.length]?.focus();
       return;
     }
@@ -185,7 +185,7 @@ export default function BulkApprovalOtpModal({
           {/* Accountant MPIN Confirmation */}
           <div className="space-y-1.5 pt-1">
             <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
-              <span>Approval PIN <span className="text-rose-500">*</span> <span className="font-normal text-slate-500">(6-digit transaction PIN, or 4-digit MPIN if you have not set one)</span></span>
+              <span>Accountant MPIN (4 digits) <span className="text-rose-500">*</span></span>
             </div>
             <div className="flex items-center gap-2.5">
               {pin.map((digit, idx) => (
@@ -222,7 +222,7 @@ export default function BulkApprovalOtpModal({
           </button>
           <button
             type="button"
-            disabled={![4, 6].includes(pin.join('').length) || submitting || items.length === 0}
+            disabled={pin.join('').length < 4 || submitting || items.length === 0}
             onClick={handleConfirm}
             className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#0d7489] hover:bg-[#0b6173] text-white text-xs font-bold shadow-sm transition disabled:opacity-50 cursor-pointer"
           >
