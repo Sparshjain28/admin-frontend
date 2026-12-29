@@ -12,6 +12,7 @@ import { isRoleAllowedOnCurrentPortal } from '@/utils/portalConfig';
 
 const inviteOrigins = new Set([
   'https://admin.finonest.com', 'https://ops.finonest.com', 'https://sales.finonest.com',
+  'https://admin.finonest.org', 'https://ops.finonest.org', 'https://sales.finonest.org',
   'https://staging.finonest.org', 'https://app.finonest.com',
 ]);
 const localInviteOrigin = /^http:\/\/(?:localhost:3000|(?:admin|ops|sales)\.localhost:3001)$/;

@@ -37,20 +37,40 @@ export const PORTALS: Record<PortalType, PortalMeta> = {
 // Roles that belong strictly to the Field Portal (App-Frontend / app.finonest.com)
 export const FIELD_ROLES = ['dsa', 'branch_manager', 'team_leader', 'executive', 'employee', 'advisor'];
 
+const STAGING_PORTAL_ORIGINS = new Set([
+  'https://admin.finonest.org',
+  'https://sales.finonest.org',
+  'https://ops.finonest.org',
+  'https://staging.finonest.org',
+]);
+
 /**
  * Detect the active portal based strictly on subdomain hostname
- * Works for both local (admin.localhost) and production (admin.finonest.com)
+ * Works for local (admin.localhost), staging (admin.finonest.org), and production (admin.finonest.com)
  * Returns null if the hostname is not an authorized portal subdomain.
  */
 export function getCurrentPortal(): PortalType | null {
   if (typeof window !== 'undefined') {
     const { hostname, origin } = window.location;
-    if (hostname === 'admin.localhost' || origin === 'https://admin.finonest.com') return 'admin';
-    if (hostname === 'sales.localhost' || origin === 'https://sales.finonest.com') return 'sales';
+    if (
+      hostname === 'admin.localhost' ||
+      origin === 'https://admin.finonest.com' ||
+      origin === 'https://admin.finonest.org'
+    ) {
+      return 'admin';
+    }
+    if (
+      hostname === 'sales.localhost' ||
+      origin === 'https://sales.finonest.com' ||
+      origin === 'https://sales.finonest.org'
+    ) {
+      return 'sales';
+    }
     if (
       hostname === 'ops.localhost' ||
       hostname === 'operation.localhost' ||
-      origin === 'https://ops.finonest.com'
+      origin === 'https://ops.finonest.com' ||
+      origin === 'https://ops.finonest.org'
     ) {
       return 'ops';
     }
@@ -95,20 +115,25 @@ export function isRoleAllowedOnCurrentPortal(role?: string | null): boolean {
  */
 export function getRecommendedPortalForRole(role?: string | null): { portal: PortalType | 'field'; domain: string; name: string } {
   const r = (role || '').toLowerCase();
-  
+  const isStaging = typeof window !== 'undefined' && STAGING_PORTAL_ORIGINS.has(window.location.origin);
+  const fieldHost = isStaging ? 'staging.finonest.org' : 'app.finonest.com';
+  const adminHost = isStaging ? 'admin.finonest.org' : 'admin.finonest.com';
+  const salesHost = isStaging ? 'sales.finonest.org' : 'sales.finonest.com';
+  const opsHost = isStaging ? 'ops.finonest.org' : 'ops.finonest.com';
+
   if (FIELD_ROLES.includes(r)) {
-    return { portal: 'field', domain: 'https://app.finonest.com', name: 'Field / Partner App (app.finonest.com)' };
+    return { portal: 'field', domain: `https://${fieldHost}`, name: `Field / Partner App (${fieldHost})` };
   }
   if (PORTALS.admin.allowedRoles.includes(r)) {
-    return { portal: 'admin', domain: 'https://admin.finonest.com', name: 'Admin Portal (admin.finonest.com)' };
+    return { portal: 'admin', domain: `https://${adminHost}`, name: `Admin Portal (${adminHost})` };
   }
   if (PORTALS.sales.allowedRoles.includes(r)) {
-    return { portal: 'sales', domain: 'https://sales.finonest.com', name: 'Sales Hub (sales.finonest.com)' };
+    return { portal: 'sales', domain: `https://${salesHost}`, name: `Sales Hub (${salesHost})` };
   }
   if (PORTALS.ops.allowedRoles.includes(r)) {
-    return { portal: 'ops', domain: 'https://ops.finonest.com', name: 'Operations & Accounts (ops.finonest.com)' };
+    return { portal: 'ops', domain: `https://${opsHost}`, name: `Operations & Accounts (${opsHost})` };
   }
 
-  return { portal: 'field', domain: 'https://app.finonest.com', name: 'Finonest App' };
+  return { portal: 'field', domain: `https://${fieldHost}`, name: 'Finonest App' };
 }
 
