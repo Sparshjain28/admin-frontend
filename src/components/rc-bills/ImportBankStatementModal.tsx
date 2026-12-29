@@ -85,7 +85,7 @@ export default function ImportBankStatementModal({
   onImported,
 }: ImportBankStatementModalProps) {
   const [receivingAccount, setReceivingAccount] = useState(
-    bankAccounts[0] || ''
+    bankAccounts[0] || 'Yes Bank'
   );
   const [fileName, setFileName] = useState('bank-statement.csv');
   const [rawText, setRawText] = useState('');

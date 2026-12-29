@@ -242,20 +242,6 @@ export default function FolioAccounts() {
     enabled: !!user && showCreateForm,
   });
 
-  // Receiving bank accounts come from the server (no fixed list in the screen).
-  const { data: receivingAccounts = [] } = useQuery<string[]>({
-    queryKey: ['receiving-accounts'],
-    queryFn: async () => {
-      const response = await fetch(`${API_URL}/accountant/receiving-accounts`, {
-        headers: getAuthHeaders()
-      });
-      if (!response.ok) return [];
-      const body = await response.json();
-      return Array.isArray(body?.bankAccounts) ? body.bankAccounts : [];
-    },
-    enabled: !!user && showCreateForm,
-  });
-
   const handleCreateFolio = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -991,9 +977,11 @@ export default function FolioAccounts() {
                   className="w-full px-4 py-2 bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 text-foreground"
                 >
                   <option value="">-- Select Bank Account --</option>
-                  {receivingAccounts.map((acct) => (
-                    <option key={acct} value={acct}>{acct}</option>
-                  ))}
+                  <option value="Yes Bank">Yes Bank</option>
+                  <option value="Axis Bank">Axis Bank</option>
+                  <option value="IDFC Bank">IDFC Bank</option>
+                  <option value="AU Bank">AU Bank</option>
+                  <option value="ICICI Bank">ICICI Bank</option>
                 </select>
               </div>
 

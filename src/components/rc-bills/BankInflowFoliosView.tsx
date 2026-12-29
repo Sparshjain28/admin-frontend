@@ -695,14 +695,14 @@ export default function BankInflowFoliosView({
       <NewFolioBankCreditModal
         open={showNewFolioModal}
         onClose={() => setShowNewFolioModal(false)}
-        bankAccounts={data?.bankAccounts || []}
+        bankAccounts={data?.bankAccounts || ['Yes Bank']}
         onCreated={handleRefreshAll}
       />
 
       <ImportBankStatementModal
         open={showImportModal}
         onClose={() => setShowImportModal(false)}
-        bankAccounts={data?.bankAccounts || []}
+        bankAccounts={data?.bankAccounts || ['Yes Bank']}
         onImported={handleRefreshAll}
       />
 

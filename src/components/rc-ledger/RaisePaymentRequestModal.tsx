@@ -455,10 +455,14 @@ export default function RaisePaymentRequestModal({
     return Number.isFinite(n) && n > 0 ? n : 0;
   }, [amount]);
 
-  // The payment limit is the loan amount minus what is already paid or locked (bank credits no longer set it).
+  const creditsMapped = Math.max(0, Number(summary.creditsMapped || 0));
   const availableOnBill = Math.max(0, Number(summary.availableForNewRequest || 0));
   const availableAfter = availableOnBill - parsedAmount;
-  const exceedsLimit = parsedAmount > availableOnBill + 0.009;
+  const hasMappedCredit = creditsMapped > 0;
+  const maxAllowedPreMap = Number(contextCards.vehicleAndLoan.loanAmount || Infinity);
+  const exceedsLimit = hasMappedCredit
+    ? parsedAmount > availableOnBill + 0.009
+    : parsedAmount > maxAllowedPreMap + 0.009;
 
   const expectedBeneficiaryName = useMemo(() => {
     if (selectedPurpose === 'LOAN CLOSURE') {
@@ -739,7 +743,9 @@ export default function RaisePaymentRequestModal({
     }
     if (exceedsLimit) {
       toast.error(
-        `Request exceeds the loan amount still available (${formatInrExact(availableOnBill)}).`
+        hasMappedCredit
+          ? `Request exceeds available bill limit (${formatInrExact(availableOnBill)}).`
+          : 'Request amount exceeds sanctioned loan amount.'
       );
       return;
     }
@@ -919,7 +925,11 @@ export default function RaisePaymentRequestModal({
               <span className="text-slate-600">Available after</span>
               <span
                 className={`font-bold tabular-nums ${
-                  availableAfter >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                  hasMappedCredit
+                    ? availableAfter >= 0
+                      ? 'text-emerald-700'
+                      : 'text-rose-700'
+                    : 'text-slate-800'
                 }`}
               >
                 {formatInrExact(availableAfter)}
@@ -1187,7 +1197,7 @@ export default function RaisePaymentRequestModal({
                 <input
                   type="file"
                   multiple
-                  accept=".pdf,.jpg,.jpeg,.png,.docx"
+                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
                   className="hidden"
                   onChange={async (e) => {
                     await handleAddSupportingFiles(e.target.files);

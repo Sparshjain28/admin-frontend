@@ -79,15 +79,14 @@ export default function RcPaymentReviewModal({
         const paidSoFar = Math.max(0, Number(s.paidOut || 0) - (thisIsPaid ? amt : 0));
         const otherOpen = Math.max(0, Number(s.lockedInRequests || 0) - (thisIsOpen ? amt : 0));
         const otherOpenCount = Math.max(0, Number(s.openRequestsCount || 0) - (thisIsOpen ? 1 : 0));
-        // The payment limit is the loan amount (bank credits no longer set it).
-        const limit = Number(s.loanLimit ?? s.creditsMapped ?? 0);
+        const creditRow = (Array.isArray(res.ledgerRows) ? res.ledgerRows : []).find((r: any) => r?.rowType === 'credit');
         setBalance({
-          credit: limit,
-          creditDate: null,
+          credit: Number(s.creditsMapped || 0),
+          creditDate: creditRow?.date || null,
           paidSoFar,
           otherOpen,
           otherOpenCount,
-          availableAfter: Number((limit - paidSoFar - otherOpen - amt).toFixed(2)),
+          availableAfter: Number((Number(s.creditsMapped || 0) - paidSoFar - otherOpen - amt).toFixed(2)),
         });
         setBalanceState('ready');
       } catch {
@@ -154,11 +153,11 @@ export default function RcPaymentReviewModal({
 
   useEffect(() => {
     setRemark('');
-    setOtp(['', '', '', '', '', '']);
+    setOtp(['', '', '', '']);
     setShowAccountNumber(false);
   }, [item?.id]);
 
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
+  const [otp, setOtp] = useState(['', '', '', '']);
   const otpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
   const [submittingAction, setSubmittingAction] = useState<string | null>(null);
@@ -170,7 +169,7 @@ export default function RcPaymentReviewModal({
     const newOtp = [...otp];
     newOtp[index] = digit;
     setOtp(newOtp);
-    if (digit && index < 5) {
+    if (digit && index < 3) {
       otpInputsRef.current[index + 1]?.focus();
     }
   };
@@ -191,8 +190,8 @@ export default function RcPaymentReviewModal({
       return;
     }
     const fullOtp = otp.join('');
-    if (fullOtp.length !== 4 && fullOtp.length !== 6) {
-      toast.error('Enter your 6-digit transaction PIN (or your 4-digit MPIN if you have not set one).');
+    if (fullOtp.length < 4) {
+      toast.error('Please enter your 4-digit Accountant MPIN.');
       return;
     }
     try {
@@ -324,7 +323,7 @@ export default function RcPaymentReviewModal({
                   <div className="space-y-1 text-xs">
                     <div className="flex justify-between items-center text-slate-600">
                       <span>
-                        Loan amount (limit)
+                        Credit
                         {balance.creditDate
                           ? ` (mapped ${new Date(balance.creditDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })})`
                           : ''}
@@ -353,7 +352,7 @@ export default function RcPaymentReviewModal({
                     </div>
                     {balance.availableAfter < 0 && (
                       <p className="text-[11px] font-semibold text-rose-700">
-                        This request is over the loan amount by {inr(Math.abs(balance.availableAfter))}.
+                        This request is over the bill limit by {inr(Math.abs(balance.availableAfter))}.
                       </p>
                     )}
                   </div>
@@ -562,7 +561,7 @@ export default function RcPaymentReviewModal({
 
                   <div className="space-y-1 pt-1.5 border-t border-slate-200">
                     <div className="flex items-center justify-between text-[10px] font-bold text-slate-700">
-                      <span>Approval PIN <span className="text-rose-500">*</span> <span className="font-normal text-slate-500">(6-digit transaction PIN, or 4-digit MPIN if you have not set one)</span></span>
+                      <span>Accountant MPIN (4 digits) <span className="text-rose-500">*</span></span>
                     </div>
                     <div className="flex items-center gap-2">
                       {otp.map((digit, idx) => (
@@ -622,7 +621,7 @@ export default function RcPaymentReviewModal({
 
               <button
                 type="button"
-                disabled={!allChecksPassed || !remark.trim() || ![4, 6].includes(otp.join('').length) || !!submittingAction}
+                disabled={!allChecksPassed || !remark.trim() || otp.join('').length < 4 || !!submittingAction}
                 onClick={handleApprove}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#0d7489] hover:bg-[#0b6173] text-white text-xs font-bold shadow-xs transition disabled:opacity-50"
               >

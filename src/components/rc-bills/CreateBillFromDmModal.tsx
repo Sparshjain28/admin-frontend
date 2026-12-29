@@ -8,7 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { createAndMapBillFromDm, fetchReceivingAccounts, formatINR } from './api';
+import { createAndMapBillFromDm, formatINR } from './api';
 import type { BillMappingRequestItem } from './types';
 
 interface CreateBillFromDmModalProps {
@@ -17,6 +17,18 @@ interface CreateBillFromDmModalProps {
   request: BillMappingRequestItem | null;
   onSuccess: (newBillNumber: string) => void;
 }
+
+const DEFAULT_BANK_NAMES = [
+  'Yes Bank',
+  'HDFC Bank',
+  'ICICI Bank',
+  'Axis Bank',
+  'AU Small Finance Bank',
+  'Kotak Mahindra Bank',
+  'State Bank of India',
+  'Bank of Baroda',
+  'IDFC First Bank',
+];
 
 const BANK_PREFIX_MAP: Record<string, string> = {
   'Yes Bank': 'YB-',
@@ -51,9 +63,7 @@ export default function CreateBillFromDmModal({
   // Form Fields
   const [billNumber, setBillNumber] = useState('');
   const [lenderName, setLenderName] = useState('');
-  const [receivingBank, setReceivingBank] = useState('');
-  // Receiving banks come from the server (no fixed list in the screen).
-  const [bankOptions, setBankOptions] = useState<string[]>([]);
+  const [receivingBank, setReceivingBank] = useState('Yes Bank');
   const [disbursementDate, setDisbursementDate] = useState('');
   const [utrReference, setUtrReference] = useState('');
   const [sanctionedAmount, setSanctionedAmount] = useState(0);
@@ -68,34 +78,23 @@ export default function CreateBillFromDmModal({
   // Auto-fill from request whenever request changes or modal opens
   useEffect(() => {
     if (request && isOpen) {
-      // No invented lender, customer or amounts: missing values stay empty and must be filled in.
-      setLenderName(request.lenderName || '');
+      const lender = request.lenderName || 'Bajaj Finserv Ltd';
+      setLenderName(lender);
 
-      setReceivingBank('');
-      setBillNumber('');
-      let cancelled = false;
-      fetchReceivingAccounts()
-        .then((list) => {
-          if (cancelled) return;
-          setBankOptions(list);
-          const first = list[0] || '';
-          setReceivingBank(first);
-          // Pre-fill bill prefix as per selected bank
-          setBillNumber(first ? getBankBillPrefix(first) : '');
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setBankOptions([]);
-          toast.error('Could not load the receiving bank accounts.');
-        });
+      const defaultBank = DEFAULT_BANK_NAMES[0];
+      setReceivingBank(defaultBank);
 
-      setCustomerName(request.customerName || '');
+      // Pre-fill bill prefix as per selected bank
+      const initialPrefix = getBankBillPrefix(defaultBank);
+      setBillNumber(initialPrefix);
+
+      setCustomerName(request.customerName || 'Customer');
       setLoanAccountNumber(request.loanAccount || '');
-      setSanctionedAmount(Number(request.sanctionedAmount || request.netDisbursed || 0));
+      setSanctionedAmount(Number(request.sanctionedAmount || request.netDisbursed || 100000));
       setPfAmount(Number(request.pfAmount || 0));
       setInsuranceAmount(Number(request.insuranceAmount || 0));
       setDocCharges(Number(request.docCharges || 0));
-      const net = Number(request.netDisbursed || 0);
+      const net = Number(request.netDisbursed || 100000);
       setNetDisbursed(net);
 
       // Value date
@@ -108,7 +107,6 @@ export default function CreateBillFromDmModal({
 
       setUtrReference(request.utrReference || '');
       setRemark('');
-      return () => { cancelled = true; };
     }
   }, [request, isOpen]);
 
@@ -140,22 +138,6 @@ export default function CreateBillFromDmModal({
     }
     if (!remark.trim()) {
       toast.error('Please provide a verification remark');
-      return;
-    }
-    if (!receivingBank) {
-      toast.error('Please select the receiving bank account');
-      return;
-    }
-    if (!lenderName.trim()) {
-      toast.error('Please enter the lender name');
-      return;
-    }
-    if (!customerName.trim()) {
-      toast.error('Please enter the customer name');
-      return;
-    }
-    if (!(Number(netDisbursed) > 0)) {
-      toast.error('Please enter the net disbursed amount');
       return;
     }
 
@@ -242,8 +224,7 @@ export default function CreateBillFromDmModal({
                     onChange={(e) => handleBankChange(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0d7489]"
                   >
-                    {bankOptions.length === 0 && <option value="">No receiving bank accounts configured</option>}
-                    {bankOptions.map((bank) => (
+                    {DEFAULT_BANK_NAMES.map((bank) => (
                       <option key={bank} value={bank}>
                         {bank}
                       </option>
