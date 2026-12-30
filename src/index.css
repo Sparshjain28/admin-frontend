@@ -556,7 +556,7 @@ body {
    Desktop: every popup. Tablets and phones: only popups that ask for it (className "plate-toast",
    sonner.tsx), such as the home screen's "coming soon". */
 @media all {
-  .toaster [data-sonner-toast].plate-toast[data-styled="true"] {
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast[data-styled="true"] {
     --plate-ink: #14171b;
     --plate-strip: #1b4a9c;
     align-items: stretch;
@@ -580,11 +580,11 @@ body {
       inset 0 -2px 3px rgba(20, 23, 27, 0.18),
       0 12px 26px rgba(20, 23, 27, 0.28);
   }
-  .toaster [data-sonner-toast].plate-toast[data-styled="true"][data-type="error"] { --plate-ink: #a31515; --plate-strip: #b42318; }
-  .toaster [data-sonner-toast].plate-toast[data-styled="true"][data-type="success"] { --plate-strip: #18744b; }
-  .toaster [data-sonner-toast].plate-toast[data-styled="true"][data-type="warning"] { --plate-strip: #b45309; }
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast[data-styled="true"][data-type="error"] { --plate-ink: #a31515; --plate-strip: #b42318; }
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast[data-styled="true"][data-type="success"] { --plate-strip: #18744b; }
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast[data-styled="true"][data-type="warning"] { --plate-strip: #b45309; }
 
-  .toaster .plate-toast[data-styled="true"] [data-icon] {
+  .toaster:not(.plates-off) .plate-toast[data-styled="true"] [data-icon] {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -597,20 +597,20 @@ body {
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
     color: #fff;
   }
-  .toaster .plate-toast[data-styled="true"] [data-icon]::after {
+  .toaster:not(.plates-off) .plate-toast[data-styled="true"] [data-icon]::after {
     content: "IND";
     font: 700 11px/1 "JetBrains Mono", monospace;
     letter-spacing: 0.06em;
   }
-  .toaster .plate-toast[data-styled="true"] [data-icon] svg { margin: 0; }
+  .toaster:not(.plates-off) .plate-toast[data-styled="true"] [data-icon] svg { margin: 0; }
 
-  .toaster .plate-toast[data-styled="true"] [data-content] {
+  .toaster:not(.plates-off) .plate-toast[data-styled="true"] [data-content] {
     flex: 1;
     min-width: 0;
     justify-content: center;
     padding: 6px 22px 6px 12px;
   }
-  .toaster .plate-toast[data-styled="true"] [data-title] {
+  .toaster:not(.plates-off) .plate-toast[data-styled="true"] [data-title] {
     font: 700 13px/1.4 "JetBrains Mono", monospace;
     letter-spacing: 0.03em;
     text-transform: uppercase;
@@ -621,8 +621,8 @@ body {
 
   /* Two steel chains, from the top of the window (or the plate above) down to the plate's corners.
      They sit on the content because sonner uses the popup's own ::before and ::after. */
-  .toaster .plate-toast[data-styled="true"] [data-content]::before,
-  .toaster .plate-toast[data-styled="true"] [data-content]::after {
+  .toaster:not(.plates-off) .plate-toast[data-styled="true"] [data-content]::before,
+  .toaster:not(.plates-off) .plate-toast[data-styled="true"] [data-content]::after {
     content: "";
     position: absolute;
     bottom: calc(100% - 8px);
@@ -632,13 +632,13 @@ body {
     filter: drop-shadow(0 1px 1px rgba(20, 23, 27, 0.3));
     pointer-events: none;
   }
-  .toaster .plate-toast[data-styled="true"] [data-content]::before { left: 12px; }
-  .toaster .plate-toast[data-styled="true"] [data-content]::after { right: 20px; }
+  .toaster:not(.plates-off) .plate-toast[data-styled="true"] [data-content]::before { left: 12px; }
+  .toaster:not(.plates-off) .plate-toast[data-styled="true"] [data-content]::after { right: 20px; }
 
   /* The plate swings as it drops in, then keeps swaying softly. With several plates open, each
      starts a little after the one above it, so the movement runs down the chain like a wave. */
-  .toaster [data-sonner-toast].plate-toast[data-front="true"],
-  .toaster [data-sonner-toast].plate-toast[data-expanded="true"] {
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast[data-front="true"],
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast[data-expanded="true"] {
     --wave-delay: calc(var(--toasts-before, 0) * 0.22s);
     transform-origin: 50% -58px;
     animation:
@@ -649,14 +649,14 @@ body {
   /* A plate that hangs lower (home screen: down to the "Pick a ride" heading, never below it):
      it is moved down by --plate-drop, the chains grow by the same amount, and it swings from their top.
      Sonner's own slide-in is turned off so the plate drops once: it falls into place, then swings. */
-  .toaster [data-sonner-toast].plate-toast.plate-hang {
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast.plate-hang {
     margin-top: var(--plate-drop, 0px);
     transform: none !important;
   }
-  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::before,
-  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::after { height: calc(84px + var(--plate-drop, 0px)); }
-  .toaster [data-sonner-toast].plate-toast.plate-hang[data-front="true"],
-  .toaster [data-sonner-toast].plate-toast.plate-hang[data-expanded="true"] {
+  .toaster:not(.plates-off) .plate-toast.plate-hang[data-styled="true"] [data-content]::before,
+  .toaster:not(.plates-off) .plate-toast.plate-hang[data-styled="true"] [data-content]::after { height: calc(84px + var(--plate-drop, 0px)); }
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast.plate-hang[data-front="true"],
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast.plate-hang[data-expanded="true"] {
     transform-origin: 50% calc(-58px - var(--plate-drop, 0px));
     animation:
       plate-fall 0.45s ease-out,
@@ -671,7 +671,7 @@ body {
 
 /* Phones: a smaller plate, only as wide as its text, on the right. */
 @media (max-width: 767px) {
-  .toaster [data-sonner-toast].plate-toast.plate-hang[data-styled="true"] {
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast.plate-hang[data-styled="true"] {
     left: auto;
     right: 0;
     width: fit-content;
@@ -680,19 +680,19 @@ body {
     padding: 3px;
     border-radius: 8px;
   }
-  .toaster .plate-toast.plate-hang[data-styled="true"] [data-icon] { width: 28px; border-radius: 4px; }
-  .toaster .plate-toast.plate-hang[data-styled="true"] [data-icon] svg { width: 13px; height: 13px; }
-  .toaster .plate-toast.plate-hang[data-styled="true"] [data-icon]::after { font-size: 8px; }
-  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content] { padding: 3px 16px 3px 8px; }
-  .toaster .plate-toast.plate-hang[data-styled="true"] [data-title] { font-size: 10.5px; line-height: 1.3; }
-  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::before,
-  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::after { width: 9px; background-size: 9px 17px; }
-  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::before { left: 8px; }
-  .toaster .plate-toast.plate-hang[data-styled="true"] [data-content]::after { right: 14px; }
+  .toaster:not(.plates-off) .plate-toast.plate-hang[data-styled="true"] [data-icon] { width: 28px; border-radius: 4px; }
+  .toaster:not(.plates-off) .plate-toast.plate-hang[data-styled="true"] [data-icon] svg { width: 13px; height: 13px; }
+  .toaster:not(.plates-off) .plate-toast.plate-hang[data-styled="true"] [data-icon]::after { font-size: 8px; }
+  .toaster:not(.plates-off) .plate-toast.plate-hang[data-styled="true"] [data-content] { padding: 3px 16px 3px 8px; }
+  .toaster:not(.plates-off) .plate-toast.plate-hang[data-styled="true"] [data-title] { font-size: 10.5px; line-height: 1.3; }
+  .toaster:not(.plates-off) .plate-toast.plate-hang[data-styled="true"] [data-content]::before,
+  .toaster:not(.plates-off) .plate-toast.plate-hang[data-styled="true"] [data-content]::after { width: 9px; background-size: 9px 17px; }
+  .toaster:not(.plates-off) .plate-toast.plate-hang[data-styled="true"] [data-content]::before { left: 8px; }
+  .toaster:not(.plates-off) .plate-toast.plate-hang[data-styled="true"] [data-content]::after { right: 14px; }
 }
 /* Under 600px sonner's list is the screen width but starts 16px in, so the plate is pulled back by twice that. */
 @media (max-width: 600px) {
-  .toaster [data-sonner-toast].plate-toast.plate-hang[data-styled="true"] {
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast.plate-hang[data-styled="true"] {
     right: calc(var(--mobile-offset-left, 16px) * 2);
     max-width: calc(100% - var(--mobile-offset-left, 16px) * 2);
   }
@@ -710,5 +710,21 @@ body {
   75% { rotate: -0.9deg; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .toaster [data-sonner-toast].plate-toast { animation: none !important; }
+  .toaster:not(.plates-off) [data-sonner-toast].plate-toast { animation: none !important; }
+}
+
+/* CIBIL dial: after the sweep the needle keeps a light shake, like a running meter. */
+@keyframes cibil-needle-shake {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(1.2deg); }
+  50% { transform: rotate(-0.9deg); }
+  75% { transform: rotate(0.7deg); }
+}
+.cibil-needle-shake {
+  transform-box: view-box;
+  transform-origin: 160px 150px;
+  animation: cibil-needle-shake 0.32s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cibil-needle-shake { animation: none; }
 }

@@ -197,6 +197,7 @@ it("queries lenders after a resumed draft restores its case type", async () => {
     isSubmitting: false,
     selectedLoanId: null,
     onBack: vi.fn(), onNext: vi.fn(), onSubmit: vi.fn(), onApply: vi.fn(),
+    partnerHeader: (action: React.ReactNode) => action,
   };
   const step = render(<LinkLoanFinderStep {...props} />);
   expect(send).not.toHaveBeenCalled();

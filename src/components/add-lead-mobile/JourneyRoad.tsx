@@ -49,15 +49,17 @@ function Finish({ reached }: { reached: boolean }) {
  * just before the finish as `progress` runs 0 → 1 (stage 1 is 0–⅓, stage 2
  * ⅓–⅔, stage 3 ⅔–1).
  */
-export default function JourneyRoad({ progress }: { progress: number }) {
+export default function JourneyRoad({ progress, stops = JOURNEY_STOPS }: { progress: number; stops?: readonly string[] }) {
+  // `stops`: one signpost per stop (default: the three stretches). With more than three, only the current stop's name shows under the road.
+  const n = stops.length;
   const p = Math.min(1, Math.max(0, progress));
   const finished = p >= 1;
-  const stage = finished ? 2 : Math.min(2, Math.floor(p * 3));
+  const stage = finished ? n - 1 : Math.min(n - 1, Math.floor(p * n + 1e-9));
   const carStart = EDGE + POST + 2;
   const carTravel = `(100% - ${carStart + CAR_W + FINISH + EDGE + 4}px)`;
 
   return (
-    <div role="img" aria-label={finished ? "Application complete" : `Stage ${stage + 1} of 3: ${JOURNEY_STOPS[stage]}`}>
+    <div role="img" aria-label={finished ? "Application complete" : `Stage ${stage + 1} of ${n}: ${stops[stage]}`}>
       <div
         className="relative h-[46px] rounded-full border"
         style={{ background: ds.asphalt, borderColor: ds.asphaltDark }}
@@ -67,7 +69,7 @@ export default function JourneyRoad({ progress }: { progress: number }) {
           className="absolute left-5 right-5 top-[21px] h-[2px]"
           style={{ backgroundImage: `repeating-linear-gradient(to right, ${ds.gold} 0 10px, transparent 10px 18px)` }}
         />
-        {JOURNEY_STOPS.map((stop, i) => {
+        {stops.map((stop, i) => {
           const state = finished || i < stage ? "done" : i === stage ? "current" : "ahead";
           return (
             <span
@@ -76,7 +78,7 @@ export default function JourneyRoad({ progress }: { progress: number }) {
               style={{
                 width: POST,
                 height: POST,
-                left: `calc(${EDGE}px + ${(i / 3) * 100}% - ${(i / 3) * 2 * EDGE}px)`,
+                left: `calc(${EDGE}px + ${(i / n) * 100}% - ${(i / n) * 2 * EDGE}px)`,
                 background: state === "done" ? ds.teal : state === "current" ? ds.surface : ds.asphaltDark,
                 borderColor: state === "ahead" ? ds.asphaltLine : ds.teal,
               }}
@@ -95,8 +97,13 @@ export default function JourneyRoad({ progress }: { progress: number }) {
           <TrackerCar />
         </span>
       </div>
+      {n > 3 ? (
+        <p className="mt-2 truncate text-[12px] font-bold" style={{ fontFamily: dsFont, color: ds.ink }} aria-hidden>
+          <span style={{ color: ds.slate }}>{finished ? n : stage + 1}/{n}</span> · {stops[stage]}
+        </p>
+      ) : (
       <div className="mt-2 flex" aria-hidden>
-        {JOURNEY_STOPS.map((stop, i) => (
+        {stops.map((stop, i) => (
           <span
             key={stop}
             className="flex-1 truncate text-center text-[12px] font-bold"
@@ -106,6 +113,7 @@ export default function JourneyRoad({ progress }: { progress: number }) {
           </span>
         ))}
       </div>
+      )}
     </div>
   );
 }

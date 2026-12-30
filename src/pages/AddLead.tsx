@@ -2,32 +2,24 @@ import { API_URL, getAuthHeaders } from '@/lib/api';
 import React, { useState, useEffect, useRef } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ChevronLeft, ChevronDown, Loader2, Link as LinkIcon, Car, CreditCard, User, Info, AlertTriangle, CheckCircle, Tag, RefreshCw, X, Briefcase, Store, Landmark, Banknote, Mail, MapPin, Pencil, Home, Building2, UserPlus, Check } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronDown, Loader2, Link as LinkIcon, Car, CreditCard, User, Info, AlertTriangle, CheckCircle, Tag, RefreshCw, X, UserPlus, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { pickValidatedFile, pickValidatedFiles } from '@/lib/fileValidation';
-import CreditReportSummary from '@/components/CreditReportSummary';
 import PartnerCreditReport from '@/components/PartnerCreditReport';
 import LinkLoanFinderStep from '@/components/LinkLoanFinderStep';
 import { NEW_CAR_DOCS, NEW_CAR_DOC_ALIASES, newCarDocumentChecklist } from '@/lib/newCarDocuments';
 import ConsentModal from '@/components/ConsentModal';
 import VehicleRejectionDialog from '@/components/VehicleRejectionDialog';
-import CustomerVerificationAside, { type VerificationRow } from '@/components/CustomerVerificationAside';
-import VehicleVerificationCard, { StepProgress, type VehicleField } from '@/components/VehicleVerificationCard';
+import CustomerVerificationAside, { CompactVerificationSide, type VerificationRow } from '@/components/CustomerVerificationAside';
+import VehicleVerificationCard, { OdometerEdit, StepProgress, type VehicleField } from '@/components/VehicleVerificationCard';
 import { useAuth } from '@/contexts/AuthContext';
 import JourneyHeader from '@/components/add-lead-mobile/JourneyHeader';
-import JourneyCard from '@/components/add-lead-mobile/JourneyCard';
-import PrefixedInput from '@/components/add-lead-mobile/PrefixedInput';
-import ResultBox from '@/components/add-lead-mobile/ResultBox';
-import OptionCards from '@/components/add-lead-mobile/OptionCards';
-import VehicleSnapshot from '@/components/add-lead-mobile/VehicleSnapshot';
+import JourneyRoad from '@/components/add-lead-mobile/JourneyRoad';
 import { journeyProgress } from '@/components/add-lead-mobile/subScreens';
-import DickeyGauge from '@/components/add-lead-mobile/DickeyGauge';
-import DocUploadCard from '@/components/add-lead-mobile/DocUploadCard';
-import ReviewSection from '@/components/add-lead-mobile/ReviewSection';
 import DocumentPreview from '@/components/DocumentPreview';
 import { BulkDocDrop, DocumentsAside, EmiCalculatorDialog, PartnerDocCard, type DocOption, type DocSlot } from '@/components/PartnerDocuments';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { usedCarCaseOptions, type UsedCarCaseType } from '@/lib/caseTypeRules';
+import { ALL_USED_CAR_CASE_TYPES, usedCarCaseOptions, type UsedCarCaseType } from '@/lib/caseTypeRules';
 import { isRcForVehicle, vehicleRejectionReason } from '@/lib/vehicleEligibility';
 import {
   areBusinessFieldsValid,
@@ -38,7 +30,6 @@ import {
 } from '@/lib/businessValidation';
 import DriveButton from '@/components/add-lead-mobile/DriveButton';
 import StillNeeded from '@/components/add-lead-mobile/StillNeeded';
-import SubmitSuccess from '@/components/add-lead-mobile/SubmitSuccess';
 import { CustomerLenderAside, LeadSubmittedReceipt, LeadSummaryAside, PartnerCardHeading, PartnerFooter, PartnerNotice, PartnerPageHeader, PartnerSaveDraftContext, partnerFloatBar } from '@/components/PartnerLeadPages';
 import { clearUnsavedLead, leadKindOf, readUnsavedLead, startFreshIfNewMark, writeUnsavedLead } from '@/lib/unsavedLead';
 
@@ -64,6 +55,23 @@ const reviewCard = "rounded-[20px] border border-[#E9E9E6] overflow-hidden";
 const reviewLabel = "block mb-2 text-[13px] text-[#696A67]";
 const reviewValue = "block break-words rounded-[14px] bg-[#F9F9F7] px-4 py-3 text-[15px] font-medium text-[#191816]";
 
+// Phone and tablet look of the laptop flow (opened from the Used Car page), in the Auto Partner app
+// style: an outlined box whose label sits inside it while empty and moves onto the top border (the
+// line breaks behind it) once the box is tapped or filled.
+const CompactLookContext = React.createContext(false);
+const compactLabel = (floating: boolean, focused: boolean, leftInset = 'left-3', floatInset = 'left-2.5') =>
+  `pointer-events-none absolute z-10 max-w-[calc(100%-1.5rem)] truncate transition-all duration-150 ${
+    floating
+      ? `${floatInset} top-0 -translate-y-1/2 bg-white px-1 text-[11px] font-semibold leading-4 ${focused ? 'text-[#0E7490]' : 'text-[#64748B]'}`
+      : `${leftInset} top-1/2 -translate-y-1/2 text-sm leading-5 text-[#64748B]`
+  }`;
+const compactBox = (focused: boolean, error = false) =>
+  `relative flex h-11 w-full items-center rounded-[10px] border bg-white transition-colors ${
+    focused ? 'border-[#01BED9] ring-2 ring-[#01BED9]/15' : error ? 'border-red-400' : 'border-[#CBD5E1]'
+  }`;
+// Number plate / PAN tag at the start of the box, as in the Auto Partner app.
+const COMPACT_TAG = { IND: 'bg-[#1B4A9C]', PAN: 'bg-[#0B1E36]' } as const;
+
 const FloatingInput = ({
   label,
   placeholder,
@@ -74,6 +82,7 @@ const FloatingInput = ({
   maxLength,
   error = false,
   className = '',
+  tag,
   ...props
 }: {
   label: string;
@@ -85,11 +94,42 @@ const FloatingInput = ({
   maxLength?: number;
   error?: boolean;
   className?: string;
+  /** Phone/tablet look only: number plate or PAN tag inside the box. */
+  tag?: keyof typeof COMPACT_TAG;
   [key: string]: any;
 }) => {
   const [isFocused, setIsFocused] = useState(false);
+  const compact = React.useContext(CompactLookContext);
   const hasValue = value !== undefined && value !== null && String(value).trim().length > 0;
   const isFloating = isFocused || hasValue;
+
+  if (compact) {
+    return (
+      // With a tag the box is a number plate: thick dark border and the tag filling its left end.
+      <div className={`${compactBox(isFocused, error)} self-start ${tag ? `!border-2 ${error ? '!border-red-500' : '!border-[#0B1E36]'}` : ''}`}>
+        {tag && (
+          <span aria-hidden className={`flex h-full shrink-0 items-center rounded-l-[8px] px-2.5 text-[11px] font-extrabold tracking-wide text-white ${COMPACT_TAG[tag]}`}>
+            {tag}
+          </span>
+        )}
+        <input
+          type={type}
+          required={required}
+          maxLength={maxLength}
+          value={value || ''}
+          onChange={onChange}
+          placeholder={placeholder || ''}
+          aria-label={label}
+          {...props}
+          // After the spread: the field's own focus/blur handlers still run.
+          onFocus={(e: React.FocusEvent<HTMLInputElement>) => { setIsFocused(true); props.onFocus?.(e); }}
+          onBlur={(e: React.FocusEvent<HTMLInputElement>) => { setIsFocused(false); props.onBlur?.(e); }}
+          className={`h-full min-w-0 flex-1 rounded-[10px] bg-transparent pr-3 text-sm font-semibold text-[#0B1E36] outline-none ${tag ? 'pl-3 uppercase tracking-[0.12em] font-extrabold' : 'pl-3'} ${isFloating ? 'placeholder:text-[#94A3B8] placeholder:font-medium placeholder:normal-case placeholder:tracking-normal' : 'placeholder:text-transparent'} ${className}`}
+        />
+        <span aria-hidden className={compactLabel(isFloating, isFocused, tag ? 'left-[56px]' : 'left-3', tag ? 'left-[50px]' : 'left-2.5')}>{label}</span>
+      </div>
+    );
+  }
 
   return (
     <div className="relative w-full md:flex md:flex-col md:self-start">
@@ -128,6 +168,87 @@ const FloatingInput = ({
   );
 };
 
+// Phone/tablet look of a dropdown: up to three choices show as pills (as in the Auto Partner app),
+// more stay a dropdown with the border label. The real select stays (hidden) for the form's checks.
+const CompactChoice = ({
+  label,
+  value,
+  onChange,
+  required,
+  className = '',
+  children,
+  asDropdown = false,
+  ...props
+}: {
+  label: string;
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void;
+  required: boolean;
+  className?: string;
+  children: React.ReactNode;
+  /** Keep the dropdown even with one to three answers (long ones such as emails and addresses). */
+  asDropdown?: boolean;
+} & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'value' | 'onChange' | 'required' | 'className' | 'children'>) => {
+  const [isFocused, setIsFocused] = useState(false);
+  const hasValue = value !== undefined && value !== null && String(value).trim().length > 0;
+  const choices = React.Children.toArray(children)
+    .filter((c): c is React.ReactElement<{ value?: string; children?: React.ReactNode }> => React.isValidElement(c) && c.type === 'option')
+    .filter(c => String(c.props.value ?? '') !== '')
+    .map(c => ({ value: String(c.props.value), text: String(c.props.children ?? c.props.value) }));
+  const select = (hidden: boolean) => (
+    <select
+      required={required}
+      value={value || ''}
+      onChange={onChange}
+      onFocus={() => setIsFocused(true)}
+      onBlur={() => setIsFocused(false)}
+      aria-label={label}
+      aria-hidden={hidden || undefined}
+      tabIndex={hidden ? -1 : undefined}
+      className={hidden ? 'sr-only' : `h-full w-full appearance-none rounded-[10px] bg-transparent pl-3 pr-9 text-sm font-semibold outline-none cursor-pointer ${hasValue ? 'text-[#0B1E36]' : 'text-transparent'} ${className}`}
+      {...props}
+    >
+      {children}
+    </select>
+  );
+
+  if (!asDropdown && choices.length > 0 && choices.length <= 3) {
+    return (
+      // Full row on tablets, so the pills sit side by side.
+      <div className="relative w-full self-start md:col-span-2" role="radiogroup" aria-label={label}>
+        <span className="mb-1.5 block text-xs font-semibold text-[#475569]">{label}</span>
+        <div className="flex flex-wrap gap-2">
+          {choices.map(c => {
+            const on = String(value) === c.value;
+            return (
+              <button
+                key={c.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onChange({ target: { value: c.value }, currentTarget: { value: c.value } } as React.ChangeEvent<HTMLSelectElement>)}
+                className={`h-9 rounded-full border px-4 text-[13px] font-semibold transition-colors ${on ? 'border-[#0B1E36] bg-[#0B1E36] text-white' : 'border-[#E2E8F0] bg-white text-[#0B1E36] hover:border-[#94A3B8]'}`}
+              >
+                {/* "Used Car - Refinance" → "Refinance"; a bare "Used Car" stays as it is. */}
+                {c.text.replace(/^Used Car\s*-?\s*/i, '') || c.text}
+              </button>
+            );
+          })}
+        </div>
+        {select(true)}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${compactBox(isFocused)} self-start`}>
+      {select(false)}
+      <span aria-hidden className={compactLabel(isFocused || hasValue, isFocused)}>{label}</span>
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
+    </div>
+  );
+};
+
 const FloatingSelect = ({
   label,
   value,
@@ -146,8 +267,17 @@ const FloatingSelect = ({
   [key: string]: any;
 }) => {
   const [isFocused, setIsFocused] = useState(false);
+  const compact = React.useContext(CompactLookContext);
   const hasValue = value !== undefined && value !== null && String(value).trim().length > 0;
   const isFloating = isFocused || hasValue;
+
+  if (compact) {
+    return (
+      <CompactChoice label={label} value={value} onChange={onChange} required={required} className={className} {...props}>
+        {children}
+      </CompactChoice>
+    );
+  }
 
   return (
     <div className="relative w-full md:flex md:flex-col md:self-start">
@@ -318,19 +448,47 @@ const EXTRA_DOCS = [
 ] as const;
 
 // cols3: three fields a row on laptop (lg), for long forms.
-const FormSection = ({ title, children, icon: Icon, stretched = false, partner = false, cols3 = false }: { title?: string; children: React.ReactNode, icon?: any, stretched?: boolean, partner?: boolean, cols3?: boolean }) => (
-  <div className={`mb-6 last:mb-0 ${stretched ? 'pb-6 mb-6 border-b border-gray-200' : ''}`}>
+// Header band of the phone/tablet look, as on the Leads page: back and title (the menu is in the bottom bar).
+// Auto Partner app header: back, a small teal eyebrow and the step title.
+// Phone/tablet look: one road stop for each page of the flow.
+const COMPACT_STOPS = ['Customer', 'Vehicle', 'Credit report', 'Lenders', 'Profile', 'Documents', 'Review'] as const;
+// With `step`, the Auto Partner app's road (car and stops) runs under the title, the car at that page's stop.
+const CompactHeader = ({ eyebrow, title, onBack, step }: { eyebrow?: string; title: string; onBack: () => void; step?: number }) => (
+  <div className="rounded-b-[28px] bg-[#E2ECF8] px-4 pt-4 pb-4 md:rounded-b-[32px] md:px-6 md:pt-6 md:pb-5">
+  <div className="flex items-center gap-3">
+    <button type="button" onClick={onBack} aria-label="Back" className="w-11 h-11 shrink-0 rounded-[14px] bg-white text-[#0B1E36] flex items-center justify-center shadow-sm active:scale-95 transition-transform">
+      <ChevronLeft size={20} strokeWidth={2.5} />
+    </button>
+    <div className="min-w-0">
+      {eyebrow && <p className="truncate text-[11px] font-bold uppercase tracking-[0.16em] text-[#0E7490]">{eyebrow}</p>}
+      <h1 className="truncate text-lg font-extrabold uppercase tracking-wide text-[#0B1E36] md:text-xl">{title}</h1>
+    </div>
+  </div>
+  {step != null && (
+    <div className="mt-4">
+      <JourneyRoad progress={(step - 1) / COMPACT_STOPS.length} stops={COMPACT_STOPS} />
+    </div>
+  )}
+  </div>
+);
+
+const FormSection = ({ title, children, icon: Icon, stretched = false, partner = false, cols3 = false, pairs = false }: { title?: string; children: React.ReactNode, icon?: any, stretched?: boolean, partner?: boolean, cols3?: boolean, pairs?: boolean }) => {
+  // pairs: in the phone/tablet look, one field a row on phones (as in the Auto Partner app), two on tablets.
+  const twoUp = React.useContext(CompactLookContext) && pairs;
+  return (
+  <div className={`mb-6 last:mb-0 ${stretched ? 'pb-3 mb-3 border-b border-gray-200' : ''}`}>
     {title && (
       <h3 className={`text-sm font-semibold text-gray-900 mb-4 flex items-center gap-2 ${partner ? 'md:text-lg md:font-medium md:text-[#0F2338]' : ''}`}>
         {Icon && <Icon size={15} className="text-gray-400" />}
         {title}
       </h3>
     )}
-    <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 ${cols3 ? 'lg:grid-cols-3' : ''}`}>
+    <div className={`grid ${twoUp ? 'grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-5' : stretched ? 'grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3' : 'grid-cols-1 md:grid-cols-2 gap-4'} ${cols3 ? 'lg:grid-cols-3' : ''}`}>
       {children}
     </div>
   </div>
-);
+  );
+};
 
 
 type LeadFormData = {
@@ -583,7 +741,23 @@ function AssignPicker({ users, value, onChange, required = false }: { users: Ass
 }
 
 /** Opens the form, or the draft this tab was filling for the same product when it has one. */
-export default function AddLead() {
+// Document fields hold the browser's File objects. JSON turns a File into an empty {}, which a
+// reopened draft then treated as an attached file: the real file was never restored and Submit sent
+// nothing ("No file uploaded"). So these fields stay out of the saved draft and out of a restored one;
+// the files themselves come back from the lead's uploaded documents.
+const DOC_FORM_FIELDS = [
+  'aadharFront', 'aadharBack', 'panCard', 'rcFront', 'rcBack', 'customerPhoto', 'drivingLicence',
+  'lightBill', 'bankStatement', 'cheque', 'incomeProof', 'rentAgreement', 'disbursementMemo',
+  'insurance', 'customerLedger', 'loanTrack', 'additionalDocs', 'vehicleQuotation', 'salarySlip',
+  'form16', 'form26as', 'itrFy2526', 'computationFy2526', 'itrFy2425', 'computationFy2425',
+];
+const withoutDocFields = <T extends object>(data: T): T => {
+  const copy = { ...data } as Record<string, unknown>;
+  for (const key of DOC_FORM_FIELDS) delete copy[key];
+  return copy as T;
+};
+
+export default function AddLead({ compactLook = false }: { compactLook?: boolean } = {}) {
   const { user } = useAuth();
   const { state } = useLocation();
   const navigate = useNavigate();
@@ -611,10 +785,10 @@ export default function AddLead() {
     clearUnsavedLead(leadKind);
     navigate(leadKind === 'new' ? '/add-lead?case_type=new_car_purchase' : '/add-lead?car=used', { state: { ...state, newLead: Date.now() } });
   };
-  return <AddLeadWizard key={round} onStartNew={startNew} />;
+  return <AddLeadWizard key={round} onStartNew={startNew} compactLook={compactLook} />;
 }
 
-function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
+function AddLeadWizard({ onStartNew, compactLook }: { onStartNew: () => void; compactLook: boolean }) {
   const navigate = useNavigate();
   const { state: routeState } = useLocation();
   const { user } = useAuth();
@@ -723,7 +897,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                       if (Array.isArray(f[key])) {
                         return { ...f, [key]: [...(f[key] as File[]), file] } as typeof f;
                       }
-                      if (f[key]) return f;
+                      if (f[key] instanceof File) return f;
                       return { ...f, [key]: file } as typeof f;
                     });
                       })
@@ -868,7 +1042,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                       if (Array.isArray(f[key])) {
                         return { ...f, [key]: [...(f[key] as File[]), file] } as typeof f;
                       }
-                      if (f[key]) return f;
+                      if (f[key] instanceof File) return f;
                       return { ...f, [key]: file } as typeof f;
                     });
                   })
@@ -896,7 +1070,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               // Restore Form
               setForm(f => ({
                 ...f,
-                ...stageData, // spread all saved form fields
+                ...withoutDocFields(stageData), // saved form fields; files come from the uploaded documents
                 customer_name: stageData.customer_name || data.customer_name || '',
                 mobile: stageData.mobile || data.phone || data.mobile || '',
                 vehicle_number: stageData.vehicle_number || data.vehicle_number || '',
@@ -1158,7 +1332,9 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
   const [usedChosen, setUsedChosen] = useState(searchParams.get('car') === 'used');
   // Mobile renders its own controls (plate / PAN inputs, option cards) instead of
   // the desktop fields, so only one of the two is ever in the form.
-  const isMobile = useIsMobile();
+  // The phone/tablet look uses the laptop steps, so it never takes the older phone screens.
+  const phoneWidth = useIsMobile();
+  
   // New car keeps the earlier form for now: a new car draft opened here (its link has no case type)
   // goes back through the route with the case type, which opens that form.
   useEffect(() => {
@@ -1168,8 +1344,6 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
       navigate(`/add-lead?${params}`, { replace: true });
     }
   }, [form.case_type, searchParams, navigate]);
-  // Message under an option-card group that was left empty (mobile only).
-  const [optionError, setOptionError] = useState<{ field: string; message: string } | null>(null);
   const step1FormRef = useRef<HTMLFormElement>(null);
   const step2Ref = useRef<HTMLDivElement>(null);
 
@@ -1280,6 +1454,8 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
     });
   }, [leadKind, loadId, isReapplyMode, user?.id, form, panData, rcData, vehicleAge, financeStatus, panLookupFailed, rcLookupFailed, creditConsent]);
   const [detailsConfirmed, setDetailsConfirmed] = useState(false);
+  // Phone/tablet look: the consent line opens to its full text.
+  const [consentTextOpen, setConsentTextOpen] = useState(false);
   // The "I confirm" box is asked again each time the first page opens.
   useEffect(() => { if (step !== 1) setDetailsConfirmed(false); }, [step]);
   const [panOcrFile, setPanOcrFile] = useState<File | null>(null);
@@ -1306,7 +1482,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
   const [emiOpen, setEmiOpen] = useState(false);
   useEffect(() => {
     const file = form.aadharFront instanceof File ? form.aadharFront : null;
-    if (isMobile || !file) { setAadhaarRead(null); return; }
+    if (!file) { setAadhaarRead(null); return; }
     let current = true; // false once a newer photo replaced this one
     setAadhaarRead({ state: 'reading' });
     readAadhaarPhoto(file).then(card => {
@@ -1316,10 +1492,10 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
       setAadhaarRead({ state: 'done', number: `XXXX XXXX ${digits.slice(-4)}`, name: card?.full_name || undefined, dob: card?.dob || undefined });
     });
     return () => { current = false; };
-  }, [form.aadharFront, isMobile]);
+  }, [form.aadharFront]);
   useEffect(() => {
     const file = form.aadharBack instanceof File ? form.aadharBack : null;
-    if (isMobile || !file) { setAadhaarBackRead(null); return; }
+    if (!file) { setAadhaarBackRead(null); return; }
     let current = true;
     setAadhaarBackRead({ state: 'reading' });
     readAadhaarPhoto(file).then(card => {
@@ -1328,7 +1504,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
       setAadhaarBackRead(address ? { state: 'done', address } : { state: 'failed' });
     });
     return () => { current = false; };
-  }, [form.aadharBack, isMobile]);
+  }, [form.aadharBack]);
   const [presentedLenders, setPresentedLenders] = useState<any[]>([]);
   // selectedLoanId also holds the step-2 "Link Loan Account" number, so it
   // alone doesn't prove a lender was picked; an account number is not a lender.
@@ -1473,7 +1649,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
 
       // Laptop: step 1 asks nothing more once the report is in, so go on to the vehicle step
       // (the step change saves the draft). Without the RC the form stays here for the RC photos.
-      if (!isMobile && (data.rcData || form.case_type === 'new_car_purchase')) {
+      if ((data.rcData || form.case_type === 'new_car_purchase')) {
         advanceAfterStep1Ref.current = true;
         return;
       }
@@ -1490,7 +1666,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
 
   // The credit report service is down: nothing in the form is wrong. Any other step 1 error
   // (such as a PAN that does not match the mobile number) must be corrected, not skipped.
-  const creditReportDown = !isMobile && step1Mutation.isError && /not available right now/i.test(step1Mutation.error?.message || '');
+  const creditReportDown = step1Mutation.isError && /not available right now/i.test(step1Mutation.error?.message || '');
   const canSkipCreditReport = creditReportDown && !!form.customer_name &&
     step1Mutation.variables?.mobile === form.mobile && step1Mutation.variables?.pan_number === form.pan_number;
 
@@ -1527,7 +1703,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
 
 
   const buildDraftPayload = () => ({
-    ...form,
+    ...withoutDocFields(form),
     leadId: isReapplyMode ? undefined : (leadId || createdLeadIdRef.current || undefined),
     reapply_from_lead_id: (isReapplyMode && loadId) ? loadId : undefined, // Support cloning from reapply
     reapply_from_loan_id: searchParams.get('reapply_loan') === 'true' ? (reapplyLoanIdRef.current || undefined) : undefined,
@@ -1579,12 +1755,13 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
       setLastSavedBy(user?.name || user?.phone || 'Unknown');
       if (data?.id) {
         createdLeadIdRef.current = String(data.id);
-        if (leadKind && !loadId && !isReapplyMode) writeUnsavedLead(leadKind, user?.id, { leadId: String(data.id) });
+        if (leadKind && !loadId && !isReapplyMode) writeUnsavedLead(leadKind, user?.id, { leadId: String(data.public_id || data.id) });
       }
       // Update URL with leadId so refresh loads the draft (keeping a step the page already moved to)
       if (data?.id && !leadId) {
         const url = new URL(window.location.href);
-        url.searchParams.set('leadId', String(data.id));
+        // The URL and the saved draft carry the public id: live answers 404 to a bare lead number.
+        url.searchParams.set('leadId', String(data.public_id || data.id));
         if (!url.searchParams.get('step')) url.searchParams.set('step', String(step));
         window.history.replaceState({}, '', url.toString());
       }
@@ -1860,7 +2037,9 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
       const uploads: { file: File; docType: string }[] = Object.entries(docFieldMap).flatMap(([field, docType]) => {
         const val = (form as any)[field];
         if (!val) return [];
-        return (Array.isArray(val) ? val : [val]).map((file: File) => ({ file, docType }));
+        return (Array.isArray(val) ? val : [val])
+          .filter((file: unknown): file is File => file instanceof File)
+          .map((file: File) => ({ file, docType }));
       });
       for (const { file, docType } of uploads) {
         if (uploadedDocsRef.current.has(file)) continue;
@@ -1890,8 +2069,9 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
         }
         if (lastError) {
           const label = docType.replace(/_/g, ' ');
-          const reason = lastError instanceof TypeError ? 'the connection dropped' : (lastError as Error).message;
-          throw new Error(`The loan is created, but "${label}" could not be uploaded (${reason}). Press Submit again to send the remaining documents.`);
+          // The server's reply stays out of the message; only a dropped connection is worth naming.
+          const reason = lastError instanceof TypeError ? ' (the connection dropped)' : '';
+          throw new Error(`The loan is created, but "${label}" could not be uploaded${reason}. Press Submit again to send the remaining documents.`);
         }
       }
       return { id: loanId, public_id: loanData?.public_id, loan_number: loanData?.loan_number };
@@ -1920,6 +2100,8 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
   // Pre-fetched IDV State
   const [idvData, setIdvData] = useState<any>(null);
   const [idvLoading, setIdvLoading] = useState<boolean>(false);
+  // The last car value lookup failed (or found nothing): the value box says so and a tap tries again.
+  const [idvFailed, setIdvFailed] = useState<boolean>(false);
 
   // On Step 2, if RC details are missing (e.g. draft/reapply loaded directly to step 2),
   // fetch them from /add-lead/details so the vehicle section is never blank.
@@ -2070,7 +2252,10 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
   }, [panOcrFile]);
 
   React.useEffect(() => {
-    if (step === 2 && !idvData && !idvLoading && (form.vehicle_number || rcData?.rc_number)) {
+    // Waits for a draft to finish loading: before that the vehicle number is still empty, and the
+    // lookup used to run once with nothing to send and never again. A failed lookup is not repeated
+    // on its own (the value box offers a retry).
+    if (step === 2 && draftLoaded && !idvData && !idvLoading && !idvFailed && (form.vehicle_number || rcData?.rc_number)) {
       setIdvLoading(true);
       const rcNumber = form.vehicle_number || rcData?.rc_number || rcData?.full_rc_data?.rc_number;
       // The very first automatic IDV calculation never sent any kilometers
@@ -2101,25 +2286,31 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
           const val = data?.data?.fair_market_retail_value || data?.fair_market_retail_value || data?.data?.book_value || data?.book_value || data?.data?.dealer_purchase_price || data?.dealer_purchase_price || data?.data?.idv_value || data?.idv_value || data?.idv || data?.vehicle_value;
           if (val && Number(val) > 0) {
             setIdvData(data);
-          } else if (data.error === 'IDV not found in both systems' || data.error?.includes('not found')) {
+          } else if (data?.error === 'IDV not found in both systems' || data?.error?.includes('not found')) {
             setIdvData({ not_found_allowed: true });
+          } else {
+            setIdvFailed(true);
           }
         })
-        .catch(err => console.error("Auto IDV Fetch Error:", err))
+        .catch(() => setIdvFailed(true))
         .finally(() => setIdvLoading(false));
     }
-  }, [step]);
+    // Also runs when the draft finishes loading or the vehicle number arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, draftLoaded, form.vehicle_number, rcData?.rc_number]);
 
-  const refreshIdv = () => {
+  // km: kilometers just saved (the state update is not read until the next render).
+  const refreshIdv = (km: string = kilometers) => {
     if (!form.vehicle_number && !rcData?.rc_number) {
       toast.error("Vehicle number not found");
       return;
     }
     setIdvLoading(true);
+    setIdvFailed(false);
     fetch(`${API_URL}/find-lender/idv`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-      body: JSON.stringify({ id_number: form.vehicle_number || rcData?.rc_number, kilometers })
+      body: JSON.stringify({ id_number: form.vehicle_number || rcData?.rc_number, kilometers: km })
     })
       .then(res => res.json())
       .then(rawData => {
@@ -2137,15 +2328,17 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
         if (val && Number(val) > 0) {
           setIdvData(data);
           toast.success("Tentative IDV fetched successfully!");
-        } else if (data.error === 'IDV not found in both systems' || data.error?.includes('not found')) {
+        } else if (data?.error === 'IDV not found in both systems' || data?.error?.includes('not found')) {
           setIdvData({ not_found_allowed: true });
-          toast.success("IDV not found in both systems. You may proceed without it.");
+          toast.success("Car value not found. You may proceed without it.");
         } else {
-          toast.error("IDV value not available for this vehicle");
+          setIdvFailed(true);
+          toast.error("Could not get the car value right now. Please try again.");
         }
       })
-      .catch(err => {
-        toast.error("Failed to fetch IDV");
+      .catch(() => {
+        setIdvFailed(true);
+        toast.error("Could not get the car value right now. Please try again.");
       })
       .finally(() => setIdvLoading(false));
   };
@@ -2231,22 +2424,9 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
     }
   };
 
-  // Mobile "Submit Lead / Continue to vehicle": validates option cards and form fields, then submits step 1.
+  // Mobile "Continue / Continue to vehicle": validates option cards and form fields, then submits step 1.
   const handleMobileStep1Next = () => {
-    if (isMobile) {
-      const missing =
-        carKind === 'used' && !form.case_type ? { field: 'case_type', message: 'Choose a loan plan.' }
-        : !form.incomeSource ? { field: 'incomeSource', message: 'Choose how the customer earns.' }
-        : form.incomeSource === 'Salaried' && !form.salaryCreditMode ? { field: 'salaryCreditMode', message: 'Choose how the salary is paid.' }
-        : showDropdowns && !selectedEmail ? { field: 'email', message: 'Choose an email.' }
-        : showDropdowns && !selectedAddress ? { field: 'address', message: 'Choose an address.' }
-        : showDropdowns && !residenceType ? { field: 'residence', message: 'Choose Owned or Rented.' }
-        : null;
-      if (missing) {
-        setOptionError(missing);
-        return;
-      }
-    }
+    
     if (step1FormRef.current && !step1FormRef.current.checkValidity()) {
       step1FormRef.current.reportValidity();
       return;
@@ -2450,8 +2630,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
 
   // Desktop step 2: the same RC facts in the Figma "Vehicle verification" order.
   const vehicleFields: VehicleField[] = [
-    { label: 'Registered at', value: rcData?.registered_at || rcFull.registered_at || 'N/A' },
-    { label: 'Vehicle', value: rcData?.model_name || rcFull.maker_model || rcFull.model_name || 'N/A' },
+    // No "Registered at", and no "Vehicle" (the name is already at the top of the card).
     { label: 'Model year', value: fmtDate(mfgDate, { year: 'numeric' }) },
     { label: 'Fuel', value: rcData?.fuel_type || rcFull.fuel_type || 'Unknown' },
     { label: 'Owner count', value: rcData?.owner_number || rcFull.owner_number ? String(ownerNo) : 'N/A' },
@@ -2472,6 +2651,10 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
   const carFromProductPage = !leadId && !isReapplyMode && carKind !== '' &&
     (searchParams.get('car') === 'used' || CASE_TYPE_VALUES.includes(searchParams.get('case_type') || ''));
   const usedPlans = usedCarCaseOptions(panData?.full_name || form.customer_name || '', rcData, financeStatus);
+  // Every used-car plan can be chosen; the ones the PAN/RC rules suggest come first.
+  const usedPlanChoices: UsedCarCaseType[] = usedPlans.fromData
+    ? [...usedPlans.options, ...ALL_USED_CAR_CASE_TYPES.filter(v => !usedPlans.options.includes(v))]
+    : ALL_USED_CAR_CASE_TYPES;
   const chooseCarKind = (kind: string) => {
     if (kind === 'new') {
       setUsedChosen(false);
@@ -2484,34 +2667,30 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
       setForm(f => ({ ...f, case_type: '' }));
     }
   };
-  // Mobile skips the new/used question (it is the used-car journey); desktop keeps its "Car" field.
-  useEffect(() => {
-    if (!isMobile || step !== 1) return;
-    if (!form.case_type && !usedChosen) setUsedChosen(true);
-  }, [isMobile, step, form.case_type, usedChosen]);
 
-  // Mobile: once a field holds a complete value, close the keyboard.
-  // Returns true when it closed the keyboard, so the caller can run the lookup
-  // straight away (the blur event alone is not reliable on every browser).
-  const closeKeyboardWhenComplete = (el: HTMLInputElement, complete: RegExp) => {
-    if (!isMobile || !complete.test(el.value.trim())) return false;
-    el.blur();
-    return true;
-  };
 
   const usedPlanHint = usedPlans.fromData
-    ? `PAN name ${usedPlans.nameSame ? 'matches' : 'differs from'} the RC owner · ${usedPlans.financed ? 'Car is financed' : 'Car is not financed'} · ${usedPlans.taxi ? 'Taxi / commercial' : 'Private car'}`
+    ? `PAN name ${usedPlans.nameSame ? 'matches' : 'differs from'} the RC owner · ${usedPlans.financed ? 'Car is financed' : 'Car is not financed'} · ${usedPlans.taxi ? 'Taxi / commercial' : 'Private car'}. You can choose another plan.`
     : 'PAN or RC details not found yet, so every plan is open. Choose the right one.';
 
-  // Once both names and the RC are known, a used car may only carry a plan the
-  // rules allow: an empty or ruled-out plan becomes the first allowed one.
+  // Once both names and the RC are known, the first suggested plan is picked for the agent, unless the agent already
+  // chose a plan by hand: that choice stays, even when it is not one the rules suggest.
+  const [planPickedByUser, setPlanPickedByUser] = useState(false);
+  // Phone/tablet look: the chosen loan plan shows alone with a Change link; Change opens all plans.
+  const [planPickerOpen, setPlanPickerOpen] = useState(false);
+  // Phone look, step 2: RC details stop after the owner-count row until "Show more" is tapped.
+  const [rcDetailsOpen, setRcDetailsOpen] = useState(false);
+  const pickUsedPlan = (value: string) => {
+    setPlanPickedByUser(true);
+    setForm(f => ({ ...f, case_type: value }));
+  };
   const usedPlanKey = usedPlans.options.join(',');
   useEffect(() => {
-    if (carKind === 'used' && usedPlans.fromData && !usedPlans.options.includes(form.case_type as UsedCarCaseType)) {
+    if (carKind === 'used' && usedPlans.fromData && !planPickedByUser && !usedPlans.options.includes(form.case_type as UsedCarCaseType)) {
       setForm(f => ({ ...f, case_type: usedPlans.options[0] }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [carKind, usedPlans.fromData, usedPlanKey, form.case_type]);
+  }, [carKind, usedPlans.fromData, usedPlanKey, form.case_type, planPickedByUser]);
 
   // Desktop, first page: a new lead goes back to the product page; a draft or re-apply goes back where it came from.
   const backFromFirstPage = () => {
@@ -2615,7 +2794,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
 
   const step2NextBlocked =
     idvLoading ||
-    (!isMobile && step2CommIncomplete) ||
+    (step2CommIncomplete) ||
     (form.case_type === 'new_car_purchase' && (!form.car_make || !form.car_model || !form.car_variant || !form.city || !form.price || !form.ex_showroom_price)) ||
     (form.case_type !== 'used_car_purchase' && form.case_type !== 'new_car_purchase' && financeStatus !== 'Not Financed' && !selectedLoanId && autoLoans.length > 0);
 
@@ -2700,6 +2879,78 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
         </div>
       </div>
     </FormSection>
+  );
+
+  // Phone/tablet look: the same communication fields as notched boxes (email and address stay dropdowns, residence type is two pills).
+  const compactCommunication = (
+    <div className="space-y-5">
+      <p className="text-xs font-semibold text-[#475569]">Communication details</p>
+      <FloatingSelect label="Email *" required asDropdown value={selectedEmail} onChange={e => setSelectedEmail(e.target.value)}>
+        <option value=""></option>
+        {dropdowns.emails.map((e: string, i) => <option key={i} value={e}>{e}</option>)}
+        <option value="other">Other (Manual Entry)</option>
+      </FloatingSelect>
+      {selectedEmail === 'other' && (
+        <FloatingInput label="Enter email *" required type="email" value={manualEmail} onChange={e => setManualEmail(e.target.value)} placeholder="name@mail.com" />
+      )}
+      <FloatingSelect label="Current address *" required asDropdown value={selectedAddress} onChange={e => setSelectedAddress(e.target.value)}>
+        <option value=""></option>
+        {dropdowns.addresses.map((a: string, i) => <option key={i} value={a}>{a}</option>)}
+        <option value="other">Other (Manual Entry)</option>
+      </FloatingSelect>
+      {selectedAddress === 'other' && (
+        <>
+          <FloatingInput label="Address *" required value={manualAddress} onChange={e => setManualAddress(e.target.value)} placeholder="House no, street, area" />
+          <div className="grid grid-cols-2 gap-3">
+            <FloatingInput label="Landmark *" required value={manualLandmark} onChange={e => setManualLandmark(e.target.value)} maxLength={100} placeholder="Near…" />
+            <div>
+              <FloatingInput
+                label="Pincode *"
+                required
+                inputMode="numeric"
+                value={manualPincode}
+                onChange={e => setManualPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                maxLength={6}
+                placeholder="6 digits"
+                error={manualPincode.length > 0 && manualPincode.length !== 6}
+                aria-invalid={manualPincode.length > 0 && manualPincode.length !== 6}
+              />
+              {manualPincode.length > 0 && manualPincode.length !== 6 && <p className="mt-1 text-[11px] text-red-600">Enter a valid 6-digit pincode</p>}
+            </div>
+          </div>
+        </>
+      )}
+      <FloatingSelect label="Residence type *" required value={residenceType} onChange={e => setResidenceType(e.target.value)}>
+        <option value=""></option>
+        <option value="Owned">Owned</option>
+        <option value="Rented">Rented</option>
+      </FloatingSelect>
+    </div>
+  );
+
+  // Phone/tablet look: the step buttons (Auto Partner app): one wide teal Next, with Back and Save draft under it.
+  const compactStepFooter = ({ label, onNext, onBack, disabled = false, busy = false, busyLabel }: {
+    label: string; onNext: () => void; onBack: () => void; disabled?: boolean; busy?: boolean; busyLabel?: string;
+  }) => (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        onClick={onNext}
+        disabled={disabled}
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2CC0D8] text-[15px] font-extrabold text-[#0B1E36] disabled:opacity-60"
+      >
+        {busy ? <><Loader2 size={16} className="animate-spin" />{busyLabel || 'Please wait...'}</> : (
+          <>{label}<span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0B1E36]/10">&rarr;</span></>
+        )}
+      </button>
+      <div className="flex items-center justify-between">
+        <button type="button" onClick={onBack} className="h-10 px-2 text-sm font-semibold text-[#475569]">&larr; Back</button>
+        <button type="button" onClick={saveDraftNow} disabled={saveLeadMutation.isPending} className="flex h-10 items-center gap-1.5 px-2 text-sm font-semibold text-[#0E7490] disabled:opacity-50">
+          {saveLeadMutation.isPending && <Loader2 size={14} className="animate-spin" />}
+          {saveLeadMutation.isPending ? 'Saving...' : 'Save draft'}
+        </button>
+      </div>
+    </div>
   );
 
   // Save draft for the floating step footers (PartnerFooter).
@@ -2808,7 +3059,20 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
     );
   }
 
-  if (!isMobile && submittedLoan) {
+  // A saved lead opens on the step in the URL; until its data arrives that step would show empty
+  // (for example "Customer address is missing" on the lenders step), so wait for it here.
+  if (loadId && !draftLoaded && !draftLoadFailed) {
+    return (
+      <div className="w-full max-w-7xl mx-auto pb-4 lg:pb-20 flex items-center justify-center min-h-[50vh]">
+        <div className="flex flex-col items-center gap-3" role="status">
+          <div className="w-8 h-8 border-4 border-gray-200 border-t-gray-800 rounded-full animate-spin"></div>
+          <p className="text-gray-500 font-medium">Loading lead...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (submittedLoan) {
     return (
       <LeadSubmittedReceipt
         reference={submittedLoan.loan_number}
@@ -2822,26 +3086,16 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
     );
   }
 
-  if (isMobile && submittedLoan) {
-    return (
-      <SubmitSuccess
-        loanNumber={submittedLoan.loan_number}
-        customerName={form.customer_name || panData?.full_name || ''}
-        vehicle={vehicleSnapshot.title !== 'Vehicle' ? `${vehicleSnapshot.title} · ${vehicleSnapshot.plate}` : String(vehicleSnapshot.plate || '')}
-        lender={selectedBankDetails?.bank_name}
-        onViewLoan={() => navigate((submittedLoan.public_id || submittedLoan.id) ? `/loans/${submittedLoan.public_id || submittedLoan.id}` : '/loans')}
-        onAddAnother={() => window.location.assign('/add-lead')}
-        onLeads={() => navigate('/leads-list')}
-      />
-    );
-  }
+  
 
-  return (
-    <PartnerSaveDraftContext.Provider value={saveDraftCtx}>
-    <div data-add-lead-step={step} className={`-mx-4 -mt-4 sm:-mx-6 sm:-mt-6 md:mx-auto md:mt-0 w-[calc(100%+2rem)] sm:w-[calc(100%+3rem)] md:w-full max-sm:mx-0 max-sm:mt-0 max-sm:w-full max-w-7xl pb-4 lg:pb-4 bg-gradient-to-br from-[#F5E6E3] via-[#E4ECFF] to-[#D3E1FF] max-md:bg-none max-md:bg-[#F4F7FB] md:bg-none md:bg-[#F4F8FD] md:[&_.blur-3xl]:hidden md:max-w-none min-h-screen lg:min-h-0 relative overflow-hidden supports-[overflow:clip]:overflow-clip`}>
+  return (<PartnerSaveDraftContext.Provider value={saveDraftCtx}>
+    <CompactLookContext.Provider value={compactLook}>
+    <div data-add-lead-step={step} className={compactLook ? 'relative min-h-screen w-full bg-[#F4F7FB] pb-6 sm:-mx-6 sm:-mt-6 sm:w-[calc(100%+3rem)]' : `-mx-4 -mt-4 sm:-mx-6 sm:-mt-6 md:mx-auto md:mt-0 w-[calc(100%+2rem)] sm:w-[calc(100%+3rem)] md:w-full max-sm:mx-0 max-sm:mt-0 max-sm:w-full max-w-7xl pb-4 lg:pb-4 bg-gradient-to-br from-[#F5E6E3] via-[#E4ECFF] to-[#D3E1FF] max-md:bg-none max-md:bg-[#F4F7FB] md:bg-none md:bg-[#F4F8FD] md:[&_.blur-3xl]:hidden md:max-w-none min-h-screen lg:min-h-0 relative overflow-hidden supports-[overflow:clip]:overflow-clip`}>
       {/* Ambient Blurred Orbs */}
+      {!compactLook && <>
       <div className="max-md:hidden absolute -top-20 -left-20 w-80 h-80 bg-[#829CF8]/20 rounded-full blur-3xl pointer-events-none" />
       <div className="max-md:hidden absolute top-1/3 -right-20 w-80 h-80 bg-[#A5B7F9]/20 rounded-full blur-3xl pointer-events-none" />
+      </>}
 
       <VehicleRejectionDialog
         rejection={vehicleRejection}
@@ -2882,13 +3136,13 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
       />
 
       {/* Glassmorphic Form Container Card */}
-      <div className={`relative overflow-hidden supports-[overflow:clip]:overflow-clip mx-3.5 sm:mx-4 mt-3.5 md:mt-0 bg-white/75 backdrop-blur-2xl rounded-[32px] md:rounded-none border border-white/80 shadow-[0_8px_32px_rgba(147,171,255,0.18)] md:bg-transparent md:backdrop-blur-none md:border-0 md:shadow-none md:mx-0 max-md:mx-0 max-md:mt-0 max-md:rounded-none max-md:border-0 max-md:shadow-none max-md:bg-transparent max-md:backdrop-blur-none`}>
+      <div className={compactLook ? 'relative' : `relative overflow-hidden supports-[overflow:clip]:overflow-clip mx-3.5 sm:mx-4 mt-3.5 md:mt-0 bg-white/75 backdrop-blur-2xl rounded-[32px] md:rounded-none border border-white/80 shadow-[0_8px_32px_rgba(147,171,255,0.18)] md:bg-transparent md:backdrop-blur-none md:border-0 md:shadow-none md:mx-0 max-md:mx-0 max-md:mt-0 max-md:rounded-none max-md:border-0 max-md:shadow-none max-md:bg-transparent max-md:backdrop-blur-none`}>
         {/* Ambient Gradient Blur Orbs */}
         <div className="max-md:hidden absolute -top-20 -left-20 w-72 h-72 bg-[#829CF8]/25 rounded-full blur-3xl pointer-events-none" />
         <div className="max-md:hidden absolute top-1/3 -right-20 w-72 h-72 bg-[#A5B7F9]/25 rounded-full blur-3xl pointer-events-none" />
         <div className="max-md:hidden absolute bottom-10 left-10 w-80 h-80 bg-[#C4D3FF]/20 rounded-full blur-3xl pointer-events-none" />
 
-        <div className={`relative z-10 px-4 pt-4 pb-6 md:px-0 md:pt-0`}>
+        <div className={compactLook ? 'relative z-10' : 'relative z-10 px-4 pt-4 pb-6 md:px-0 md:pt-0'}>
             {/* Only when someone else saved this draft; your own save already shows a "Draft saved" message. */}
             {lastSavedBy && lastSavedBy !== (user?.name || user?.phone || 'Unknown') && (
               <div className="mb-5 px-3 py-2 bg-green-50 border border-green-200 rounded-md flex items-center gap-2 max-md:hidden">
@@ -2899,115 +3153,71 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               </div>
             )}
 
-            {step === 1 && (
-              <>
+            {step === 1 && (<>
+              {compactLook && (
+                <CompactHeader title="Add lead" step={1} onBack={handleMobileBack} />
+              )}
               {/* Desktop: Figma "Customer verification" header */}
-              <div className="max-md:hidden mb-5 flex items-end justify-between gap-4">
+              {!compactLook && (
+              <div className="max-md:hidden mb-3 flex items-end justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-3 text-sm text-[#5B6B7C]">
                     <span>Add lead</span>
                   </div>
-                  <h1 className="mt-3 text-[28px] font-semibold tracking-tight text-[#0F2338]">Customer verification</h1>
+                  <h1 className="mt-1 text-[28px] font-semibold tracking-tight text-[#0F2338]">Customer verification</h1>
                 </div>
                 {resumedNote()}
               </div>
-              <div className="md:max-lg:space-y-[14px] lg:grid lg:grid-cols-[454fr_920fr] lg:gap-[14px]">
+              )}
+              {compactLook && isResumed && <div className="px-4 pt-4 md:px-6">{resumedNote()}</div>}
+              <div className={compactLook ? 'px-4 pt-4 md:px-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:items-start md:gap-4 md:[&>form]:order-2' : 'md:max-lg:space-y-[14px] lg:grid lg:grid-cols-[454fr_920fr] lg:gap-[14px]'}>
+              {!compactLook && (
               <CustomerVerificationAside
                 name={form.customer_name}
                 mobile={form.mobile}
                 rows={verificationRows}
                 caseLabel={form.case_type && form.case_type in USED_PLAN_INFO ? USED_PLAN_INFO[form.case_type as UsedCarCaseType].title : form.case_type === 'new_car_purchase' ? 'New Car - Purchase' : ''}
               />
-              <form ref={step1FormRef} onSubmit={handleStep1Submit} className="space-y-4 md:rounded-[28px] md:bg-white md:border md:border-[#DFE7EF] md:p-8">
+              )}
+              <form ref={step1FormRef} onSubmit={handleStep1Submit} className={compactLook ? 'space-y-3 md:space-y-4 rounded-[20px] bg-white border border-[#E2E8F0] p-4 md:p-5' : 'space-y-4 md:space-y-3 md:rounded-[28px] md:bg-white md:border md:border-[#DFE7EF] md:px-8 md:py-5'}>
 
-                {/* Desktop: card heading, as in the Figma right card */}
-                <div className="max-md:hidden">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#5B6B7C]">Add lead</p>
-                    <span className="rounded-full bg-[#FFF1E6] px-2.5 py-0.5 text-[10px] font-semibold text-[#C2570C]">Draft</span>
-                  </div>
-                  <h2 className="mt-1 text-xl font-semibold text-[#0F2338]">Confirm the customer&rsquo;s details</h2>
-                  <StepProgress current={1} />
-                </div>
+                {/* Desktop: only the step bar (the page title names the step; the left card shows "Draft"). */}
+                {!compactLook && <StepProgress current={1} className="max-md:hidden" />}
 
                 {/* Mobile: the app's header band (back, title, road) */}
+                {!compactLook && (
                 <JourneyHeader
                   eyebrow="START LINE"
                   title="Customer & car"
                   progress={journeyProgress(1, 0, 1)}
                   onBack={handleMobileBack}
                 />
+                )}
 
-                <FormSection stretched={true}>
+                <FormSection stretched={true} pairs>
 
                   <div className="contents">
-                  {isMobile ? (
-                    <JourneyCard>
-                      <label className="block text-[13px] font-bold text-[#475569] mb-2">
-                        Customer mobile *
-                      </label>
-                      <input
-                        type="tel"
-                        inputMode="numeric"
-                        required
-                        maxLength={10}
-                        placeholder="98XXX XXXXX"
-                        value={form.mobile}
-                        onChange={e => {
-                          setForm({ ...form, mobile: e.target.value });
-                          closeKeyboardWhenComplete(e.target, /^\d{10}$/);
-                        }}
-                        className="w-full h-[50px] px-4 rounded-[12px] border border-[#DCE8EE] bg-[#F5FAFC] text-[15px] font-semibold text-[#0B1924] placeholder:text-[#7A8B99] placeholder:font-semibold focus:outline-none focus:bg-white focus:border-[#00BED8] transition-colors"
-                      />
-                    </JourneyCard>
-                  ) : (
+                  {(
                   <FloatingInput
-                    label="Mobile Number *"
-                    placeholder="Enter 10-digit Mobile"
+                    label={compactLook ? 'Customer mobile *' : 'Mobile Number *'}
+                    placeholder={compactLook ? '98XXX XXXXX' : 'Enter 10-digit Mobile'}
                     required
                     type="tel"
                     inputMode="numeric"
                     maxLength={10}
                     value={form.mobile}
-                    onChange={e => {
-                      setForm({ ...form, mobile: e.target.value });
-                      closeKeyboardWhenComplete(e.target, /^\d{10}$/);
-                    }}
+                    onChange={e => setForm({ ...form, mobile: e.target.value })}
                   />
                   )}
                   </div>
                   {/* A new car has no registration yet — no vehicle number / RC is asked. */}
-                  {form.case_type !== 'new_car_purchase' && (
-                  <div className="contents">
+                  {form.case_type !== 'new_car_purchase' && (<div className="contents">
                   <div className="flex flex-col gap-1">
-                    {isMobile ? (
-                      <JourneyCard>
-                        <PrefixedInput
-                          variant="plate"
-                          label={form.case_type === 'new_car_purchase' ? 'Vehicle registration no. (optional)' : 'Vehicle registration no. *'}
-                          placeholder="RJ14AB1234"
-                          required={form.case_type !== 'new_car_purchase'}
-                          value={form.vehicle_number}
-                          autoCapitalize="characters"
-                          onChange={e => {
-                            const value = e.target.value.toUpperCase();
-                            setForm({ ...form, vehicle_number: value });
-                            if (closeKeyboardWhenComplete(e.target, /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{4}$/i)) lookupVehicle(value);
-                          }}
-                          onBlur={handleVehicleBlur}
-                        />
-                        {rcData && form.vehicle_number && rcData.rc_number === form.vehicle_number && rcData.source !== 'ocr_fallback' && (
-                          <ResultBox
-                            icon={Car}
-                            label="RC found"
-                            value={[rcData.owner_name, rcData.model_name].filter(Boolean).join(', ')}
-                          />
-                        )}
-                      </JourneyCard>
-                    ) : (
+                    {(
                     <FloatingInput
                       label="Vehicle Number *"
-                      placeholder="Enter Vehicle Number (e.g. MH12AB1234)"
+                      tag="IND"
+                      placeholder={compactLook ? 'RJ14AB1234' : 'Enter Vehicle Number (e.g. MH12AB1234)'}
                       required
                       value={form.vehicle_number}
                       className={(showRcOcrForm || (rcLookupFailed && (!rcData || rcData.source === 'ocr_fallback'))) && form.case_type !== 'new_car_purchase' ? 'max-md:!rounded-b-none max-md:!border-b-0' : ''}
@@ -3016,14 +3226,14 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                     />
                     )}
 
-                    {!isMobile && vehicleRejection && (
+                    {vehicleRejection && (
                       <div className="flex items-start gap-2 text-xs font-medium text-red-600 mt-1 px-1" role="alert">
                         <Info size={14} className="shrink-0 mt-px" />
                         {vehicleRejection.message}
                       </div>
                     )}
 
-                    {!isMobile && !vehicleRejection && rcData && form.vehicle_number && (rcData.rc_number || rcData.full_rc_data?.rc_number || '').toString().trim().toUpperCase() === form.vehicle_number.trim().toUpperCase() && rcData.source !== 'ocr_fallback' && (
+                    {!vehicleRejection && rcData && form.vehicle_number && (rcData.rc_number || rcData.full_rc_data?.rc_number || '').toString().trim().toUpperCase() === form.vehicle_number.trim().toUpperCase() && rcData.source !== 'ocr_fallback' && (
                       <div className="flex items-center gap-2 text-xs font-medium text-[#18744B] mt-1 px-1">
                         <CheckCircle size={14} className="shrink-0" />
                         {[rcData.owner_name, rcData.model_name].filter(Boolean).join(', ')}
@@ -3087,35 +3297,14 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                       </div>
                     )}
                   </div>
-                  </div>
-                  )}
+                  </div>)}
                   <div className="contents">
                   <div className="flex flex-col gap-1">
-                    {isMobile ? (
-                      <JourneyCard>
-                        <PrefixedInput
-                          variant="pan"
-                          label="Permanent Account Number (PAN) *"
-                          placeholder="ABCDE1234F"
-                          required
-                          maxLength={10}
-                          autoCapitalize="characters"
-                          value={form.pan_number}
-                          onChange={e => {
-                            const value = e.target.value.toUpperCase();
-                            changePan(value);
-                            if (closeKeyboardWhenComplete(e.target, /^[A-Z]{5}\d{4}[A-Z]$/i)) lookupPan(value);
-                          }}
-                          onBlur={handlePanBlur}
-                        />
-                        {panData && panData.pan_number === form.pan_number && (
-                          <ResultBox icon={User} label="Name as per PAN" value={panData.full_name} />
-                        )}
-                      </JourneyCard>
-                    ) : (
+                    {(
                     <FloatingInput
                       label="PAN Number *"
-                      placeholder="Enter 10-digit PAN"
+                      tag="PAN"
+                      placeholder={compactLook ? 'ABCDE1234F' : 'Enter 10-digit PAN'}
                       required
                       error={step1Mutation.isError && !creditReportDown}
                       value={form.pan_number}
@@ -3159,7 +3348,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                       </div>
                     )}
 
-                    {!isMobile && panData && panData.pan_number === form.pan_number && (
+                    {panData && panData.pan_number === form.pan_number && (
                       <div className={`flex items-center gap-2 text-xs font-medium mt-1 px-1 ${panData.source === 'ocr_fallback' && panData.needs_review ? 'text-amber-700' : 'text-[#18744B]'}`}>
                         <CheckCircle size={14} className="shrink-0" />
                         {panData.full_name} • DOB: {panData.dob || 'N/A'}
@@ -3176,7 +3365,8 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   </div>
 
                   <div className="contents">
-                  {!isMobile && !carFromProductPage && (
+                  {/* Phone/tablet look: opened from the Used Car page, so the car is already known (drafts too). */}
+                  {!carFromProductPage && !(compactLook && carKind === 'used') && (
                   <FloatingSelect
                     label="Car *"
                     required
@@ -3190,60 +3380,48 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   )}
                   </div>
 
-                  {carKind === 'used' && (
-                    <div className="contents">
-                    {isMobile ? (
-                      <div className="mt-2">
-                        <OptionCards
-                          label="Choose your loan plan *"
-                          hint={usedPlanHint}
-                          options={usedPlans.options.map(v => ({ value: v, ...USED_PLAN_INFO[v] }))}
-                          value={form.case_type}
-                          onChange={value => {
-                            setForm(f => ({ ...f, case_type: value }));
-                            setOptionError(null);
-                          }}
-                          error={optionError?.field === 'case_type' ? optionError.message : undefined}
-                        />
-                      </div>
-                    ) : (
-                      <div className="flex flex-col gap-1">
+                  {carKind === 'used' && (<div className="contents">
+                    {(
+                      // Phone/tablet look: the hint gets its own full row below the pair.
+                      <div className={compactLook ? 'contents' : 'flex flex-col gap-1'}>
+                        {compactLook && form.case_type && !planPickerOpen ? (
+                          <div className="self-start md:col-span-2">
+                            <span className="mb-1.5 block text-xs font-semibold text-[#475569]">Loan plan *</span>
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-9 items-center rounded-full bg-[#0B1E36] px-4 text-[13px] font-semibold text-white">
+                                {(USED_PLAN_INFO[form.case_type as UsedCarCaseType]?.title || form.case_type).replace(/^Used Car\s*-?\s*/i, '') || form.case_type}
+                              </span>
+                              <button type="button" onClick={() => setPlanPickerOpen(true)} className="text-sm font-semibold text-[#0E7490] underline-offset-2 hover:underline">
+                                Change
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
                         <FloatingSelect
-                          label="Loan plan (case type) *"
+                          label={compactLook ? 'Loan plan *' : 'Loan plan (case type) *'}
                           name="case_type"
                           required
                           value={form.case_type}
-                          onChange={e => setForm({ ...form, case_type: e.target.value })}
+                          onChange={e => { pickUsedPlan(e.target.value); setPlanPickerOpen(false); }}
                         >
                           <option value=""></option>
-                          {usedPlans.options.map(v => (
+                          {usedPlanChoices.map(v => (
                             <option key={v} value={v}>{USED_PLAN_INFO[v].title}</option>
                           ))}
                         </FloatingSelect>
-                        <span className="px-1 text-[11px] font-medium text-[#64748B]">{usedPlanHint}</span>
+                        )}
+                        {/* Phone/tablet look: no hint line (Sharad); the laptop keeps it. */}
+                        {!compactLook && (
+                          <span className="px-1 text-[11px] font-medium text-[#64748B]">{usedPlanHint}</span>
+                        )}
                       </div>
                     )}
-                    </div>
-                  )}
+                    </div>)}
 
                   <div className="contents">
 
                   <div className="contents">
-                  {isMobile ? (
-                    <OptionCards
-                      label="How does the customer earn? *"
-                      options={[
-                        { value: 'Salaried', title: 'Salaried', subtitle: 'Gets a monthly salary from an employer', icon: Briefcase },
-                        { value: 'Self Employed', title: 'Self Employed', subtitle: 'Runs a business, practice or farm', icon: Store },
-                      ]}
-                      value={form.incomeSource || ''}
-                      onChange={value => {
-                        setForm({ ...form, incomeSource: value });
-                        setOptionError(null);
-                      }}
-                      error={optionError?.field === 'incomeSource' ? optionError.message : undefined}
-                    />
-                  ) : (
+                  {(
                   <FloatingSelect
                     label="Income Type *"
                     required
@@ -3257,8 +3435,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   )}
                   </div>
 
-                  {form.incomeSource === 'Salaried' && (
-                    <>
+                  {form.incomeSource === 'Salaried' && (<>
                       <div className="contents">
                       <FloatingInput
                         label="Net Monthly Salary *"
@@ -3271,21 +3448,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                       />
                       </div>
                       <div className="contents">
-                      {isMobile ? (
-                        <OptionCards
-                          label="How is the salary paid? *"
-                          options={[
-                            { value: 'Account Transfer', title: 'Account transfer', subtitle: 'Credited to a bank account', icon: Landmark },
-                            { value: 'Cash', title: 'Cash', subtitle: 'Paid in cash', icon: Banknote },
-                          ]}
-                          value={form.salaryCreditMode || ''}
-                          onChange={value => {
-                            update('salaryCreditMode', value);
-                            setOptionError(null);
-                          }}
-                          error={optionError?.field === 'salaryCreditMode' ? optionError.message : undefined}
-                        />
-                      ) : (
+                      {(
                       <FloatingSelect
                         label="Salary Credit Mode *"
                         required
@@ -3313,8 +3476,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                           </FloatingSelect>
                         </div>
                       )}
-                    </>
-                  )}
+                    </>)}
 
                   {form.incomeSource === 'Self Employed' && (
                     <>
@@ -3407,102 +3569,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   {/* OCR block moved up under Vehicle Number */}
 
               {/* Laptop asks the Communication details on step 2 and does not show the auto loans here. */}
-              {showDropdowns && isMobile && (
-                <div>
-                  <FormSection title={isMobile ? 'Communication details' : 'Existing auto loans'} icon={Info} partner>
-                    {isMobile ? (
-                      <div className="space-y-6">
-                        <div>
-                          <OptionCards
-                            label="Email *"
-                            hint={dropdowns.emails.length > 0 ? 'From the customer’s credit profile:' : undefined}
-                            options={[
-                              ...dropdowns.emails.map((e: string) => ({ value: e, title: e, icon: Mail })),
-                              { value: 'other', title: 'Enter a different email', icon: Pencil },
-                            ]}
-                            value={selectedEmail}
-                            onChange={value => {
-                              setSelectedEmail(value);
-                              setOptionError(null);
-                            }}
-                            error={optionError?.field === 'email' ? optionError.message : undefined}
-                          />
-                          {selectedEmail === 'other' && (
-                            <input required type="email" className={`${inputClass} mt-3`} value={manualEmail} onChange={e => setManualEmail(e.target.value)} placeholder="e.g. yourname@gmail.com" aria-label="Email" />
-                          )}
-                        </div>
-                        <div>
-                          <OptionCards
-                            label="Current address *"
-                            options={[
-                              ...dropdowns.addresses.map((a: string) => ({ value: a, title: a, icon: MapPin })),
-                              { value: 'other', title: 'Enter address manually', icon: Pencil },
-                            ]}
-                            value={selectedAddress}
-                            onChange={value => {
-                              setSelectedAddress(value);
-                              setOptionError(null);
-                            }}
-                            error={optionError?.field === 'address' ? optionError.message : undefined}
-                          />
-                          {selectedAddress === 'other' && (
-                            <textarea required className={`${inputClass} mt-3`} rows={2} value={manualAddress} onChange={e => setManualAddress(e.target.value)} placeholder="e.g. Plot 21, Shanti Nagar, Durgapura" aria-label="Address" />
-                          )}
-                        </div>
-                        <OptionCards
-                          label="The customer’s home is *"
-                          columns={2}
-                          options={[
-                            { value: 'Owned', title: 'Owned', icon: Home },
-                            { value: 'Rented', title: 'Rented', icon: Building2 },
-                          ]}
-                          value={residenceType}
-                          onChange={value => {
-                            setResidenceType(value);
-                            setOptionError(null);
-                          }}
-                          error={optionError?.field === 'residence' ? optionError.message : undefined}
-                        />
-                      </div>
-                    ) : null}
-
-                    {autoLoans.length > 0 && (
-                      <div className="md:col-span-2 mt-4">
-                        <h4 className="text-xs font-semibold text-gray-900 mb-2 flex items-center gap-1.5 md:mb-3 md:text-[15px] md:font-medium md:text-[#0F2338]"><CreditCard size={13} className="text-gray-400" /> Auto Loan Accounts ({autoLoans.length})</h4>
-                        <div className="overflow-x-auto rounded-md border border-gray-200 md:rounded-[16px] md:border-[#E7EEF5]">
-                          <table className="w-full text-left border-collapse">
-                            <thead>
-                              <tr className="bg-gray-50">
-                                <th className="p-2 text-[10px] uppercase font-semibold text-gray-500 md:px-4 md:py-3 md:text-xs md:font-normal md:normal-case md:text-[#5B6B7C]">Lender</th>
-                                <th className="p-2 text-[10px] uppercase font-semibold text-gray-500 md:px-4 md:py-3 md:text-xs md:font-normal md:normal-case md:text-[#5B6B7C]">Account No</th>
-                                <th className="p-2 text-[10px] uppercase font-semibold text-gray-500 md:px-4 md:py-3 md:text-xs md:font-normal md:normal-case md:text-[#5B6B7C]">Amount</th>
-                                <th className="p-2 text-[10px] uppercase font-semibold text-gray-500 md:px-4 md:py-3 md:text-xs md:font-normal md:normal-case md:text-[#5B6B7C]">Status</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100">
-                              {autoLoans.map((loan: any, i: number) => (
-                                <tr key={i} className="hover:bg-gray-50">
-                                  <td className="p-2 text-xs md:px-4 md:py-3 md:text-sm font-medium text-gray-900">{loan.subscriber_name}</td>
-                                  <td className="p-2 text-xs md:px-4 md:py-3 md:text-sm text-gray-500">{maskAccountNumber(loan.account_number)}</td>
-                                  <td className="p-2 text-xs md:px-4 md:py-3 md:text-sm font-medium text-blue-600 md:text-[#0F2338]">₹{loan.sanctioned_amount?.toLocaleString()}</td>
-                                  <td className="p-2 md:px-4 md:py-3">
-                                    <span className={`text-[10px] px-2 py-0.5 rounded font-semibold uppercase md:rounded-full md:px-2.5 md:text-[11px] md:font-medium md:normal-case ${loan.account_status?.toLowerCase().includes('closed') || loan.close_date ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'}`}>
-                                      {loan.account_status?.toLowerCase().includes('closed') || loan.close_date ? 'Closed' : 'Active'}
-                                    </span>
-                                  </td>
-                                </tr>
-                              ))}
-                              {autoLoans.length === 0 && (
-                                <tr><td colSpan={4} className="p-4 text-center text-xs text-gray-400">No auto loans found.</td></tr>
-                              )}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    )}
-                  </FormSection>
-                </div>
-              )}
+              
 
               {/* Assigning the lead is optional, so it stays folded above the consent tick.
                   Loan Ops must pick the sourcing member of a new lead. */}
@@ -3515,7 +3582,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 />
               )}
 
-              <div className="flex items-start gap-3 py-2">
+              <div className={`flex gap-3 py-2 ${compactLook && !consentTextOpen ? 'items-center' : 'items-start'}`}>
                 <input
                   type="checkbox"
                   required
@@ -3524,9 +3591,14 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   onChange={e => setDetailsConfirmed(e.target.checked)}
                   className="w-5 h-5 rounded-[4px] border-[#94A3B8] text-[#3B82F6] accent-[#3B82F6] md:accent-[#01BED9] shrink-0 mt-0.5 cursor-pointer"
                 />
-                <label htmlFor="consent-check" className="text-xs text-[#64748B] font-medium leading-relaxed cursor-pointer select-none">
+                <label htmlFor="consent-check" className={`text-xs text-[#64748B] font-medium leading-relaxed cursor-pointer select-none ${compactLook && !consentTextOpen ? 'min-w-0 flex-1 truncate' : ''}`}>
                   I confirm that all the information provided is accurate and I authorize the platform to process this application.
                 </label>
+                {compactLook && (
+                  <button type="button" onClick={() => setConsentTextOpen(open => !open)} aria-expanded={consentTextOpen} className="shrink-0 text-xs font-semibold text-[#0E7490]">
+                    {consentTextOpen ? 'Show less' : 'Read more'}
+                  </button>
+                )}
               </div>
 
               {creditReportDown && (
@@ -3547,6 +3619,43 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 </div>
               )}
 
+              {compactLook && (
+                <div className="space-y-3 md:pt-2">
+                  {step1Mutation.isError && (
+                    <div role="alert" className="text-red-600 text-xs font-medium flex items-center gap-1.5">
+                      <Info size={14} className="shrink-0" />
+                      {step1Mutation.error?.message}
+                    </div>
+                  )}
+                  {/* Auto Partner app: one wide teal button, with Back and Save draft under it. Phones: Save draft
+                      beside the button and no Back here (the header has one), so step 1 needs no scroll. */}
+                  <div className="flex items-center gap-2 md:flex-col md:items-stretch">
+                    <button
+                      type="submit"
+                      disabled={step1Mutation.isPending || checkingVehicle || !!vehicleRejection}
+                      className="flex h-12 min-w-0 flex-1 md:w-full md:flex-none items-center justify-center gap-2 rounded-full bg-[#2CC0D8] text-[15px] font-extrabold text-[#0B1E36] disabled:opacity-60"
+                    >
+                      {step1Mutation.isPending || checkingVehicle ? <><Loader2 size={16} className="animate-spin" />Processing...</> : (
+                        <>Continue<span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0B1E36]/10">&rarr;</span></>
+                      )}
+                    </button>
+                    <div className="flex shrink-0 items-center justify-between">
+                      <button type="button" onClick={handleMobileBack} className="h-10 px-2 text-sm font-semibold text-[#475569] max-md:hidden">&larr; Back</button>
+                      <button
+                        type="button"
+                        onClick={saveDraftNow}
+                        disabled={saveLeadMutation.isPending}
+                        className="flex h-10 items-center gap-1.5 px-2 text-sm font-semibold text-[#0E7490] disabled:opacity-50"
+                      >
+                        {saveLeadMutation.isPending && <Loader2 size={14} className="animate-spin" />}
+                        {saveLeadMutation.isPending ? 'Saving...' : 'Save draft'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!compactLook && (
               <div className={partnerFloatBar}>
                 <button type="button" onClick={backFromFirstPage} className="h-12 px-7 rounded-full bg-white text-sm font-semibold text-[#0F2338] hover:bg-[#F4F8FD] transition-colors">Back</button>
                 <div className="flex items-center gap-2">
@@ -3570,13 +3679,15 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                       <span>Processing...</span>
                     </>
                   ) : (
-                    <span>Submit Lead &rarr;</span>
+                    <span>Continue &rarr;</span>
                   )}
                 </button>
                 </div>
               </div>
+              )}
 
               {/* Mobile: single website step-1 submit */}
+              {!compactLook && (
               <div className="md:hidden pt-2 space-y-3">
                 {step1Mutation.isError && (
                   <div role="alert" className="text-red-600 text-xs font-medium flex items-center gap-1.5">
@@ -3585,19 +3696,30 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   </div>
                 )}
                 <DriveButton
-                  label={showDropdowns ? 'Continue to vehicle' : 'Submit Lead'}
+                  label={showDropdowns ? 'Continue to vehicle' : 'Continue'}
                   busyLabel="Processing..."
                   busy={step1Mutation.isPending}
                   onClick={handleMobileStep1Next}
                 />
               </div>
+              )}
             </form>
+              {compactLook && (
+                <CompactVerificationSide
+                  name={form.customer_name}
+                  mobile={form.mobile}
+                  caseLabel={caseLabel}
+                  rows={verificationRows.filter(row => row.label === 'PAN verification' || row.label === 'Vehicle (RC) check')}
+                />
+              )}
               </div>
-              </>
-          )}
+              </>)}
 
-          {step === 2 && (
-            <div ref={step2Ref} className="space-y-6 md:space-y-0">
+          {step === 2 && (<div ref={step2Ref} className="space-y-6 md:space-y-0">
+              {compactLook ? (
+                <CompactHeader title="Add lead" step={2} onBack={handleMobileBack} />
+              ) : (
+              <>
               {/* Mobile: the app's header band (back, title, road) */}
               <JourneyHeader
                 eyebrow={form.case_type === 'new_car_purchase' ? 'NEW CAR' : 'RC CHECK'}
@@ -3606,8 +3728,9 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 onBack={handleMobileBack}
               />
               {partnerHeader(isNewCarCase ? 'New car details' : 'Vehicle details')}
-              {form.case_type === 'new_car_purchase' ? (
-                <div className="space-y-6 text-left md:space-y-0 md:max-lg:space-y-[14px] lg:grid lg:grid-cols-[454fr_920fr] lg:gap-[14px] lg:items-start">
+              </>
+              )}
+              {form.case_type === 'new_car_purchase' ? (<div className="space-y-6 text-left md:space-y-0 md:max-lg:space-y-[14px] lg:grid lg:grid-cols-[454fr_920fr] lg:gap-[14px] lg:items-start">
                   {/* Vehicle Header */}
                   <div className="flex flex-row items-center gap-4 p-4 rounded-md border border-gray-200 bg-gray-50 md:flex-col md:items-stretch md:gap-5 md:rounded-[28px] md:border-[#DFE7EF] md:bg-white md:p-6">
                     <div className="w-20 h-14 bg-white rounded-md border border-gray-200 flex items-center justify-center shrink-0 overflow-hidden text-gray-300 md:order-2 md:h-[200px] md:w-full md:border-0 md:[&_img]:object-contain">
@@ -3635,7 +3758,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
 
                   {/* Key Information Box */}
                   <div className={`rounded-md border border-gray-200 p-5 bg-white space-y-4 ${partnerSection}`}>
-                    <PartnerCardHeading eyebrow="Vehicle check" title="New car" chip={step2NextBlocked ? 'Details pending' : 'Details ready'} chipDone={!step2NextBlocked} step={2} />
+                    <PartnerCardHeading chip={step2NextBlocked ? 'Details pending' : 'Details ready'} chipDone={!step2NextBlocked} step={2} />
                     <h3 className="text-xs font-semibold text-gray-500 mb-4 uppercase tracking-wider md:pt-2 md:text-lg md:font-medium md:normal-case md:tracking-normal md:text-[#191816]">Key Information</h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="contents">
@@ -3755,33 +3878,19 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                       </div>
                       </div>
                     </div>
-                    {!isMobile && <div className="mt-6">{communicationDetails}</div>}
+                    <div className="mt-6">{communicationDetails}</div>
                     <PartnerFooter onBack={() => backToStep(1)} onNext={() => goToStep(3)} nextDisabled={step2NextBlocked} nextLabel={<>{idvLoading && <Loader2 size={15} className="animate-spin" />}View credit report &rarr;</>} />
                   </div>
-                </div>
-              ) : (
-                (() => {
+                </div>) : ((() => {
                   // RC OCR upload fallback lives on step 1 (Customer Details), right where the
                   // automated lookup result is known: see the `rcLookupFailed` block there.
-                  const financeBoxes = (
-                <>
+                  const financeBoxes = (<>
                   {/* Finance Status Box. Laptop shows the finance in the RC details on the left, so here it keeps only the loan-status choice. */}
-                  {(isMobile || (['used_car_bt_topup', 'used_car_refinance'].includes(form.case_type) && financeStatus !== 'Not Financed')) && (
-                  <div className="p-5 rounded-md border border-gray-200 md:rounded-[18px] md:border-[#DFE7EF] space-y-4">
-                    {isMobile && (
-                    <div>
-                      <p className="text-sm text-gray-700">As per RTO,</p>
-                      <p className="text-sm text-gray-700">
-                        {financeStatus === 'Not Financed'
-                          ? 'Car is Not Financed.'
-                          : `Car is financed by ${rcData?.financer || rcData?.full_rc_data?.financer || 'Bank'}.`}
-                      </p>
-                    </div>
-                    )}
+                  {((['used_car_bt_topup', 'used_car_refinance'].includes(form.case_type) && financeStatus !== 'Not Financed')) && (<div className="p-5 rounded-md border border-gray-200 md:rounded-[18px] md:border-[#DFE7EF] space-y-4">
+                    
 
                     {/* Status Of Loan On Car? */}
-                    {['used_car_bt_topup', 'used_car_refinance'].includes(form.case_type) && financeStatus !== 'Not Financed' && (
-                      <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isMobile ? 'pt-3 border-t border-gray-100' : ''}`}>
+                    {['used_car_bt_topup', 'used_car_refinance'].includes(form.case_type) && financeStatus !== 'Not Financed' && (<div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${''}`}>
                         <p className="text-sm text-gray-700">Status Of Loan On Car?</p>
                         <div className="flex items-center gap-2">
                           <button
@@ -3799,18 +3908,15 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                             Closed
                           </button>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                  )}
+                      </div>)}
+                  </div>)}
 
                   {/* Loan Selection Dropdown Box — hide for purchase case type */}
-                  {autoLoans.length > 0 && form.case_type !== 'used_car_purchase' && isFinanced && (
-                    <div className="p-5 rounded-md border border-gray-200 md:rounded-[18px] md:border-[#DFE7EF]">
+                  {autoLoans.length > 0 && form.case_type !== 'used_car_purchase' && isFinanced && (<div className="p-5 rounded-md border border-gray-200 md:rounded-[18px] md:border-[#DFE7EF]">
                       <h4 className="text-sm font-medium text-gray-900 mb-4">Link Loan Account</h4>
                       <div className="mb-2">
-                        <label className={isMobile ? labelClass : partnerLabel}>Loan Account</label>
-                        <select className={isMobile ? inputClass : partnerInput} value={selectedLoanId} onChange={e => setSelectedLoanId(e.target.value)}>
+                        <label className={partnerLabel}>Loan Account</label>
+                        <select className={partnerInput} value={selectedLoanId} onChange={e => setSelectedLoanId(e.target.value)}>
                           <option value="">Select an account</option>
                           {[...linkLoanMatches, ...autoLoans.filter((loan: LinkLoan) => !linkLoanMatches.includes(loan))].map((loan: any) => (
                             <option key={loan.account_number} value={loan.account_number}>
@@ -3881,99 +3987,96 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                           </div>
                         );
                       })()}
-                    </div>
-                  )}
-                </>
-                  );
-                  return isMobile ? (
-                <>
-                  <VehicleSnapshot {...vehicleSnapshot} />
-
-                  {/* Key Information Box */}
-                  <div className="rounded-md border border-gray-200 p-5">
-                    <h3 className="text-xs font-semibold text-gray-500 mb-4">Check the car value</h3>
-                    <div className="grid grid-cols-2 gap-y-5 gap-x-4">
-                      <div className="contents">
-                      <div>
-                        <span className="block text-[10px] font-medium text-gray-400 mb-1">Kilometers</span>
-                        <div className="flex items-stretch border border-gray-300 rounded overflow-hidden bg-white focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-400">
-                          <input
-                            type="number"
-                            className="min-w-0 flex-1 text-sm font-medium text-gray-900 border-0 bg-transparent px-2 py-1 focus:outline-none"
-                            placeholder="e.g. 45000"
-                            value={kilometers}
-                            onChange={(e) => setKilometers(e.target.value)}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!kilometers.trim()) {
-                                toast.error('Enter a kilometers value first — the IDV won\'t change without one.');
-                                return;
-                              }
-                              refreshIdv();
-                            }}
-                            disabled={idvLoading}
-                            className="shrink-0 bg-blue-600 text-white px-2.5 text-[11px] font-semibold whitespace-nowrap disabled:opacity-50"
-                          >
-                            Send
-                          </button>
+                    </div>)}
+                </>);
+                  return compactLook ? (
+                    // Phone/tablet look: what the RC lookup found as plain text (left on tablets), what the partner fills on the right.
+                    <div className="px-4 pt-4 pb-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:items-start md:gap-4 md:px-6">
+                      <section className="rounded-[18px] border border-[#E2E8F0] bg-white p-4">
+                        {/* The car photo when the lookup has one; no empty picture box otherwise. */}
+                        {carImageUrl && (
+                          <div className="mb-3 flex h-28 items-center justify-center overflow-hidden rounded-[14px] bg-gradient-to-br from-[#E2ECF8] to-[#CFE3F7]">
+                            <img src={carImageUrl} alt="" className="h-full w-full object-contain" />
+                          </div>
+                        )}
+                        {/* Plate first, the name beside it in up to two lines (as on the lenders step). */}
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-8 shrink-0 overflow-hidden rounded-[6px] border-2 border-[#0B1E36]">
+                            <span className="flex items-center bg-[#1B4A9C] px-1.5 text-[10px] font-extrabold text-white">IND</span>
+                            <span className="flex items-center px-2 text-[13px] font-extrabold tracking-[0.1em] text-[#0B1E36]">{vehicleSnapshot.plate || '—'}</span>
+                          </span>
+                          <h2 title={vehicleSnapshot.title} className="line-clamp-2 min-w-0 text-[13px] font-bold leading-snug text-[#0B1E36]">{vehicleSnapshot.title}</h2>
                         </div>
-                      </div>
-
-                      <div>
-                        <span className="flex items-center gap-2 mb-1">
-                          <span className="text-[10px] font-medium text-gray-400">Tentative Car Value (IDV)</span>
+                        <p className="mt-4 text-xs font-semibold text-[#475569]">RC details</p>
+                        <dl className="mt-2 grid grid-cols-3 gap-x-2.5 gap-y-2.5">
+                          {vehicleFields.map((field, i) => (
+                            <div key={field.label} className={`min-w-0 ${i >= 6 && !rcDetailsOpen ? 'max-md:hidden' : ''}`}>
+                              <dt className="text-[11px] text-[#64748B]">{field.label}</dt>
+                              <dd title={field.value} className={`truncate text-[13px] font-semibold ${field.tone === 'bad' ? 'text-[#C0392B]' : field.tone === 'good' ? 'text-[#15803D]' : 'text-[#0B1E36]'}`}>{field.value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        {vehicleFields.length > 6 && (
                           <button
                             type="button"
-                            onClick={refreshIdv}
-                            disabled={idvLoading}
-                            className="p-1 hover:bg-gray-100 rounded-full transition-colors"
-                            title="Refresh Tentative IDV"
+                            onClick={() => setRcDetailsOpen(o => !o)}
+                            aria-expanded={rcDetailsOpen}
+                            className="mt-3 flex w-full items-center gap-2 text-xs font-semibold text-[#0E7490] md:hidden"
                           >
-                            <RefreshCw size={12} className={idvLoading ? "animate-spin text-blue-600" : "text-gray-400 hover:text-blue-600"} />
+                            <span className="h-px flex-1 bg-[#E2E8F0]" />
+                            {rcDetailsOpen ? 'Show less' : 'Show more'}
+                            <ChevronDown size={14} className={`transition-transform ${rcDetailsOpen ? 'rotate-180' : ''}`} />
+                            <span className="h-px flex-1 bg-[#E2E8F0]" />
                           </button>
-                        </span>
-                        <span className="block text-sm font-medium text-gray-900">
-                          {idvLoading ? (
-                            <span className="text-amber-600 animate-pulse">Calculating...</span>
-                          ) : idvData ? (
-                            (() => {
-                              const val = extractIdvValue(idvData);
-                              return val && val > 0
-                                ? <span className="text-emerald-600">₹{val.toLocaleString('en-IN')}</span>
-                                : <span className="text-gray-400">Value not available</span>;
-                            })()
-                          ) : (
-                            <span className="text-gray-400">Tap refresh to fetch →</span>
-                          )}
-                        </span>
-                      </div>
-                      </div>
-                    </div>
-                  </div>
+                        )}
+                      </section>
 
-                  {financeBoxes}
-                </>
+                      <section className="mt-4 space-y-5 rounded-[18px] border border-[#E2E8F0] bg-white p-4 md:mt-0">
+                        <div>
+                          <p className="text-[11px] text-[#64748B]">Odometer</p>
+                          <OdometerEdit compact kilometers={kilometers} busy={idvLoading} onSave={km => { setKilometers(km); refreshIdv(km); }} className="mt-1.5" />
+                        </div>
+                        <button type="button" onClick={() => refreshIdv()} disabled={idvLoading} className="flex w-full items-center justify-between rounded-[12px] bg-[#F4F7FB] px-3 py-2.5 text-left">
+                          <span>
+                            <span className="block text-[11px] text-[#64748B]">Car value (IDV)</span>
+                            <span className={`block text-[15px] font-extrabold ${idvValue && !idvLoading ? 'text-[#15803D]' : 'text-[#64748B]'}`}>{idvLoading ? 'Calculating…' : idvValue ? `₹${idvValue.toLocaleString('en-IN')}` : idvFailed ? 'Couldn\u2019t fetch · Tap to retry' : 'Not available'}</span>
+                          </span>
+                          <RefreshCw size={15} className={idvLoading ? 'animate-spin text-[#2CC0D8]' : 'text-[#64748B]'} />
+                        </button>
+                        {financeBoxes}
+                        {compactCommunication}
+                        <div className="flex flex-col gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => goToStep(3)}
+                            disabled={step2NextBlocked}
+                            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2CC0D8] text-[15px] font-extrabold text-[#0B1E36] disabled:opacity-60"
+                          >
+                            {idvLoading ? <><Loader2 size={16} className="animate-spin" />Calculating car value...</> : (
+                              <>Next: Credit report<span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0B1E36]/10">&rarr;</span></>
+                            )}
+                          </button>
+                          <div className="flex items-center justify-between">
+                            <button type="button" onClick={() => backToStep(1)} className="h-10 px-2 text-sm font-semibold text-[#475569]">&larr; Back</button>
+                            <button type="button" onClick={saveDraftNow} disabled={saveLeadMutation.isPending} className="flex h-10 items-center gap-1.5 px-2 text-sm font-semibold text-[#0E7490] disabled:opacity-50">
+                              {saveLeadMutation.isPending && <Loader2 size={14} className="animate-spin" />}
+                              {saveLeadMutation.isPending ? 'Saving...' : 'Save draft'}
+                            </button>
+                          </div>
+                        </div>
+                      </section>
+                    </div>
                   ) : (
                     <>
                     <VehicleVerificationCard
                       vehicle={[rcData?.maker_name || rcFull.maker_description || rcFull.maker_name, rcData?.model_name || rcFull.maker_model || rcFull.model_name].filter(Boolean).join(' ') || 'Vehicle'}
                       plate={vehicleSnapshot.plate}
-                      matched={!!rcData && rcData.source !== 'ocr_fallback'}
                       fields={vehicleFields}
                       kilometers={kilometers}
-                      onKilometersChange={setKilometers}
-                      onUpdateKilometers={() => {
-                        if (!kilometers.trim()) {
-                          toast.error('Enter the kilometers first.');
-                          return;
-                        }
-                        refreshIdv();
-                      }}
-                      valuation={idvValue ? `₹${idvValue.toLocaleString('en-IN')}` : 'Not available'}
+                      onSaveKilometers={km => { setKilometers(km); refreshIdv(km); }}
+                      valuation={idvValue ? `₹${idvValue.toLocaleString('en-IN')}` : idvFailed ? 'Couldn\u2019t fetch · Tap to retry' : 'Not available'}
                       valuationLoading={idvLoading}
-                      onCheckValuation={refreshIdv}
+                      onCheckValuation={() => refreshIdv()}
                     >
                       {financeBoxes}
                       {communicationDetails}
@@ -3981,9 +4084,9 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                     <PartnerFooter onBack={() => backToStep(1)} onNext={() => goToStep(3)} nextDisabled={step2NextBlocked} nextLabel={<>{idvLoading && <Loader2 size={15} className="animate-spin" />}View credit report &rarr;</>} />
                     </>
                   );
-                })()
-              )}
+                })())}
 
+              {!compactLook && (
               <div className="md:hidden pt-2">
                 <DriveButton
                   label="Next: View Credit Report"
@@ -3993,12 +4096,14 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   onClick={() => goToStep(3)}
                 />
               </div>
-            </div>
-          )}
+              )}
+            </div>)}
 
-          {step === 3 && partnerHeader('Credit report')}
-          {step === 3 && !isMobile && (
+          {step === 3 && (compactLook ? <CompactHeader title="Add lead" step={3} onBack={handleMobileBack} /> : partnerHeader('Credit report'))}
+          {step === 3 && (
             <PartnerCreditReport
+              compact={compactLook}
+              footer={compactStepFooter({ label: 'Next: Lenders', onNext: () => goToStep(4), onBack: () => backToStep(2) })}
               name={form.customer_name}
               monthlyIncome={form.incomeSource === 'Salaried' && Number(form.netMonthlySalary) > 0 ? Number(form.netMonthlySalary) : undefined}
               fullReport={fullReport}
@@ -4008,34 +4113,14 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               onNext={() => goToStep(4)}
             />
           )}
-          {step === 3 && isMobile && (
-            <CreditReportSummary
-              rcData={rcData}
-              fullReport={fullReport}
-              creditScore={creditScore}
-              selectedLoanId={selectedLoanId}
-              onBack={() => backToStep(2)}
-              onNext={() => goToStep(4)}
-              mobileTop={
-                <JourneyHeader
-                  eyebrow="CREDIT CHECK"
-                  title="Credit report"
-                  progress={journeyProgress(3, 0, 1)}
-                  onBack={handleMobileBack}
-                />
-              }
-              mobileAction={
-                <DriveButton
-                  label="Next: Lenders"
-                  onClick={() => goToStep(4)}
-                />
-              }
-            />
-          )}
+          
 
           {step === 4 && (
             <LinkLoanFinderStep
               partnerHeader={action => partnerHeader('Eligible lenders', action)}
+              compactLook={compactLook && phoneWidth}
+              compactTop={compactLook ? <CompactHeader title="Add lead" step={4} onBack={handleMobileBack} /> : undefined}
+              compactFooter={!compactLook ? undefined : onNext => compactStepFooter({ label: isReapplyMode ? 'Next: Review' : 'Next: Profile', onNext, onBack: () => goToStep(3) })}
               vehicleTitle={vehicleTitle}
               caseLabel={caseLabel}
               mobileTop={
@@ -4109,36 +4194,139 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
             />
           )}
 
-          {step === 5 && (
-            <div className="space-y-6 md:space-y-0">
+          {/* Phone/tablet look of the Used Car flow: the same fields and checks as the laptop page below, in floating boxes. */}
+          {step === 5 && compactLook && phoneWidth && (() => {
+            const card = 'space-y-4 rounded-[18px] border border-[#E2E8F0] bg-white p-4';
+            const heading = 'text-[15px] font-extrabold text-[#0B1E36]';
+            // Answers already given in step 1: shown as green text, as on the laptop page they are read-only.
+            const fromStep1 = (rows: [string, string][]) => (
+              <p className="px-1 text-xs font-medium leading-relaxed text-[#18744B]">
+                {rows.map(([label, value], i) => (
+                  <React.Fragment key={label}>{i > 0 && ' · '}{label} <b className="font-bold text-[#0B1E36]">{value || 'Not entered in step 1'}</b></React.Fragment>
+                ))}
+              </p>
+            );
+            const fieldError = (text: string | null) => text ? <p className="-mt-2 px-1 text-xs text-red-600">{text}</p> : null;
+            const nameErr = form.businessName ? validateBusinessName(form.businessName) : null;
+            const typeErr = form.businessType ? validateBusinessType(form.businessType) : null;
+            const vintageErr = form.businessVintage ? validateBusinessVintage(form.businessVintage) : null;
+            const selfRows: [string, string][] = [
+              ['Profile', `${form.profile || ''}${form.professionalSubtype ? ` – ${form.professionalSubtype}` : ''}${form.freelancerSubtype ? ` – ${form.freelancerSubtype}` : ''}`],
+              ...(form.profile !== 'Farmer' ? [['Office setup', form.hasOfficeSetup] as [string, string]] : []),
+              ...(form.profile === 'Professional' ? [['Practice experience (yrs)', form.practiceExperience] as [string, string]] : []),
+              ...(form.profile === 'Other Income' ? [['Profession', form.otherIncomeType] as [string, string]] : []),
+              ...(form.profile === 'Farmer' ? [
+                ['Agriculture land (self)', form.agricultureLandOwnership] as [string, string],
+                ['Dairy income', form.dairyIncome] as [string, string],
+                ...(form.dairyIncome === 'Yes' ? [['Cattle', form.numberOfCattles] as [string, string]] : []),
+                ['Jamabandhi', form.jamabandhiAvailable] as [string, string],
+              ] : []),
+              ...(form.profile !== 'Farmer' ? [['ITR', form.itrAvailable] as [string, string]] : []),
+              ...(form.itrAvailable === 'Yes' && form.profile !== 'Farmer' ? [['Annual income', form.annualIncomeItr ? `₹${form.annualIncomeItr}` : ''] as [string, string]] : []),
+            ];
+            return (
+              <div>
+                <CompactHeader title="Add lead" step={5} onBack={handleMobileBack} />
+                <div className="space-y-4 px-4 pt-4 pb-6 md:grid md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] md:items-start md:gap-4 md:space-y-0 md:px-6">
+                  <section className={card}>
+                    <h2 className={heading}>Income</h2>
+                    <FloatingSelect label="Income source *" required value={form.incomeSource} onChange={e => update('incomeSource', e.target.value)}>
+                      <option value=""></option>
+                      <option value="Salaried">Salaried</option>
+                      <option value="Self Employed">Self Employed</option>
+                    </FloatingSelect>
+                    {form.incomeSource === 'Salaried' && (
+                      <>
+                        {fromStep1([['Net monthly salary', form.netMonthlySalary ? `₹${form.netMonthlySalary}` : ''], ['Salary credit mode', form.salaryCreditMode]])}
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                          <FloatingInput label="Company name *" required value={form.companyName} onChange={e => update('companyName', e.target.value)} placeholder="Enter company name" />
+                          {form.companyName && <FloatingInput label="Designation *" required value={form.designation} onChange={e => update('designation', e.target.value)} placeholder="Enter designation" />}
+                        </div>
+                        {form.designation && (
+                          <FloatingSelect label="Salary slip available *" required value={form.salarySlipAvailable} onChange={e => update('salarySlipAvailable', e.target.value)}>
+                            <option value=""></option>
+                            <option value="Yes">Yes</option>
+                            <option value="No">No</option>
+                          </FloatingSelect>
+                        )}
+                        {form.salarySlipAvailable && (
+                          <div className="grid grid-cols-2 gap-3">
+                            <FloatingInput label="Current job (yrs) *" required type="number" value={form.currentJobYears} onChange={e => update('currentJobYears', e.target.value)} placeholder="Enter years" max="99" />
+                            {form.currentJobYears && <FloatingInput label="Total exp. (yrs) *" required type="number" value={form.totalWorkExp} onChange={e => update('totalWorkExp', e.target.value)} placeholder="Enter years" max="99" />}
+                          </div>
+                        )}
+                      </>
+                    )}
+                    {form.incomeSource === 'Self Employed' && (
+                      <>
+                        {fromStep1(selfRows)}
+                        {form.profile === 'Business' && (
+                          <>
+                            <FloatingInput label="Business name *" required value={form.businessName} maxLength={100} error={!!nameErr} onChange={e => update('businessName', e.target.value)} placeholder="Enter business name" aria-invalid={!!nameErr} />
+                            {fieldError(nameErr)}
+                            <FloatingInput label="Business type *" required value={form.businessType} maxLength={80} error={!!typeErr} onChange={e => update('businessType', e.target.value)} placeholder="Enter business type" aria-invalid={!!typeErr} />
+                            {fieldError(typeErr)}
+                            <FloatingInput label="Business vintage (yrs) *" required inputMode="numeric" value={form.businessVintage} maxLength={2} error={!!vintageErr} onChange={e => update('businessVintage', sanitizeBusinessVintageInput(e.target.value))} placeholder="0 - 99" aria-invalid={!!vintageErr} />
+                            {fieldError(vintageErr)}
+                          </>
+                        )}
+                      </>
+                    )}
+                  </section>
+                  <section className={card}>
+                    <h2 className={heading}>Personal</h2>
+                    <FloatingSelect label="Marital status *" required value={form.maritalStatus || ''} onChange={e => update('maritalStatus', e.target.value)}>
+                      <option value=""></option>
+                      <option value="Single">Single</option>
+                      <option value="Married">Married</option>
+                      <option value="Divorced">Divorced</option>
+                      <option value="Widow">Widow</option>
+                    </FloatingSelect>
+                    {form.maritalStatus === 'Married' && <FloatingInput label="Spouse name *" required value={form.spouseName || ''} onChange={e => update('spouseName', e.target.value)} placeholder="Enter spouse name" />}
+                    <FloatingInput label="Mother's name" value={form.motherName || ''} onChange={e => update('motherName', e.target.value)} placeholder="Enter mother's name" />
+                  </section>
+                  <div className="space-y-3 md:col-span-2">
+                    <StillNeeded items={step5Missing} attention={step5Tried} />
+                    {compactStepFooter({
+                      label: 'Next: KYC Upload',
+                      onNext: () => {
+                        if (step5IncomeIncomplete || step5PersonalIncomplete) {
+                          setStep5Tried(true);
+                          return;
+                        }
+                        goToStep(6);
+                      },
+                      onBack: () => backToStep(4),
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Laptop, and the tablet look of the Used Car flow (Sharad asked for the laptop page here on tablet). */}
+          {step === 5 && (!compactLook || !phoneWidth) && (<div className="space-y-6 md:space-y-0">
               {/* Mobile: the app's header band (back, title, road) */}
+              {compactLook ? <CompactHeader title="Add lead" step={5} onBack={handleMobileBack} /> : (
               <JourneyHeader
                 eyebrow="GEARBOX"
                 title="Income & personal details"
                 progress={journeyProgress(5, 0, 1)}
                 onBack={handleMobileBack}
               />
+              )}
 
-              {partnerHeader('Customer profile')}
+              {!compactLook && partnerHeader('Customer profile')}
 
-              <div className="lg:grid lg:grid-cols-[454fr_920fr] lg:items-start lg:gap-[14px] md:max-lg:space-y-[14px]">
-              <div className={`space-y-6 lg:order-2 ${partnerSection}`}>
-              <PartnerCardHeading eyebrow="Customer profile" title="Applicant & income details" chip={step5Missing.length ? 'Details pending' : 'Details ready'} chipDone={!step5Missing.length} step={5} />
+              <div className={compactLook
+                ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] items-start gap-4 px-6 pt-4 pb-6'
+                : 'lg:grid lg:grid-cols-[454fr_920fr] lg:items-start lg:gap-[14px] md:max-lg:space-y-[14px]'}>
+              <div className={`space-y-6 lg:order-2 ${compactLook ? 'order-2' : ''} ${partnerSection}`}>
+              <PartnerCardHeading chip={step5Missing.length ? 'Details pending' : 'Details ready'} chipDone={!step5Missing.length} step={5} />
               <div>
               <FormSection title="Income Source Details" icon={CreditCard} partner cols3>
                 <div className="col-span-1 md:col-span-2 lg:col-span-1">
-                  {isMobile ? (
-                    <OptionCards
-                      label="Income Source *"
-                      columns={2}
-                      options={[
-                        { value: 'Salaried', title: 'Salaried', icon: Briefcase },
-                        { value: 'Self Employed', title: 'Self Employed', icon: Store },
-                      ]}
-                      value={form.incomeSource}
-                      onChange={value => update('incomeSource', value)}
-                    />
-                  ) : (
+                  {(
                     <>
                       <label className={stepLabel}>Income Source *</label>
                       <select className={stepInput} value={form.incomeSource} onChange={e => update('incomeSource', e.target.value)}>
@@ -4150,8 +4338,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   )}
                 </div>
 
-                {form.incomeSource === 'Salaried' && (
-                  <div className="col-span-1 md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 lg:contents">
+                {form.incomeSource === 'Salaried' && (<div className="col-span-1 md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 lg:contents">
                     {/* Net Monthly Salary + Salary Credit Mode are already asked in step 1
                         (Customer Details) — shown here read-only rather than re-asked. */}
                     <div>
@@ -4177,20 +4364,8 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                         <input className={stepInput} value={form.designation} onChange={e => update('designation', e.target.value)} placeholder="Enter designation" />
                       </div>
                     )}
-                    {form.designation && (
-                      <div>
-                        {isMobile ? (
-                          <OptionCards
-                            label="Salary Slip Available *"
-                            columns={2}
-                            options={[
-                              { value: 'Yes', title: 'Yes' },
-                              { value: 'No', title: 'No' },
-                            ]}
-                            value={form.salarySlipAvailable}
-                            onChange={value => update('salarySlipAvailable', value)}
-                          />
-                        ) : (
+                    {form.designation && (<div>
+                        {(
                           <>
                             <label className={stepLabel}>Salary Slip Available</label>
                             <select className={stepInput} value={form.salarySlipAvailable} onChange={e => update('salarySlipAvailable', e.target.value)}>
@@ -4200,8 +4375,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                             </select>
                           </>
                         )}
-                      </div>
-                    )}
+                      </div>)}
                     {form.salarySlipAvailable && (
                       <div>
                         <label className={stepLabel}>Current Job (In Yrs) *</label>
@@ -4214,8 +4388,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                         <input type="number" className={stepInput} value={form.totalWorkExp} onChange={e => update('totalWorkExp', e.target.value)} placeholder="Enter years" max="99" />
                       </div>
                     )}
-                  </div>
-                )}
+                  </div>)}
 
                 {form.incomeSource === 'Self Employed' && (() => {
                   const readOnly = (label: string, value: string) => (
@@ -4279,20 +4452,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               <div>
               <FormSection title="Other Personal Details" icon={User} partner cols3>
                 <div>
-                  {isMobile ? (
-                    <OptionCards
-                      label="Marital Status *"
-                      columns={2}
-                      options={[
-                        { value: 'Single', title: 'Single' },
-                        { value: 'Married', title: 'Married' },
-                        { value: 'Divorced', title: 'Divorced' },
-                        { value: 'Widow', title: 'Widow' },
-                      ]}
-                      value={form.maritalStatus || ''}
-                      onChange={value => update('maritalStatus', value)}
-                    />
-                  ) : (
+                  {(
                     <>
                       <label className={stepLabel}>Marital Status *</label>
                       <select className={stepInput} value={form.maritalStatus || ''} onChange={e => update('maritalStatus', e.target.value)}>
@@ -4318,7 +4478,24 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
               </FormSection>
               </div>
 
+              {compactLook ? (
+                <div className="space-y-3">
+                  <StillNeeded items={step5Missing} attention={step5Tried} />
+                  {compactStepFooter({
+                    label: 'Next: KYC Upload',
+                    onNext: () => {
+                      if (step5IncomeIncomplete || step5PersonalIncomplete) {
+                        setStep5Tried(true);
+                        return;
+                      }
+                      goToStep(6);
+                    },
+                    onBack: () => backToStep(4),
+                  })}
+                </div>
+              ) : (
               <PartnerFooter onBack={() => backToStep(4)} onNext={() => goToStep(6)} nextDisabled={step5IncomeIncomplete || step5PersonalIncomplete} nextLabel="Next: KYC Upload &rarr;" />
+              )}
 
               <div className="md:hidden pt-2">
                 <DriveButton
@@ -4334,7 +4511,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 <StillNeeded items={step5Missing} attention={step5Tried} />
               </div>
               </div>
-              <div className="lg:order-1">
+              <div className={compactLook ? 'order-1 lg:order-1' : 'lg:order-1'}>
                 <CustomerLenderAside
                   lender={pickedLenderCard}
                   onViewReport={() => backToStep(3)}
@@ -4343,8 +4520,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 />
               </div>
               </div>
-            </div>
-          )}
+            </div>)}
 
           {step === 6 && (() => {
             const hasDoc = (stateName: string, dbName: string) => !!((form as any)[stateName] || existingDocs.find((d: any) => d.document_type === dbName));
@@ -4367,95 +4543,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 hasDoc('rcBack', 'rc_back') &&
                 !cardsChecking &&
                 (!salarySlipRequired || hasSalarySlip);
-            if (isMobile) {
-              const mobileKycDocs = isNewCar
-                ? [
-                    ...newCarDocs.required.map(type => {
-                      const doc = NEW_CAR_DOCS[type];
-                      return { key: doc.formKey as keyof LeadFormData, label: doc.label, type, hint: undefined as string | undefined };
-                    }),
-                  ]
-                : KYC_DOCS;
-              const totalRequired = mobileKycDocs.length + (!isNewCar && salarySlipRequired ? 1 : 0);
-              const kycLoaded = (isNewCar
-                ? newCarDocs.required.filter(type => hasNewCarDoc(type)).length
-                : KYC_DOCS.filter(d => hasDoc(d.key, d.type)).length) + (!isNewCar && salarySlipRequired && hasSalarySlip ? 1 : 0);
-              const optionalDocs = salarySlipRequired ? EXTRA_DOCS.filter(d => d.key !== 'incomeProof') : EXTRA_DOCS;
-              const salarySlipFiles = (form.incomeProof as File[]) || [];
-              return (
-                <div className="space-y-4">
-                  <JourneyHeader eyebrow="LOAD THE DICKEY" title="Docs in the dickey" progress={journeyProgress(6, 0, 1)} onBack={handleMobileBack} />
-                  <DickeyGauge loaded={kycLoaded} total={totalRequired} />
-                  {mobileKycDocs.map(d => {
-                    const raw = form[d.key];
-                    const files = Array.isArray(raw) ? (raw as File[]) : raw ? [raw as File] : [];
-                    return (
-                      <DocUploadCard
-                        key={String(d.key)}
-                        title={d.label}
-                        hint={d.hint}
-                        compulsory
-                        multiple={Array.isArray(raw)}
-                        files={files}
-                        existingCount={existingCountOf(d.type)}
-                        onAdd={picked => update(d.key, Array.isArray(raw) ? [...files, ...picked] : picked[0])}
-                        onRemove={i => update(d.key, Array.isArray(raw) ? files.filter((_, idx) => idx !== i) : null)}
-                      />
-                    );
-                  })}
-                  {!isNewCar && salarySlipRequired && (
-                    <DocUploadCard
-                      key="incomeProof"
-                      title="Salary Slip / Income Proof"
-                      hint="Upload latest salary slip (mandatory since Salary Slip Available is Yes)."
-                      compulsory
-                      multiple
-                      files={salarySlipFiles}
-                      existingCount={existingCountOf('income_proof')}
-                      onAdd={picked => update('incomeProof', [...salarySlipFiles, ...picked])}
-                      onRemove={i => update('incomeProof', salarySlipFiles.filter((_, idx) => idx !== i))}
-                    />
-                  )}
-                  <h3 className="pt-2 text-[17px] font-extrabold uppercase text-[#0B1E36]">Optional documents</h3>
-                  {(isNewCar ? optionalDocs.filter(doc => doc.key !== 'customerPhoto' && doc.key !== 'bankStatement') : optionalDocs).map(d => {
-                    const files = (form[d.key] as File[]) || [];
-                    return (
-                      <DocUploadCard
-                        key={d.key}
-                        title={d.label}
-                        compulsory={false}
-                        multiple
-                        files={files}
-                        existingCount={existingCountOf(d.type)}
-                        onAdd={picked => update(d.key, [...files, ...picked])}
-                        onRemove={i => update(d.key, files.filter((_, idx) => idx !== i))}
-                      />
-                    );
-                  })}
-                  <div className="pt-2">
-                    <DriveButton
-                      label="Next: Review & Submit"
-                      onClick={() => {
-                        if (!isKycComplete) {
-                          setDocsTried(true);
-                          return;
-                        }
-                        goToStep(7);
-                      }}
-                    />
-                    <StillNeeded
-                      items={isNewCar
-                        ? missingNewCarDocs.map(type => NEW_CAR_DOCS[type].label)
-                        : [
-                            ...KYC_DOCS.filter(d => !hasDoc(d.key, d.type)).map(d => d.label),
-                            ...(salarySlipRequired && !hasSalarySlip ? ['Salary Slip / Income Proof'] : []),
-                          ]}
-                      attention={docsTried}
-                    />
-                  </div>
-                </div>
-              );
-            }
+            
             const requiredDocs = isNewCar ? newCarDocs.required.length : KYC_DOCS.length + (salarySlipRequired ? 1 : 0);
             const readyDocs = isNewCar
               ? requiredDocs - missingNewCarDocs.length
@@ -4675,14 +4763,17 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
             })) : [];
             return (
               <div>
-                {partnerHeader('Loan documents')}
-                <div className="space-y-[14px] lg:grid lg:grid-cols-[454fr_920fr] lg:items-start lg:gap-[14px] lg:space-y-0">
-                <DocumentsAside
+                {/* Phone/tablet look of the Used Car flow: the laptop page with the flow's header and buttons. Phone drops the lender card and keeps the drop box in the files card. */}
+                {compactLook ? <CompactHeader title="Add lead" step={6} onBack={handleMobileBack} /> : partnerHeader('Loan documents')}
+                <div className={compactLook
+                  ? 'space-y-4 px-4 pt-4 pb-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)] md:items-start md:gap-[14px] md:space-y-0 md:px-6'
+                  : 'space-y-[14px] lg:grid lg:grid-cols-[454fr_920fr] lg:items-start lg:gap-[14px] lg:space-y-0'}>
+                {!(compactLook && phoneWidth) && <DocumentsAside
                   drop={<BulkDocDrop options={docOptions} onAssign={assignDropped} identify={isNewCar ? undefined : identifyDropped} />}
                   lender={pickedLenderCard}
                   onEmi={() => setEmiOpen(true)}
                   onChangeLender={() => backToStep(4)}
-                />
+                />}
                 <EmiCalculatorDialog
                   open={emiOpen}
                   onOpenChange={setEmiOpen}
@@ -4690,8 +4781,9 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   rate={Number(selectedBankDetails?.roiNumeric) || undefined}
                   months={Number(selectedBankDetails?.tenureNumeric) || undefined}
                 />
-                <div className={`space-y-6 ${partnerSection}`}>
-                <PartnerCardHeading eyebrow="Loan documents" title="Check the required files" chip={`${readyDocs} of ${requiredDocs} ready`} chipDone={isKycComplete} step={6} />
+                <div className={`space-y-6 ${compactLook && phoneWidth ? 'rounded-[18px] border border-[#E2E8F0] bg-white p-4' : partnerSection}`}>
+                <PartnerCardHeading chip={`${readyDocs} of ${requiredDocs} ready`} chipDone={isKycComplete} step={6} />
+                {compactLook && phoneWidth && <BulkDocDrop options={docOptions} onAssign={assignDropped} identify={isNewCar ? undefined : identifyDropped} />}
                 <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
                   {[...kycCards, ...newCarCards].map(card => <PartnerDocCard key={card.title} {...card} />)}
                 </div>
@@ -4706,124 +4798,47 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                 </FormSection>
 
 
-                {pendingDocs.length > 0 && (
+                {!compactLook && pendingDocs.length > 0 && (
                   <p className="text-xs text-amber-700 font-medium">
                     Pending: {pendingDocs.join(', ')}
                   </p>
                 )}
                 <PartnerNotice title="Document check">Open each file once and check that the name, number and photo are clear.</PartnerNotice>
+                {compactLook ? (
+                  <div className="space-y-3">
+                    <StillNeeded items={pendingDocs} attention={docsTried} />
+                    {compactStepFooter({
+                      label: 'Next: Review & Submit',
+                      onNext: () => {
+                        if (!isKycComplete) {
+                          setDocsTried(true);
+                          return;
+                        }
+                        goToStep(7);
+                      },
+                      onBack: () => backToStep(5),
+                    })}
+                  </div>
+                ) : (
                 <PartnerFooter onBack={() => backToStep(5)} onNext={() => goToStep(7)} nextDisabled={!isKycComplete} nextLabel="Next: Review & Submit &rarr;" />
+                )}
                 </div>
                 </div>
               </div>
             );
           })()}
 
-          {step === 7 && isMobile && (() => {
-            const extraFiles = EXTRA_DOCS.flatMap(d => ((form[d.key] as File[]) || []).map((_, i, all) => (all.length > 1 ? `${d.label} (${i + 1})` : d.label)));
-            const kycNames = KYC_DOCS.filter(d => form[d.key] || existingDocs.find(x => x.document_type === d.type)).map(d => d.label);
-            const incomeRows = form.incomeSource === 'Salaried'
-              ? [
-                  { label: 'Company name', value: form.companyName || 'N/A' },
-                  { label: 'Designation', value: form.designation || 'N/A' },
-                  { label: 'Net monthly salary', value: `₹${form.netMonthlySalary || 0}` },
-                  { label: 'Total work exp.', value: `${form.totalWorkExp || 0} Yrs` },
-                ]
-              : form.incomeSource === 'Self Employed'
-                ? [
-                    { label: 'Profile', value: form.profile || 'N/A' },
-                    ...(form.businessName ? [{ label: 'Business name', value: form.businessName }] : []),
-                    ...(form.businessType ? [{ label: 'Business type', value: form.businessType }] : []),
-                    ...(form.businessVintage ? [{ label: 'Vintage', value: `${form.businessVintage} Yrs` }] : []),
-                    ...(form.hasOfficeSetup ? [{ label: 'Business setup', value: form.hasOfficeSetup }] : []),
-                    ...(form.professionalSubtype ? [{ label: 'Subtype', value: form.professionalSubtype }] : []),
-                    ...(form.freelancerSubtype ? [{ label: 'Subtype', value: form.freelancerSubtype }] : []),
-                    ...(form.profile === 'Farmer' && form.agricultureLandOwnership ? [{ label: 'Agri land ownership', value: form.agricultureLandOwnership }] : []),
-                    ...(form.profile === 'Farmer' && form.dairyIncome ? [{ label: 'Dairy income', value: form.dairyIncome }] : []),
-                    ...(form.profile === 'Farmer' && form.dairyIncome === 'Yes' && form.numberOfCattles ? [{ label: 'No. of cattles', value: form.numberOfCattles }] : []),
-                    ...(form.profile === 'Farmer' && form.jamabandhiAvailable ? [{ label: 'Jamabandhi', value: form.jamabandhiAvailable }] : []),
-                  ]
-                : [];
-            return (
-              <div className="space-y-4">
-                <JourneyHeader eyebrow="FINAL LAP" title="Review & submit" progress={journeyProgress(7, 0, 1)} onBack={handleMobileBack} />
-                <div className="rounded-[18px] border border-emerald-200 bg-emerald-50 p-4 text-[13px] leading-snug text-emerald-800">
-                  Please review all details before creating the loan application. This will generate a distinct Loan ID and submit all documents.
-                </div>
-                <ReviewSection
-                  title="Customer & vehicle"
-                  onEdit={() => backToStep(1)}
-                  rows={[
-                    { label: 'Customer name', value: form.customer_name },
-                    { label: 'Mobile', value: form.mobile },
-                    { label: 'PAN', value: form.pan_number || 'N/A' },
-                    { label: 'Case type', value: form.case_type.replace(/_/g, ' ') },
-                    { label: 'Email', value: (selectedEmail === 'other' ? manualEmail : selectedEmail) || 'N/A' },
-                    { label: 'Address', value: `${(selectedAddress === 'other' ? combinedManualAddress : selectedAddress) || 'N/A'}${residenceType ? ` (${residenceType})` : ''}` },
-                    { label: 'Reg number', value: form.vehicle_number },
-                    { label: 'Maker / model', value: rcData?.maker_name || rcData?.full_rc_data?.maker_name || rcData?.maker_description || rcData?.full_rc_data?.maker_description || rcData?.maker_model || 'N/A' },
-                    { label: 'Financed status', value: financeStatus || 'N/A' },
-                    { label: 'Vehicle age', value: vehicleAge || 'N/A' },
-                  ]}
-                />
-                <ReviewSection
-                  title="Income & personal"
-                  onEdit={() => backToStep(5)}
-                  rows={[
-                    { label: 'Income source', value: form.incomeSource || 'N/A' },
-                    ...incomeRows,
-                    ...(form.profile !== 'Farmer' && form.itrAvailable === 'Yes' ? [{ label: 'Annual income (ITR)', value: `₹${form.annualIncomeItr || 0}` }] : []),
-                    { label: 'Marital status', value: form.maritalStatus || 'N/A' },
-                    ...(form.maritalStatus === 'Married' ? [{ label: 'Spouse name', value: form.spouseName || 'N/A' }] : []),
-                    { label: "Mother's name", value: form.motherName || 'N/A' },
-                  ]}
-                />
-                <ReviewSection
-                  title="Selected lender"
-                  onEdit={() => backToStep(4)}
-                  rows={[
-                    { label: 'Lender', value: selectedLoanId || 'No bank selected' },
-                    ...(selectedBankDetails
-                      ? [
-                          { label: 'Tentative value', value: selectedBankDetails.tentativeValue ? `₹${Number(selectedBankDetails.tentativeValue).toLocaleString('en-IN')}` : 'N/A' },
-                          { label: 'Max loan amount', value: selectedBankDetails.maxLoanAmount },
-                          { label: 'ROI', value: selectedBankDetails.roi },
-                          { label: 'Max tenure', value: selectedBankDetails.maxTenure },
-                          { label: 'Loan EMI', value: selectedBankDetails.loanEmi },
-                        ]
-                      : []),
-                  ]}
-                />
-                <ReviewSection
-                  title="Documents"
-                  onEdit={() => backToStep(6)}
-                  rows={[
-                    { label: 'KYC', value: kycNames.length ? kycNames.join(', ') : 'None' },
-                    { label: 'Additional', value: extraFiles.length ? extraFiles.join(', ') : 'None' },
-                  ]}
-                />
-                <div className="pt-2">
-                  <DriveButton
-                    label="Submit application"
-                    busyLabel="Submitting..."
-                    busy={submitLeadMutation.isPending}
-                    onClick={() => {
-                      if (isMutatingRef.current || blockedByVehicle()) return;
-                      isMutatingRef.current = true;
-                      submitLeadMutation.mutate();
-                    }}
-                  />
-                </div>
-              </div>
-            );
-          })()}
+          
 
-          {step === 7 && !isMobile && (
+          {step === 7 && (
             <div>
-              {partnerHeader('Review your lead')}
-              <div className="space-y-[14px] lg:grid lg:grid-cols-[920fr_454fr] lg:items-start lg:gap-[14px] lg:space-y-0">
-              <div className={`space-y-5 ${partnerSection}`}>
-                <PartnerCardHeading eyebrow="Final review" title="Confirm before sharing" chip="Ready" step={7} />
+              {/* Phone/tablet look of the Used Car flow: the laptop review with the flow's header and buttons; phone drops the side summary. */}
+              {compactLook ? <CompactHeader title="Add lead" step={7} onBack={handleMobileBack} /> : partnerHeader('Review your lead')}
+              <div className={compactLook
+                ? 'space-y-4 px-4 pt-4 pb-6 md:grid md:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)] md:items-start md:gap-[14px] md:space-y-0 md:px-6'
+                : 'space-y-[14px] lg:grid lg:grid-cols-[920fr_454fr] lg:items-start lg:gap-[14px] lg:space-y-0'}>
+              <div className={`space-y-5 ${compactLook && phoneWidth ? 'rounded-[18px] border border-[#E2E8F0] bg-white p-4' : partnerSection}`}>
+                <PartnerCardHeading chip="Ready" step={7} />
 
                 {/* Step 1: Customer & Vehicle */}
                 <div className={reviewCard}>
@@ -5037,6 +5052,18 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
 
                 </div>
                 <PartnerNotice title="Final review">Please review all details before creating the loan application. This will generate a distinct Loan ID and submit all documents.</PartnerNotice>
+                {compactLook ? compactStepFooter({
+                  label: 'Submit & create loan',
+                  onNext: () => {
+                    if (isMutatingRef.current || blockedByVehicle()) return;
+                    isMutatingRef.current = true;
+                    submitLeadMutation.mutate();
+                  },
+                  onBack: () => backToStep(6),
+                  disabled: submitLeadMutation.isPending,
+                  busy: submitLeadMutation.isPending,
+                  busyLabel: 'Submitting...',
+                }) : (
                 <PartnerFooter
                   backLabel="Back to documents"
                   onBack={() => backToStep(6)}
@@ -5048,6 +5075,7 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
                   }}
                   nextLabel={submitLeadMutation.isPending ? <><Loader2 size={16} className="animate-spin" /> Submitting...</> : 'Submit Application & Create Loan'}
                 />
+                )}
               </div>
               {summaryAside}
               </div>
@@ -5056,13 +5084,16 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
 
         </div>
       </div>
-      {/* Laptop: Back sits in the floating step footer, so no Exit and no empty space below the card. */}
+      {/* Laptop: Back sits in the floating step footer, so no Exit and no empty space below the card.
+          The phone/tablet look has Back in its header and form, so no Exit either. */}
+      {!compactLook && (
       <div className="mt-6 flex justify-center lg:hidden">
         <button onClick={() => navigate(-1)} className="flex items-center gap-2 px-5 py-2 rounded-md border border-gray-200 text-sm font-medium text-gray-500 hover:text-gray-900 hover:bg-gray-50 transition-colors">
           <ArrowLeft size={16} /> Exit
         </button>
       </div>
+      )}
     </div>
-    </PartnerSaveDraftContext.Provider>
-  );
+    </CompactLookContext.Provider>
+    </PartnerSaveDraftContext.Provider>);
 }
