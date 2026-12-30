@@ -304,9 +304,9 @@ export default function AuditLogPage() {
             </Select>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider ml-1">Record ID</label>
+            <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider ml-1">Case ID / Record ID</label>
             <Input
-              placeholder="Filter by record ID..."
+              placeholder="e.g. UCLB-3500 or 6740"
               value={recordId}
               onChange={e => { setRecordId(e.target.value); setPage(1); }}
             />
@@ -371,8 +371,9 @@ export default function AuditLogPage() {
                 <p className="font-semibold text-foreground truncate mt-0.5">{log.user_name || log.user_id}</p>
               </div>
               <div>
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Record ID</p>
-                <p className="font-mono font-semibold text-foreground truncate mt-0.5">{log.record_id || '—'}</p>
+                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Case ID</p>
+                <p className="font-mono font-semibold text-foreground break-all mt-0.5">{log.case_id || '—'}</p>
+                {log.record_id && <p className="font-mono text-[10px] text-muted-foreground">#{log.record_id}</p>}
               </div>
               <div className="col-span-2 pt-1">
                 <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">IP Address</p>
@@ -398,6 +399,7 @@ export default function AuditLogPage() {
               <TableHead className="h-9 py-2 whitespace-nowrap">Role</TableHead>
               <TableHead className="h-9 py-2 whitespace-nowrap">Action</TableHead>
               <TableHead className="h-9 py-2 whitespace-nowrap">Table</TableHead>
+              <TableHead className="h-9 py-2 whitespace-nowrap">Case ID</TableHead>
               <TableHead className="h-9 py-2 whitespace-nowrap">Record ID</TableHead>
               <TableHead className="h-9 py-2 whitespace-nowrap">IP Address</TableHead>
               <TableHead className="h-9 py-2 text-right whitespace-nowrap">Details</TableHead>
@@ -415,6 +417,7 @@ export default function AuditLogPage() {
                   <Badge variant="outline" className={actionBadgeClass(log.action)}>{log.action}</Badge>
                 </TableCell>
                 <TableCell className="py-2 font-mono text-xs">{log.table_name || '—'}</TableCell>
+                <TableCell className="py-2 font-mono text-xs font-semibold whitespace-nowrap">{log.case_id || '—'}</TableCell>
                 <TableCell className="py-2 font-mono text-xs">{log.record_id || '—'}</TableCell>
                 <TableCell className="py-2 font-mono text-xs text-muted-foreground">{log.ip_address || '—'}</TableCell>
                 <TableCell className="py-2 text-right">
@@ -426,7 +429,7 @@ export default function AuditLogPage() {
             ))}
             {!isLoading && logs.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
                   No audit logs found.
                 </TableCell>
               </TableRow>
@@ -475,6 +478,10 @@ export default function AuditLogPage() {
                 <div>
                   <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Role</p>
                   <p className="font-semibold">{detailLog.user_role || '—'}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Case ID</p>
+                  <p className="font-mono font-semibold break-all">{detailLog.case_id || '—'}</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Record ID</p>

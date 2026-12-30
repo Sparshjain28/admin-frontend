@@ -722,7 +722,11 @@ export default function LoanDetail() {
         const matchedRate = ratesData.find((r: any) => r.product_name === productName);
         const activeRate = matchedRate || (ratesData.length > 0 ? ratesData[0] : null);
 
-        if (activeRate) {
+        // A disbursed case already has its real ROI and tenure: changing only the bank keeps them. The bank's
+        // default rates fill in only before disbursement; the user can still type new values by hand.
+        const stage = String((loan as any).application_stage || '').toUpperCase();
+        const isDisbursed = stage === 'DISBURSED' || String((loan as any).status || '').toLowerCase() === 'disbursed';
+        if (activeRate && !isDisbursed) {
           const rateVal = activeRate.racc_rate !== null ? activeRate.racc_rate : activeRate.min_rate;
           const tenureVal = activeRate.max_tenure !== null ? activeRate.max_tenure : activeRate.min_tenure;
 
@@ -781,7 +785,8 @@ export default function LoanDetail() {
       setEditForm({
         loan_amount: (loan as any).loan_amount || '',
         tenure: (loan as any).tenure || '',
-        roi: (loan as any).roi || '',
+        // Some loans keep the rate only in irr / interest_rate (roi empty): show it, so it isn't lost on save.
+        roi: (loan as any).roi || (loan as any).irr || (loan as any).interest_rate || '',
         emi_amount: (loan as any).emi_amount || '',
         financier_name: existingLender,
         financier_branch_name: (loan as any).financier_branch_name || '',

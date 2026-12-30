@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ROLE_LABELS, UserRole } from '@/lib/auth';
-import { Users, Search, Shield, Edit, Check, RotateCcw, Ban } from 'lucide-react';
+import { Users, Search, Shield, Edit, Check, RotateCcw, Ban, Link2 } from 'lucide-react';
 import { RoleAssignModal } from '@/components/RoleAssignModal';
 import { ReassignTeamModal } from '@/components/ReassignTeamModal';
 import { toast } from 'sonner';
@@ -377,6 +377,12 @@ const pendingUsers = users.filter((u: any) => u.status !== 'active');
             >
               <Users size={16} /> Add New User
             </button>
+            <Link
+              to="/team?add=invite"
+              className="inline-flex items-center gap-2 border border-border bg-card text-foreground font-semibold py-2.5 px-4 rounded-xl hover:bg-muted transition-colors text-sm"
+            >
+              <Link2 size={16} /> Invite via Link
+            </Link>
             {selectedUsers.length > 0 && (
               <button
                 onClick={handleBulkApprove}

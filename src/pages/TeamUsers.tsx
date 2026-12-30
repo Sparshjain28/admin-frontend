@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, useMemo, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -229,10 +229,11 @@ export default function TeamUsers() {
   // Admin is intentionally never offered here — creating another admin isn't done from this modal.
   const allowedRoles = useMemo((): string[] => {
     switch (user?.role) {
+      // Every level the backend lets this role create (CREATABLE_ROLES), so each one can also be invited by link.
       case 'admin':
-        return ['operation_team', 'loan_operations', 'sales_manager', 'branch_manager', 'dsa', 'team_leader', 'executive'];
+        return ['operation_team', 'loan_operations', 'sales_manager', 'branch_manager', 'dsa', 'team_leader', 'executive', 'accountant'];
       case 'operation_team':
-        return ['loan_operations', 'sales_manager', 'branch_manager', 'dsa', 'team_leader', 'executive'];
+        return ['loan_operations', 'sales_manager', 'branch_manager', 'dsa', 'team_leader', 'executive', 'accountant'];
       case 'loan_operations':
         return ['executive', 'dsa'];
       case 'sales_manager':
@@ -246,6 +247,20 @@ export default function TeamUsers() {
         return [];
     }
   }, [user?.role]);
+
+  // User Management's "Invite via Link" lands here with ?add=invite: open the Add User modal on the invite-link tab.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get('add') !== 'invite' || !user) return;
+    setInviteRole(allowedRoles[0] || '');
+    setInviteBranchId(null);
+    setGeneratedInvite(null);
+    setAddMode('invite');
+    setShowAddModal(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('add');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, user, allowedRoles]);
 
   const needsBranch = (_role: string) => false;
 
