@@ -1654,29 +1654,46 @@ function AddLeadWizard({ onStartNew }: { onStartNew: () => void }) {
         throw new Error('Please select a bank (step 4) before submitting.');
       }
       // 1. Map AddLead form to Loan Payload
-      let rawMfgDate = rcData?.full_rc_data?.manufacturing_date_formatted || rcData?.full_rc_data?.manufacturing_date || rcData?.manufacture_date || rcData?.maker_year || null;
-      if (rawMfgDate && typeof rawMfgDate === 'string') {
-        if (rawMfgDate.match(/^\d{4}-\d{2}$/)) rawMfgDate += '-01';
-        else if (rawMfgDate.match(/^\d{4}$/)) rawMfgDate += '-01-01';
-      }
-
-      const cleanDate = (d: any) => {
+      const cleanDate = (d: any): string | null => {
+        if (typeof d === 'number' && Number.isInteger(d) && d >= 1900 && d <= 2100) {
+          return `${d}-01-01`;
+        }
         if (!d || typeof d !== 'string') return null;
         const trimmed = d.trim();
-        if (trimmed.includes('/') && trimmed.split('/').length === 3) {
-          const [day, month, year] = trimmed.split('/');
-          return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+        if (!trimmed) return null;
+        if (/^\d{4}$/.test(trimmed)) return `${trimmed}-01-01`;
+        const ym = trimmed.match(/^(\d{4})[\/-](\d{1,2})$/);
+        if (ym) {
+          const mm = Number(ym[2]);
+          if (mm >= 1 && mm <= 12) return `${ym[1]}-${String(mm).padStart(2, '0')}-01`;
         }
-        if (trimmed.includes('/') && trimmed.split('/').length === 2) {
-          const [month, year] = trimmed.split('/');
-          return `${year}-${month.padStart(2, '0')}-01`;
+        const my = trimmed.match(/^(\d{1,2})[\/-](\d{4})$/);
+        if (my) {
+          const mm = Number(my[1]);
+          if (mm >= 1 && mm <= 12) return `${my[2]}-${String(mm).padStart(2, '0')}-01`;
         }
-        if (trimmed.includes('-') && trimmed.split('-')[0].length <= 2) {
-          const [day, month, year] = trimmed.split('-');
-          return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+        const dmy = trimmed.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+        if (dmy) {
+          const dd = Number(dmy[1]);
+          const mm = Number(dmy[2]);
+          const yyyy = Number(dmy[3]);
+          if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+            const dt = new Date(Date.UTC(yyyy, mm - 1, dd));
+            if (dt.getUTCFullYear() === yyyy && dt.getUTCMonth() === mm - 1 && dt.getUTCDate() === dd) {
+              return `${dmy[3]}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+            }
+          }
         }
         return trimmed;
       };
+
+      const rawMfgDate = cleanDate(
+        rcData?.full_rc_data?.manufacturing_date_formatted ||
+        rcData?.full_rc_data?.manufacturing_date ||
+        rcData?.manufacture_date ||
+        rcData?.maker_year ||
+        null
+      );
 
       const isNewCarPurchase = form.case_type === 'new_car_purchase';
       const payload = {
