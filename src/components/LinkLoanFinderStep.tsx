@@ -1,13 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ChevronDown, Info, Loader2, Megaphone, Star, Copy, Share2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Star, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { resolveImageUrl, API_URL, getAuthHeaders } from '@/lib/api';
-import { useIsMobile } from '@/hooks/use-mobile';
-import LenderCard from '@/components/add-lead-mobile/LenderCard';
+import { API_URL, getAuthHeaders, getAuthToken, WEB_COOKIE_AUTH_ENABLED } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import LenderChargesDialog from './LenderChargesDialog';
 import { approvalLevel } from '@/lib/approvalChance';
-import PartnerLenderCard, { lenderBrand, PartnerIneligibleRow } from '@/components/PartnerLenderCard';
+import PartnerLenderCard, { PartnerIneligibleRow, useLenderColors } from '@/components/PartnerLenderCard';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PartnerCardHeading, PartnerFooter } from '@/components/PartnerLeadPages';
 import { sumExistingMonthlyObligations } from '@/lib/existingObligations';
@@ -20,7 +18,6 @@ const SORT_MODES = [
   { key: 'amount', label: 'Highest amount' },
 ] as const;
 type SortMode = (typeof SORT_MODES)[number]['key'];
-type Branch = { is_serviceable?: boolean; branch_name?: string };
 
 const SCHEME_LABELS: Record<string, string> = { MAX_REFINANCE_120: '120% funding', MAX_REFINANCE_140: '140% funding', STANDARD_PURCHASE: 'Standard purchase', STANDARD_REFINANCE: 'Standard refinance', INTERNAL_BT_MULTIPLIER: 'Internal BT multiplier' };
 
@@ -58,10 +55,14 @@ interface Props {
   newCarFuel?: string;
   employerType?: string;
   /** Tablet and desktop: the Figma page. Draws the page header around the button it is given. */
-  partnerHeader?: (action: React.ReactNode) => React.ReactNode;
+  partnerHeader: (action: React.ReactNode) => React.ReactNode;
   /** Vehicle name and number for the Figma summary strip. */
   vehicleTitle?: string;
   caseLabel?: string;
+  /** Phone/tablet look of the Used Car flow: the laptop list (with compare and charges) in smaller cards, `compactTop` as the header and `compactFooter` as the step buttons. */
+  compactLook?: boolean;
+  compactTop?: React.ReactNode;
+  compactFooter?: (onNext: () => void) => React.ReactNode;
 }
 
 // Same credit-card-5%/EMI-full-amount logic the backend's
@@ -142,18 +143,21 @@ async function searchLenders(body: string, signal: AbortSignal, attempt = 1): Pr
   }
 }
 
-export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, onSnapshotUpdate, isSubmitting, selectedLoanId, autoLoans, creditScore, rcData, caseType, address, rcNumber, prefetchedIdvData, prefetchedIdvLoading, incomeSource, monthlyIncome, profile, dob, existingAccounts, panData, annualIncomeItr, incomeProof, businessVintageYears, salaryPaymentMode, mobileTop, mobileAction, onRoadPrice, newCarFuel, employerType, partnerHeader, vehicleTitle, caseLabel }: Props) {
+export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, onSnapshotUpdate, isSubmitting, selectedLoanId, autoLoans, creditScore, rcData, caseType, address, rcNumber, prefetchedIdvData, prefetchedIdvLoading, incomeSource, monthlyIncome, profile, dob, existingAccounts, panData, annualIncomeItr, incomeProof, businessVintageYears, salaryPaymentMode, mobileTop, mobileAction, onRoadPrice, newCarFuel, employerType, partnerHeader, vehicleTitle, caseLabel , compactLook = false, compactTop, compactFooter }: Props) {
   const { user } = useAuth();
   // Admin portal: wait for the signed-in staff user before any lender or vehicle lookup.
   const sessionReady = Boolean(user);
   const [serviceableBanks, setServiceableBanks] = useState<any[]>([]);
-  const isMobile = useIsMobile();
-  const partnerLook = !isMobile && !!partnerHeader;
+  
+  // Tablet in the Used Car flow: the laptop page, with the flow's header and buttons (the tablet has a bottom nav, so no floating bar).
+  const tabletLaptop = !compactLook && !!compactTop;
   // Laptop compare: tick up to 3 eligible lenders, then see them side by side.
   const [compare, setCompare] = useState(false);
   const [compareNames, setCompareNames] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const MAX_COMPARE = 3;
+  // Colours for the compare table, taken from each lender's logo.
+  const compareColors = useLenderColors(compareNames.map(name => ({ name, logoUrl: serviceableBanks.find(b => b.bank_name === name)?.logo_url })));
   // Which not-eligible lenders are opened. Kept here, because the cards are drawn by plain
   // functions (not components) so a redraw does not rebuild them and reload every logo.
   const [openIneligible, setOpenIneligible] = useState<Record<string, boolean>>({});
@@ -645,340 +649,65 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
 
     const handleApply = (autoNavigate: boolean = true) => applyBank(bank, autoNavigate);
 
-    if (isMobile) {
-      const activeBranch: Branch | undefined = bank.branches && (bank.branches.find((br: Branch) => br.is_serviceable) || bank.branches?.[0]);
-      const fmtAmount = (v: number) => v >= 100000 ? `₹${(v / 100000).toFixed(2)}L` : `₹${Math.round(v).toLocaleString('en-IN')}`;
-      return (
-        <LenderCard
-          data={{
-            name: bank.bank_name,
-            logoUrl: bank.logo_url,
-            upto: figures.maxLoanNumeric ? `Upto ${fmtAmount(figures.maxLoanNumeric)}` : getLoanRangeText(bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount),
-            roi: roiDisplay,
-            emi: `${getEmiRangeText(interestRate, tenure, bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount)}${emiSuffix}`,
-            tenure: tenureDisplay,
-            branch: activeBranch?.branch_name,
-            scheme: bank.bre?.eligible && bank.bre?.selectedScheme ? (SCHEME_LABELS[bank.bre.selectedScheme] || bank.bre.selectedScheme) : undefined,
-            recommended: isRecommended,
-            ineligible: !bank.is_serviceable,
-            reasons: bank.ineligible_reasons || [],
-            breNote: isBreEvaluated,
-            selected: isSelected,
-          }}
-          onSelect={() => handleApply(false)}
-          onApply={() => handleApply(true)}
-          onShare={shareBank}
-        />
-      );
-    }
-
-    if (partnerLook) {
-      const loanAmountText = getLoanRangeText(bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount);
-      const emiText = getEmiRangeText(interestRate, tenure, bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount);
-      return (
-        <PartnerLenderCard
-          data={{
-            name: bank.bank_name,
-            logoUrl: bank.logo_url,
-            emi: `${emiText}${emiSuffix}`,
-            roi: isBreEvaluated ? interestRate : roiDisplay,
-            loanAmount: loanAmountText,
-            tenure: isBreEvaluated ? tenure : tenureDisplay,
-            scheme: bank.bre?.eligible && bank.bre?.selectedScheme ? (SCHEME_LABELS[bank.bre.selectedScheme] || bank.bre.selectedScheme) : undefined,
-            // As on finonest.com: rate 13.5% or less is "Highly recommended", otherwise the first two are "Recommended".
-            tags: [
-              ...(bank.is_serviceable && figures.rateNumeric && figures.rateNumeric <= 13.5 ? ['Highly recommended'] : isRecommended ? ['Recommended'] : []),
-              ...(bank.is_serviceable && bank.bank_name === lowestEmiBank ? ['Lowest EMI'] : []),
-            ],
-            ineligible: !bank.is_serviceable,
-            reasons: [], // not shown to partners
-            nonStp: bank.bre?.eligible ? (bank.bre?.nonStpTriggers || []).map((code: string) => NON_STP_TRIGGER_LABELS[code] || code) : [],
-            notes: [
-              ...(bank.policy_pending ? ['New Car policy for this lender is not added yet, so the figures are a general estimate.'] : []),
-              ...(isBreEvaluated && !(bank.bre?.offer?.ltv > 0) && extractIdvAmount() ? [`LTV not fixed by the policy yet (it needs more details), so the amount and EMI use ${getLoanParameters().maxPct}% of the vehicle value.`] : []),
-            ],
-            fromPolicy: isBreEvaluated,
-            approval: approvalLevel(bank.bank_name, creditScore, !!bank.deprioritize),
-          }}
-          compareMode={compare}
-          compared={compareNames.includes(bank.bank_name)}
-          compareFull={compareNames.length >= MAX_COMPARE}
-          onToggleCompare={() => setCompareNames(names => names.includes(bank.bank_name) ? names.filter(n => n !== bank.bank_name) : [...names, bank.bank_name].slice(0, MAX_COMPARE))}
-          selected={isSelected}
-          onSelect={() => handleApply(false)}
-          onApply={() => handleApply(true)}
-          onCharges={() => setDetailsBankName(bank.bank_name)}
-          onShare={shareBank}
-          onCopy={() => {
-            navigator.clipboard.writeText(shareText());
-            toast.success('Copied to clipboard');
-          }}
-        >
-          {/* Keeps clicks inside the popup from also selecting the card behind it. */}
-          <div onClick={e => e.stopPropagation()}>
-            <LenderChargesDialog
-              open={detailsBankName === bank.bank_name}
-              onOpenChange={(open) => setDetailsBankName(open ? bank.bank_name : null)}
-              bank={bank}
-              isNewCar={isNewCarCase}
-              loanAmountText={loanAmountText}
-              emiText={emiText}
-              roiText={isBreEvaluated ? interestRate.replace(/\s*p\.a\.?$/i, '') : `${interestRate.replace(/\s*p\.a\.?$/i, '')} onwards`}
-              tenureText={tenureDisplay.match(/^\d+$/) ? `${tenureDisplay} months` : tenureDisplay}
-              onApply={() => handleApply(true)}
-            />
-          </div>
-        </PartnerLenderCard>
-      );
-    }
-
+    const loanAmountText = getLoanRangeText(bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount);
+    const emiText = getEmiRangeText(interestRate, tenure, bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount);
     return (
-      <div
-        onClick={() => handleApply(false)}
-        className={`bg-white rounded-3xl p-5 shadow-md border-2 relative overflow-hidden mb-5 transition-all hover:shadow-lg cursor-pointer ${!bank.is_serviceable ? 'opacity-70 grayscale-[30%]' : ''
-          } ${isSelected
-            ? 'border-[#818CF8] bg-[#818CF8]/5 shadow-indigo-100'
-            : 'border-slate-100 hover:border-slate-300'
-          }`}
+      <PartnerLenderCard
+        data={{
+          name: bank.bank_name,
+          logoUrl: bank.logo_url,
+          emi: `${emiText}${emiSuffix}`,
+          roi: isBreEvaluated ? interestRate : roiDisplay,
+          loanAmount: loanAmountText,
+          tenure: isBreEvaluated ? tenure : tenureDisplay,
+          scheme: bank.bre?.eligible && bank.bre?.selectedScheme ? (SCHEME_LABELS[bank.bre.selectedScheme] || bank.bre.selectedScheme) : undefined,
+          // As on finonest.com: rate 13.5% or less is "Highly recommended", otherwise the first two are "Recommended".
+          tags: [
+            ...(bank.is_serviceable && figures.rateNumeric && figures.rateNumeric <= 13.5 ? ['Highly recommended'] : isRecommended ? ['Recommended'] : []),
+            ...(bank.is_serviceable && bank.bank_name === lowestEmiBank ? ['Lowest EMI'] : []),
+          ],
+          ineligible: !bank.is_serviceable,
+          // Remarks for a not-eligible lender; internal codes and error texts from the server are left out.
+          reasons: bank.is_serviceable ? [] : (bank.ineligible_reasons || []).map(reasonLabel).filter((reason: unknown): reason is string =>
+            typeof reason === 'string' && !!reason.trim() && !/^[A-Z0-9_]+$/.test(reason.trim()) && !/error|exception|undefined|null/i.test(reason)),
+          nonStp: bank.bre?.eligible ? (bank.bre?.nonStpTriggers || []).map((code: string) => NON_STP_TRIGGER_LABELS[code] || code) : [],
+          notes: [
+            ...(bank.policy_pending ? ['New Car policy for this lender is not added yet, so the figures are a general estimate.'] : []),
+            ...(isBreEvaluated && !(bank.bre?.offer?.ltv > 0) && extractIdvAmount() ? [`LTV not fixed by the policy yet (it needs more details), so the amount and EMI use ${getLoanParameters().maxPct}% of the vehicle value.`] : []),
+          ],
+          fromPolicy: isBreEvaluated,
+          approval: approvalLevel(bank.bank_name, creditScore, !!bank.deprioritize),
+        }}
+        compact={compactLook}
+        compareMode={compare}
+        compared={compareNames.includes(bank.bank_name)}
+        compareFull={compareNames.length >= MAX_COMPARE}
+        onToggleCompare={() => setCompareNames(names => names.includes(bank.bank_name) ? names.filter(n => n !== bank.bank_name) : [...names, bank.bank_name].slice(0, MAX_COMPARE))}
+        selected={isSelected}
+        onSelect={() => handleApply(false)}
+        onApply={() => handleApply(true)}
+        onCharges={() => setDetailsBankName(bank.bank_name)}
+        onShare={shareBank}
+        onCopy={() => {
+          navigator.clipboard.writeText(shareText());
+          toast.success('Copied to clipboard');
+        }}
       >
-        {/* Recommended Badge */}
-        {isRecommended && (
-          <div className="absolute top-0 right-6 bg-[#FEF3C7] text-[#B45309] text-[9px] font-extrabold px-3 py-1 rounded-b-md uppercase tracking-wider">
-            Recommended
-          </div>
-        )}
-
-        {!bank.is_serviceable && (
-          <div className="absolute top-0 right-6 bg-slate-200 text-slate-600 text-[9px] font-extrabold px-3 py-1.5 rounded-b-md uppercase tracking-wider flex items-center gap-1 group/tooltip">
-            Ineligible
-            {bank.ineligible_reasons?.length > 0 && (
-              <span className="relative flex items-center" onClick={(e) => e.stopPropagation()}>
-                <Info size={11} className="cursor-help" />
-                <div className="hidden group-hover/tooltip:block absolute top-full right-0 mt-2 w-64 bg-slate-800 text-white text-[11px] normal-case font-normal tracking-normal rounded-lg p-3 shadow-xl z-50 leading-relaxed">
-                  <ul className="list-disc list-outside pl-3.5 space-y-1">
-                    {bank.ineligible_reasons.map((reason: string, i: number) => (
-                      <li key={i}>{reasonLabel(reason)}</li>
-                    ))}
-                  </ul>
-                  <div className="absolute -top-1 right-3 w-2 h-2 bg-slate-800 rotate-45" />
-                </div>
-              </span>
-            )}
-          </div>
-        )}
-
-        {/* Top Row: Logo, Name, Actions */}
-        <div className="flex justify-between items-center mb-6 pt-2">
-          <div className="flex gap-3 items-center">
-            {/* Logo box — falls back to the bank's initials if logo_url is
-                missing OR fails to load */}
-            <div className="w-[52px] h-[40px] bg-white border border-slate-200 rounded-lg flex items-center justify-center p-1 shadow-xs overflow-hidden relative">
-              {bank.logo_url && (
-                <img
-                  src={resolveImageUrl(bank.logo_url)}
-                  alt={bank.bank_name}
-                  className="w-full h-full object-contain"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLElement).style.display = 'none';
-                    const fallback = e.currentTarget.parentElement?.querySelector('.logo-fallback');
-                    if (fallback) (fallback as HTMLElement).style.display = 'flex';
-                  }}
-                />
-              )}
-              <span className={`logo-fallback font-extrabold text-xs text-slate-700 w-full h-full items-center justify-center bg-slate-100 ${bank.logo_url ? 'hidden' : 'flex'}`}>
-                {bank.bank_name?.substring(0, 2).toUpperCase()}
-              </span>
-            </div>
-
-            <div className="flex flex-col justify-center">
-              <h3 className="font-bold text-slate-800 text-[14px] uppercase tracking-wide leading-tight">
-                {bank.bank_name}{isBreEvaluated && <span className="text-red-500 ml-0.5">*</span>}
-              </h3>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex gap-1.5 z-10">
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                shareBank();
-              }}
-              className="bg-[#6875F5] hover:bg-[#5865F2] text-white text-[11px] font-bold px-3 py-1.5 rounded-lg shadow-sm transition-all"
-            >
-              Share
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                navigator.clipboard.writeText(shareText());
-                toast.success('Copied to clipboard');
-              }}
-              className="bg-[#E8EAF6] text-[#6875F5] hover:bg-[#C5CAE9] p-2 rounded-lg shadow-sm transition-all flex items-center justify-center w-8 h-8"
-            >
-              <Copy size={14} />
-            </button>
-          </div>
+        {/* Keeps clicks inside the popup from also selecting the card behind it. */}
+        <div onClick={e => e.stopPropagation()}>
+          <LenderChargesDialog
+            open={detailsBankName === bank.bank_name}
+            onOpenChange={(open) => setDetailsBankName(open ? bank.bank_name : null)}
+            bank={bank}
+            isNewCar={isNewCarCase}
+            loanAmountText={loanAmountText}
+            emiText={emiText}
+            roiText={isBreEvaluated ? interestRate.replace(/\s*p\.a\.?$/i, '') : `${interestRate.replace(/\s*p\.a\.?$/i, '')} onwards`}
+            tenureText={tenureDisplay.match(/^\d+$/) ? `${tenureDisplay} months` : tenureDisplay}
+            onApply={() => handleApply(true)}
+          />
         </div>
-
-        {bank.bre?.eligible && bank.bre?.selectedScheme && (
-          <p className="text-xs font-medium text-slate-600 mt-3 mb-2">
-            Selected scheme: {({ MAX_REFINANCE_120: '120% funding', MAX_REFINANCE_140: '140% funding', STANDARD_PURCHASE: 'Standard purchase', STANDARD_REFINANCE: 'Standard refinance', INTERNAL_BT_MULTIPLIER: 'Internal BT multiplier' } as Record<string, string>)[bank.bre.selectedScheme] || bank.bre.selectedScheme}
-          </p>
-        )}
-        {/* 2x2 Grid of Details matching Image 2 layout */}
-        <div className="grid grid-cols-2 gap-y-4 gap-x-4 border-t border-slate-100/70 pt-4">
-          <div>
-            <p className="text-[11px] text-slate-400 mb-0.5 font-medium">Loan EMI</p>
-            <p className="font-bold text-[13px] text-slate-800">{getEmiRangeText(interestRate, tenure, bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount)}{emiSuffix}</p>
-          </div>
-          <div>
-            <p className="text-[11px] text-slate-400 mb-0.5 font-medium">Loan Amount</p>
-            <p className="font-bold text-[13px] text-[#f97316]">{getLoanRangeText(bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount)}</p>
-          </div>
-          <div>
-            <p className="text-[11px] text-slate-400 mb-0.5 font-medium">Rate of Interest</p>
-            <p className="font-bold text-[13px] text-slate-800">{roiDisplay}</p>
-          </div>
-          <div>
-            <p className="text-[11px] text-slate-400 mb-0.5 font-medium">Tenure</p>
-            <p className="font-bold text-[13px] text-slate-800">{tenureDisplay}</p>
-          </div>
-        </div>
-        {bank.bre?.eligible && bank.bre?.nonStpTriggers?.length > 0 && (
-          <div className="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
-            <p className="text-[11px] font-bold text-amber-800">Non-STP case</p>
-            <ul className="text-[10px] text-amber-700 list-disc pl-4 mt-0.5">
-              {bank.bre.nonStpTriggers.map((code: string) => (
-                <li key={code}>{NON_STP_TRIGGER_LABELS[code] || code}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {bank.policy_pending && (
-          <p className="text-[10px] text-slate-400 mt-2">New Car policy for this lender is not added yet, so the figures are a general estimate.</p>
-        )}
-        {isBreEvaluated && !(bank.bre?.offer?.ltv > 0) && extractIdvAmount() && (
-          <p className="text-[10px] text-slate-400 mt-2">
-            LTV not fixed by the policy yet (it needs more details), so the amount and EMI use {getLoanParameters(undefined, true).maxPct}% of the vehicle value.
-          </p>
-        )}
-
-        <div className="mt-4 pt-4 border-t border-slate-100 flex justify-center gap-2">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setDetailsBankName(bank.bank_name);
-            }}
-            className="shrink-0 px-4 py-2.5 rounded-xl font-bold text-[13px] border border-[#1E56A0] text-[#1E56A0] hover:bg-blue-50 transition-all"
-          >
-            Charges View
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              handleApply(true);
-            }}
-            className="w-full py-2.5 rounded-xl font-bold text-[13px] transition-all shadow-sm flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#1E56A0] to-[#153e75] hover:from-[#153e75] hover:to-[#0f2d56] text-white cursor-pointer"
-          >
-            Apply Now
-          </button>
-        </div>
-        {isBreEvaluated && (
-          <p className="text-center text-[10px] text-slate-400 mt-2 leading-snug">
-            *The calculation is done according to our lender policy.
-          </p>
-        )}
-        <LenderChargesDialog
-          open={detailsBankName === bank.bank_name}
-          onOpenChange={(open) => setDetailsBankName(open ? bank.bank_name : null)}
-          bank={bank}
-          isNewCar={isNewCarCase}
-          loanAmountText={getLoanRangeText(bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount, !!bank.bre)}
-          emiText={getEmiRangeText(interestRate, tenure, bank.bre?.offer?.ltv, bank.bre?.offer?.max_loan_amount, !!bank.bre)}
-          roiText={isBreEvaluated ? interestRate.replace(/\s*p\.a\.?$/i, '') : `${interestRate.replace(/\s*p\.a\.?$/i, '')} onwards`}
-          tenureText={tenureDisplay.match(/^\d+$/) ? `${tenureDisplay} months` : tenureDisplay}
-          onApply={() => handleApply(true)}
-        />
-      </div>
-    );
-  };
-
-  // One slide in the "Unmatched Offers" slider — starts as a compact summary
-  // (logo, name, badge, (i) reasons tooltip); tapping it expands in place into
-  // the exact same BankCard eligible lenders use, so the full ROI/EMI/Tenure/
-  // Loan-Amount data and Apply/Share actions are identical, just revealed on tap
-  // instead of always-on.
-  const IneligibleSlide = ({ bank, index }: { bank: any, index: number }) => {
-    const isExpanded = openIneligible[bank.bank_name] ?? (partnerLook && selectedLoanId === bank.bank_name);
-    const setIsExpanded = (next: boolean | ((open: boolean) => boolean)) =>
-      setOpenIneligible(map => ({ ...map, [bank.bank_name]: typeof next === 'function' ? next(isExpanded) : next }));
-    const reasons: string[] = bank.ineligible_reasons || [];
-
-    if (isExpanded) {
-      return (
-        <div className="snap-start shrink-0 relative w-[300px]">
-          <button
-            onClick={(e) => { e.stopPropagation(); setIsExpanded(false); }}
-            aria-label="Close details"
-            className="absolute top-3 left-3 z-20 bg-white border border-slate-200 rounded-full p-1.5 shadow-sm hover:bg-slate-50"
-          >
-            <ChevronDown size={14} className="text-slate-500 rotate-180" />
-          </button>
-          {BankCard({ bank, index })}
-        </div>
-      );
-    }
-
-    return (
-      <div
-        className="snap-start shrink-0 w-[180px] h-[160px] flex flex-col bg-white rounded-2xl p-4 shadow-sm border border-slate-200 opacity-80 grayscale-[20%] cursor-pointer transition-all hover:opacity-100 hover:grayscale-0"
-        onClick={() => setIsExpanded(true)}
-      >
-        <div className="flex items-center justify-between mb-3">
-          <div className="w-[44px] h-[34px] bg-white border border-slate-200 rounded-lg flex items-center justify-center p-1 overflow-hidden relative shrink-0">
-            {bank.logo_url && (
-              <img
-                src={resolveImageUrl(bank.logo_url)}
-                alt={bank.bank_name}
-                className="w-full h-full object-contain"
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
-                  const fallback = e.currentTarget.parentElement?.querySelector('.logo-fallback');
-                  if (fallback) (fallback as HTMLElement).style.display = 'flex';
-                }}
-              />
-            )}
-            <span className={`logo-fallback font-extrabold text-[10px] text-slate-700 w-full h-full items-center justify-center bg-slate-100 ${bank.logo_url ? 'hidden' : 'flex'}`}>
-              {bank.bank_name?.substring(0, 2).toUpperCase()}
-            </span>
-          </div>
-          {reasons.length > 0 && (
-            <span className="relative flex items-center group/tooltip" onClick={(e) => e.stopPropagation()}>
-              <Info size={13} className="cursor-help text-slate-400" />
-              <div className="hidden group-hover/tooltip:block absolute top-full right-0 mt-2 w-56 bg-slate-800 text-white text-[11px] font-normal rounded-lg p-3 shadow-xl z-50 leading-relaxed">
-                <ul className="list-disc list-outside pl-3.5 space-y-1">
-                  {reasons.map((reason, i) => (
-                    <li key={i}>{reasonLabel(reason)}</li>
-                  ))}
-                </ul>
-                <div className="absolute -top-1 right-3 w-2 h-2 bg-slate-800 rotate-45" />
-              </div>
-            </span>
-          )}
-        </div>
-
-        <h4 className="flex-1 font-bold text-slate-700 text-[12px] uppercase tracking-wide leading-tight line-clamp-2 mb-1.5">
-          {bank.bank_name}
-        </h4>
-
-        <div className="flex items-center justify-between">
-          <span className="inline-block bg-slate-100 text-slate-500 text-[9px] font-extrabold px-2 py-1 rounded-md uppercase tracking-wider">
-            Not Eligible
-          </span>
-          <ChevronDown size={14} className="text-slate-400 shrink-0" />
-        </div>
-      </div>
+      </PartnerLenderCard>
     );
   };
 
@@ -1021,7 +750,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
 
   // Side-by-side view of the ticked lenders, with the best value in each row marked (as on finonest.com).
   const compareTable = (() => {
-    if (!partnerLook) return null;
+    
     const rupees = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
     const rows = compareNames
       .map(name => serviceableBanks.find(b => b.bank_name === name))
@@ -1070,7 +799,7 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
                   <th className="w-[150px]" />
                   {rows.map(r => (
                     <th key={r.name} className="px-3 pb-3 text-left align-bottom">
-                      <span className="block h-1 rounded-full" style={{ background: lenderBrand(r.name).color }} />
+                      <span className="block h-1 rounded-full" style={{ background: compareColors[r.name] }} />
                       <span className="mt-2 block font-medium text-[#191816]">{r.name}</span>
                     </th>
                   ))}
@@ -1113,152 +842,104 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
     );
   })();
 
-  if (partnerLook) {
-    const matched = eligibleSortedBanks.length;
-    const picked = serviceableBanks.find(b => b.bank_name === selectedLoanId);
-    const summary = [
-      { label: onRoadPrice ? 'On-road price' : 'Vehicle value', value: formattedIdv() },
-      { label: 'Loan up to', value: policyLtvs.length ? `${Math.max(...policyLtvs)}% of value` : 'Not available' },
-      { label: 'PIN code', value: pin || 'Not available' },
-      { label: 'Matched', value: status ? '-' : `${matched} lender${matched === 1 ? '' : 's'}` },
-      { label: 'Selected', value: picked?.bank_name || 'None yet' },
-    ];
-    return (
-      <div className="w-full">
-        {partnerHeader(
-          <div className="flex items-center gap-2">
-            {compare && (
-              <button
-                type="button"
-                disabled={compareNames.length < 2}
-                onClick={() => setCompareOpen(true)}
-                className="h-11 rounded-full bg-[#161514] px-6 text-sm font-medium text-white hover:bg-[#2B2A28] disabled:opacity-50"
-              >
-                {compareNames.length < 2 ? 'Tick 2 or 3 lenders' : `Compare ${compareNames.length} lenders`}
-              </button>
-            )}
+  const matched = eligibleSortedBanks.length;
+  const picked = serviceableBanks.find(b => b.bank_name === selectedLoanId);
+  const summary = [
+    { label: onRoadPrice ? 'On-road price' : 'Vehicle value', value: formattedIdv() },
+    { label: 'Loan up to', value: policyLtvs.length ? `${Math.max(...policyLtvs)}% of value` : 'Not available' },
+    { label: 'PIN code', value: pin || 'Not available', phoneHidden: true },
+    { label: 'Matched', value: status ? '-' : `${matched} lender${matched === 1 ? '' : 's'}` },
+    { label: 'Selected', value: picked?.bank_name || 'None yet', phoneHidden: true },
+  ];
+  // Phone look: the earlier steps already showed the car, so only the plate, value, loan limit and lender count stay.
+  const phoneOnlyHide = compactLook ? 'max-md:hidden' : '';
+  return (
+    <div className="w-full">
+      {(() => {
+        const compareButtons = (
+        <div className="flex items-center gap-2">
+          {compare && (
             <button
               type="button"
-              aria-pressed={compare}
-              disabled={matched < 2}
-              onClick={() => { setCompare(on => !on); setCompareNames([]); }}
-              className="h-11 rounded-full bg-white px-6 text-sm font-medium text-[#0F2338] hover:bg-gray-50 disabled:opacity-50"
+              disabled={compareNames.length < 2}
+              onClick={() => setCompareOpen(true)}
+              className="h-11 rounded-full bg-[#161514] px-6 text-sm font-medium text-white hover:bg-[#2B2A28] disabled:opacity-50"
             >
-              {compare ? 'Cancel' : 'Compare lenders'}
+              {compareNames.length < 2 ? 'Tick 2 or 3 lenders' : `Compare ${compareNames.length} lenders`}
             </button>
-          </div>
-        )}
-        {compareTable}
-        <div className="space-y-[14px] lg:grid lg:grid-cols-[454fr_920fr] lg:items-start lg:gap-[14px] lg:space-y-0">
-          <aside className="rounded-[28px] border border-[#DFE7EF] bg-white p-6">
-            <p className="text-sm text-[#696A67]">{caseLabel}</p>
-            {rcNumber && !onRoadPrice ? (
-              // Number plate on the left, the model beside it.
-              <div className="mt-3 flex items-center gap-3">
-                <span className="flex h-[46px] w-[158px] shrink-0 items-center gap-1.5 rounded-[9px] border-2 border-[#191816] p-[3px] pr-2.5">
-                  <span className="flex h-full w-[24px] shrink-0 items-end justify-center rounded-[5px] bg-[#1B4A9C] pb-1 font-mono text-[8px] font-semibold text-white">IND</span>
-                  <span className="flex-1 truncate text-center font-mono text-[15px] font-semibold tracking-wide text-[#191816]">{rcNumber}</span>
-                </span>
-                <h2 className="min-w-0 flex-1 line-clamp-3 text-[15px] font-medium leading-snug text-[#191816]" title={vehicleTitle || undefined}>{vehicleTitle || 'Vehicle'}</h2>
-              </div>
-            ) : (
-              <h2 className="mt-1 text-[26px] leading-tight tracking-[-0.5px] text-[#191816]">{vehicleTitle || 'Vehicle'}</h2>
-            )}
-            <dl className="mt-5">
-              {summary.map(row => (
-                <div key={row.label} className="flex items-center justify-between gap-3 border-t border-[#E9E9E6] py-3 text-sm">
-                  <dt className="shrink-0 text-[#696A67]">{row.label}</dt>
-                  <dd className="text-right font-medium text-[#191816]">{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </aside>
-
-          <section className="min-w-0 rounded-[28px] border border-[#DFE7EF] bg-white p-8">
-            <PartnerCardHeading
-              eyebrow="Lender match"
-              title="Choose a lender"
-              chip={loading && !serviceableBanks.length ? 'Checking' : matched ? `${matched} matched` : 'No match'}
-              chipDone={matched > 0}
-              step={4}
-            />
-            {status ? <div className="my-6">{status}</div> : (
-              <>
-                {matched > 1 && (
-                  <div role="radiogroup" aria-label="Sort lenders" className="mt-6 flex flex-wrap gap-2">
-                    {SORT_MODES.map(m => (
-                      <button
-                        key={m.key}
-                        type="button"
-                        role="radio"
-                        aria-checked={sortMode === m.key}
-                        onClick={() => setSortMode(m.key)}
-                        className={`h-10 rounded-full px-4 text-sm font-medium ${sortMode === m.key ? 'bg-[#161514] text-white' : 'bg-[#F7F7F5] text-[#191816] hover:bg-[#EDEDEA]'}`}
-                      >
-                        {m.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <div className="mb-6 mt-5 grid grid-cols-1 items-stretch gap-3 xl:grid-cols-2">
-                  {displayEligible.map(({ bank, index }) => <React.Fragment key={bank.bank_name}>{BankCard({ bank, index: index })}</React.Fragment>)}
-                  {matched === 0 && <p className="col-span-full rounded-[18px] bg-[#F9F9F7] px-4 py-8 text-center text-sm text-[#696A67]">No lender matched this profile.</p>}
-                </div>
-                {ineligibleSortedBanks.length > 0 && (
-                  <div className="mb-2">
-                    <h3 className="mb-3 text-[17px] font-medium text-[#191816]">Not eligible <span className="text-sm font-normal text-[#696A67]">{ineligibleSortedBanks.length} lender{ineligibleSortedBanks.length === 1 ? '' : 's'}</span></h3>
-                    {(() => {
-                      const openName = ineligibleSortedBanks.find(b => openIneligible[b.bank_name] ?? b.bank_name === selectedLoanId)?.bank_name ?? null;
-                      const openIndex = ineligibleSortedBanks.findIndex(b => b.bank_name === openName);
-                      return (
-                        <>
-                          <PartnerIneligibleRow
-                            lenders={ineligibleSortedBanks.map(b => ({ name: b.bank_name, logoUrl: b.logo_url, selected: b.bank_name === selectedLoanId }))}
-                            openName={openName}
-                            onOpen={name => setOpenIneligible(Object.fromEntries(ineligibleSortedBanks.map(b => [b.bank_name, b.bank_name === name && name !== openName])))}
-                          />
-                          {openIndex >= 0 && <div className="mt-3">{BankCard({ bank: ineligibleSortedBanks[openIndex], index: openIndex })}</div>}
-                        </>
-                      );
-                    })()}
-                  </div>
-                )}
-                <p className="border-t border-[#E9E9E6] py-4 text-[13px] text-[#696A67]">{serviceableBanks.some(b => b.bre) && '*The calculation is done according to our lender policy. '}The lender confirms eligibility, pricing and final charges after reviewing the case.</p>
-              </>
-            )}
-            <PartnerFooter onBack={onBack} nextLabel={<>Next <ChevronRight size={17} /></>} onNext={handleNext} />
-          </section>
+          )}
+          <button
+            type="button"
+            aria-pressed={compare}
+            disabled={matched < 2}
+            onClick={() => { setCompare(on => !on); setCompareNames([]); }}
+            className="h-11 rounded-full bg-white px-6 text-sm font-medium text-[#0F2338] hover:bg-gray-50 disabled:opacity-50"
+          >
+            {compare ? 'Cancel' : 'Compare lenders'}
+          </button>
         </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 w-full min-h-[600px] flex flex-col bg-gradient-to-b from-[#eef2ff] via-[#f8faff] to-[#ecfdf5] md:-mx-8 px-0 md:px-8 py-6 rounded-2xl max-md:bg-none max-md:py-0 max-md:rounded-none max-md:min-h-0">
-      <div className="w-full flex-1 md:max-w-md md:mx-auto">
-        {mobileTop}
-
-        {/* Alert Banner - only show if lenders were found */}
-        {serviceableBanks.length > 0 && (
-          <div className="mb-5 bg-[#dcfce7] rounded-xl p-3.5 flex gap-3 items-center shadow-sm border border-[#bbf7d0] max-md:hidden">
-            <div className="bg-[#86efac] p-2 rounded-lg text-emerald-800 shrink-0">
-              <Megaphone size={18} className="rotate-[-15deg]" />
-            </div>
-            <p className="text-[13px] font-medium leading-snug pr-2 text-emerald-800">
-              We've carefully selected {serviceableBanks.filter(b => b.is_serviceable).length || serviceableBanks.length} of the best used car loan offers for your customers.
-            </p>
-          </div>
-        )}
-
-        {/* Loading States */}
-        {status || (
+        );
+        return (
           <>
-            {isMobile ? (
-              <>
-                <div className="mb-3 flex items-center justify-between text-[14px]">
-                  <span className="font-semibold text-slate-600">{eligibleSortedBanks.length} lender{eligibleSortedBanks.length === 1 ? '' : 's'} matched</span>
-                </div>
-                <div role="radiogroup" aria-label="Sort lenders" className="mb-4 -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      {compactLook ? compactTop : tabletLaptop ? (
+        <>
+          {compactTop}
+          {matched > 1 && <div className="flex justify-end px-6 pt-4">{compareButtons}</div>}
+        </>
+      ) : partnerHeader(compareButtons)}
+      {compareTable}
+      <div className={compactLook
+        ? 'space-y-4 px-4 pt-4 pb-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] md:items-start md:gap-4 md:space-y-0 md:px-6'
+        : tabletLaptop
+          ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,1.9fr)] items-start gap-[14px] px-6 pt-4 pb-6'
+          : 'space-y-[14px] lg:grid lg:grid-cols-[454fr_920fr] lg:items-start lg:gap-[14px] lg:space-y-0'}>
+        <aside className={compactLook ? 'rounded-[18px] border border-[#E2E8F0] bg-white p-4' : 'rounded-[28px] border border-[#DFE7EF] bg-white p-6'}>
+          <p className={`text-sm text-[#696A67] ${phoneOnlyHide}`}>{caseLabel}</p>
+          {rcNumber && !onRoadPrice ? (
+            // Number plate on the left, the model beside it.
+            <div className={compactLook ? 'flex flex-col items-start gap-2 md:mt-3' : tabletLaptop ? 'mt-3 flex flex-col items-start gap-2' : 'mt-3 flex items-center gap-3'}>
+              <span className="flex h-[46px] w-[158px] shrink-0 items-center gap-1.5 rounded-[9px] border-2 border-[#191816] p-[3px] pr-2.5">
+                <span className="flex h-full w-[24px] shrink-0 items-end justify-center rounded-[5px] bg-[#1B4A9C] pb-1 font-mono text-[8px] font-semibold text-white">IND</span>
+                <span className="flex-1 truncate text-center font-mono text-[15px] font-semibold tracking-wide text-[#191816]">{rcNumber}</span>
+              </span>
+              <h2 className={`min-w-0 line-clamp-3 font-medium leading-snug text-[#191816] ${compactLook ? 'text-[14px] max-md:hidden' : tabletLaptop ? 'text-[14px]' : 'flex-1 text-[15px]'}`} title={vehicleTitle || undefined}>{vehicleTitle || 'Vehicle'}</h2>
+            </div>
+          ) : (
+            <h2 className="mt-1 text-[26px] leading-tight tracking-[-0.5px] text-[#191816]">{vehicleTitle || 'Vehicle'}</h2>
+          )}
+          <dl className={compactLook ? 'mt-3 md:mt-5' : 'mt-5'}>
+            {summary.map(row => (
+              <div key={row.label} className={`flex items-center justify-between gap-3 border-t border-[#E9E9E6] text-sm ${compactLook ? 'py-2.5 md:py-3' : 'py-3'} ${row.phoneHidden ? phoneOnlyHide : ''}`}>
+                <dt className="shrink-0 text-[#696A67]">{row.label}</dt>
+                <dd className="text-right font-medium text-[#191816]">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </aside>
+
+        <section className={compactLook ? 'min-w-0 rounded-[18px] border border-[#E2E8F0] bg-white p-4' : 'min-w-0 rounded-[28px] border border-[#DFE7EF] bg-white p-8'}>
+          {compactLook ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[15px] font-extrabold text-[#0B1E36]">Choose a lender</h2>
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${matched > 0 ? 'bg-[#DCF5E5] text-[#18744B]' : 'bg-[#F0F2F4] text-[#5B6B7C]'}`}>
+                  {loading && !serviceableBanks.length ? 'Checking' : matched ? `${matched} matched` : 'No match'}
+                </span>
+              </div>
+              {/* Compare sits in the card here (the laptop has it in the page header). */}
+              {matched > 1 && <div className="mt-3 [&_button]:!h-9 [&_button]:!px-4 [&_button]:!text-[13px] [&_button]:!font-semibold [&>div>button:last-child]:!border [&>div>button:last-child]:!border-[#E2E8F0]">{compareButtons}</div>}
+            </>
+          ) : (
+          <PartnerCardHeading
+            chip={loading && !serviceableBanks.length ? 'Checking' : matched ? `${matched} matched` : 'No match'}
+            chipDone={matched > 0}
+            step={4}
+          />
+          )}
+          {status ? <div className="my-6">{status}</div> : (
+            <>
+              {matched > 1 && (
+                <div role="radiogroup" aria-label="Sort lenders" className={compactLook ? '-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1' : 'mt-6 flex flex-wrap gap-2'}>
                   {SORT_MODES.map(m => (
                     <button
                       key={m.key}
@@ -1266,69 +947,48 @@ export default function LinkLoanFinderStep({ onBack, onNext, onSubmit, onApply, 
                       role="radio"
                       aria-checked={sortMode === m.key}
                       onClick={() => setSortMode(m.key)}
-                      className={`shrink-0 rounded-full border px-4 py-2 text-[14px] font-bold ${sortMode === m.key ? 'border-[#0B1E36] bg-[#0B1E36] text-white' : 'border-slate-200 bg-white text-slate-700'}`}
+                      className={compactLook
+                        ? `h-9 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-[13px] font-semibold ${sortMode === m.key ? 'border-[#0B1E36] bg-[#0B1E36] text-white' : 'border-[#E2E8F0] bg-white text-[#0B1E36]'}`
+                        : `h-10 rounded-full px-4 text-sm font-medium ${sortMode === m.key ? 'bg-[#161514] text-white' : 'bg-[#F7F7F5] text-[#191816] hover:bg-[#EDEDEA]'}`}
                     >
                       {m.label}
                     </button>
                   ))}
                 </div>
-                {displayEligible.map(({ bank, index }) => (
-                  <React.Fragment key={bank.bank_name}>{BankCard({ bank, index: index })}</React.Fragment>
-                ))}
-              </>
-            ) : (
-            /* Cards List — eligible lenders only */
-            <div className="space-y-1">
-              {eligibleSortedBanks.map((bank, i) => (
-                <React.Fragment key={i}>{BankCard({ bank, index: i })}</React.Fragment>
-              ))}
-            </div>
-            )}
-
-            {/* Unmatched Offers — ineligible lenders, horizontal slider of
-                compact cards; tapping one expands it into the same BankCard
-                (full ROI/EMI/Tenure/Loan-Amount data, Apply/Share actions,
-                Ineligible badge + (i) reasons tooltip) eligible lenders use. */}
-            {ineligibleSortedBanks.length > 0 && (
-              <div className="mt-6">
-                <h4 className="text-[13px] font-extrabold text-slate-700 mb-1">Unmatched Offers</h4>
-                <p className="text-[11px] text-slate-400 mb-3 leading-snug">
-                  These lenders couldn't be matched for this profile. This could be due to lender policy, credit score or previous loan history — tap a card for details.
-                </p>
-                <div className="flex items-start gap-3 overflow-x-auto snap-x snap-mandatory pb-2 -mx-1 px-1">
-                  {ineligibleSortedBanks.map((bank, i) => (
-                    <React.Fragment key={i}>{IneligibleSlide({ bank, index: i })}</React.Fragment>
-                  ))}
-                </div>
+              )}
+              <div className={compactLook ? 'mb-5 mt-4 grid grid-cols-1 items-stretch gap-3' : 'mb-6 mt-5 grid grid-cols-1 items-stretch gap-3 xl:grid-cols-2'}>
+                {displayEligible.map(({ bank, index }) => <React.Fragment key={bank.bank_name}>{BankCard({ bank, index: index })}</React.Fragment>)}
+                {matched === 0 && <p className="col-span-full rounded-[18px] bg-[#F9F9F7] px-4 py-8 text-center text-sm text-[#696A67]">No lender matched this profile.</p>}
               </div>
-            )}
+              {ineligibleSortedBanks.length > 0 && (
+                <div className="mb-2">
+                  <h3 className={`mb-3 font-medium text-[#191816] ${compactLook ? 'text-[15px]' : 'text-[17px]'}`}>Not eligible <span className="text-sm font-normal text-[#696A67]">{ineligibleSortedBanks.length} lender{ineligibleSortedBanks.length === 1 ? '' : 's'}</span></h3>
+                  {(() => {
+                    const openName = ineligibleSortedBanks.find(b => openIneligible[b.bank_name] ?? b.bank_name === selectedLoanId)?.bank_name ?? null;
+                    const openIndex = ineligibleSortedBanks.findIndex(b => b.bank_name === openName);
+                    return (
+                      <>
+                        <PartnerIneligibleRow
+                          lenders={ineligibleSortedBanks.map(b => ({ name: b.bank_name, logoUrl: b.logo_url, selected: b.bank_name === selectedLoanId }))}
+                          openName={openName}
+                          onOpen={name => setOpenIneligible(Object.fromEntries(ineligibleSortedBanks.map(b => [b.bank_name, b.bank_name === name && name !== openName])))}
+                        />
+                        {openIndex >= 0 && <div className="mt-3">{BankCard({ bank: ineligibleSortedBanks[openIndex], index: openIndex })}</div>}
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
+              <p className="border-t border-[#E9E9E6] py-4 text-[13px] text-[#696A67]">{serviceableBanks.some(b => b.bre) && '*The calculation is done according to our lender policy. '}The lender confirms eligibility, pricing and final charges after reviewing the case.</p>
+            </>
+          )}
+          {compactFooter ? compactFooter(handleNext) : (
+          <PartnerFooter onBack={onBack} nextLabel={<>Next <ChevronRight size={17} /></>} onNext={handleNext} />
+          )}
+        </section>
+      </div>
           </>
-        )}
-
-      </div>
-
-      {mobileAction && <div className="md:hidden pt-6 pb-2">{mobileAction}</div>}
-
-      {/* Action Navigation Buttons */}
-      <div className={`pt-6 mt-6 border-t border-slate-200 flex justify-between gap-3 pb-4 ${mobileAction ? 'max-md:hidden' : ''}`}>
-        <button
-          onClick={onBack}
-          className="px-6 py-3 rounded-xl border-2 border-slate-200 text-slate-600 font-bold text-[13px] hover:bg-slate-50 transition"
-        >
-          Back
-        </button>
-        <button
-          onClick={handleNext}
-          className={`px-6 py-3 flex items-center justify-center gap-2 rounded-xl font-bold text-[13px] transition-all ${
-            selectedLoanId
-              ? 'bg-gradient-to-r from-[#818CF8] to-[#6366f1] text-white shadow-md hover:opacity-90 active:scale-[0.98]'
-              : 'bg-gray-100 text-gray-400 cursor-not-allowed border border-gray-200'
-          }`}
-        >
-          Next <ChevronRight size={17} />
-        </button>
-      </div>
+        );
+      })()}
     </div>
-  );
-}
-
+  );}

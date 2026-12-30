@@ -1,7 +1,7 @@
 import React from 'react';
 import { Percent, CalendarDays, FileText, Car, Stamp, ClipboardCheck, Receipt, Lock, Wallet } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { resolveImageUrl } from '@/lib/api';
+import { isLightColor, LenderLogo, useLenderColor } from '@/components/PartnerLenderCard';
 
 interface LenderOffer {
   roi_concessions?: { reason: string; percent: number; applied?: number }[];
@@ -34,9 +34,9 @@ const rupees = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
 const CONCESSION_LABELS: Record<string, string> = { EV: 'EV', BOB_HOME_LOAN_ACTIVE: 'BOB Home Loan' };
 
-function ChargeTile({ icon: Icon, label, value, note, wide }: { icon: React.ElementType; label: string; value: string; note?: string; wide?: boolean }) {
+function ChargeTile({ icon: Icon, label, value, note, wide, color }: { icon: React.ElementType; label: string; value: string; note?: string; wide?: boolean; color: string }) {
   return (
-    <div className={`rounded-xl border border-slate-200 bg-white px-3 py-2.5 ${wide ? 'col-span-2' : ''}`}>
+    <div className={`rounded-xl border bg-white px-3 py-2.5 ${wide ? 'col-span-2' : ''}`} style={{ borderColor: `${color}33` }}>
       <p className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500"><Icon size={13} className="text-slate-400 shrink-0" />{label}</p>
       <p className="mt-0.5 text-[13px] font-bold text-slate-800 leading-snug">{value}</p>
       {note && <p className="mt-0.5 text-[10px] leading-snug text-slate-400">{note}</p>}
@@ -56,6 +56,9 @@ const formatRoi = (text: string) => {
 // policy does not define falls back to "As per lender policy".
 export default function LenderChargesDialog({ open, onOpenChange, bank, isNewCar, loanAmountText, emiText, roiText, tenureText, onApply }: Props) {
   const offer: LenderOffer = bank?.bre?.offer || {};
+  // The popup takes the lender's colour (from its logo), like its card.
+  const color = useLenderColor(bank?.bank_name, bank?.logo_url) || '#2563EB';
+  const lightColor = isLightColor(color);
 
   const concessions = offer.roi_concessions || [];
   const roiNote = concessions.length
@@ -73,24 +76,21 @@ export default function LenderChargesDialog({ open, onOpenChange, bank, isNewCar
   const stampDuty = offer.stamp_duty != null ? rupees(offer.stamp_duty) : GOVT;
   const stampNote = offer.stamp_duty != null && offer.stamp_duty_percent != null ? `${offer.stamp_duty_percent}% of loan amount` : undefined;
   const foreclosure = offer.foreclosure_charges === 0 ? 'No foreclosure charges' : POLICY;
-  const initials = (bank?.bank_name || '').substring(0, 3).toUpperCase();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100vw-32px)] max-w-[420px] p-0 gap-0 overflow-hidden rounded-2xl">
+      <DialogContent className="w-[calc(100vw-32px)] max-w-[420px] p-0 gap-0 overflow-hidden rounded-2xl" style={{ background: `linear-gradient(180deg, ${color}10, #FFFFFF 55%), #FFFFFF`, borderColor: `${color}40` }}>
         {/* Clicks inside the portal still bubble to the lender card in React's tree. */}
         <div onClick={(e) => e.stopPropagation()} className="flex max-h-[90vh] flex-col">
-          <DialogTitle className="shrink-0 text-center text-base font-bold text-slate-800 py-3.5 border-b border-slate-100">Charges View</DialogTitle>
+          <DialogTitle className="shrink-0 border-b text-center text-base font-bold text-slate-800 py-3.5" style={{ background: `linear-gradient(135deg, ${color}2E, ${color}12)`, borderColor: `${color}33` }}>Charges View</DialogTitle>
           <DialogDescription className="sr-only">Loan amount, EMI and summary of charges for {bank?.bank_name}</DialogDescription>
 
           <div className="overflow-y-auto">
-            <div className="grid grid-cols-3 bg-slate-50 border-b border-slate-100 text-center">
+            <div className="grid grid-cols-3 border-b text-center" style={{ background: `${color}0F`, borderColor: `${color}26` }}>
               <div className="flex flex-col items-center justify-center gap-1 p-2.5 border-r border-slate-200">
                 <p className="text-[11px] text-slate-400">Lender</p>
                 <div className="flex items-center gap-1.5">
-                  {bank?.logo_url
-                    ? <img src={resolveImageUrl(bank.logo_url)} alt="" className="h-5 w-8 object-contain" />
-                    : <span className="flex h-5 min-w-[28px] items-center justify-center rounded bg-slate-200 px-1 text-[9px] font-extrabold text-slate-600">{initials}</span>}
+                  <LenderLogo name={bank?.bank_name || ''} logoUrl={bank?.logo_url} className="h-5 w-8 object-contain" fallbackClassName="flex h-5 min-w-[28px] items-center justify-center rounded bg-slate-200 px-1 text-[9px] font-extrabold text-slate-600" />
                   <p className="text-[12px] font-bold text-slate-800 leading-tight">{bank?.bank_name}</p>
                 </div>
               </div>
@@ -100,22 +100,22 @@ export default function LenderChargesDialog({ open, onOpenChange, bank, isNewCar
               </div>
               <div className="flex flex-col items-center justify-center gap-1 p-2.5">
                 <p className="text-[11px] text-slate-400">EMI</p>
-                <p className="text-[14px] font-bold text-blue-600">{emiText}</p>
+                <p className="text-[14px] font-bold" style={{ color: lightColor ? '#0B1E36' : color }}>{emiText}</p>
               </div>
             </div>
 
             <div className="p-3.5 space-y-2.5">
               <p className="flex items-center justify-center gap-1.5 text-[13px] font-bold text-slate-800"><Receipt size={14} />Summary of Charges</p>
               <div className="grid grid-cols-2 gap-2">
-                <ChargeTile icon={Percent} label="Interest Rate (p.a.)" value={formatRoi(roiText)} note={roiNote} />
-                <ChargeTile icon={CalendarDays} label="Tenure" value={tenureValue} />
-                <ChargeTile icon={FileText} label="Processing Fees" value={processingFee} />
-                <ChargeTile icon={Stamp} label="Stamp Duty" value={stampDuty} note={stampNote} />
-                <ChargeTile icon={Car} label="RTO Charges" value={GOVT} />
-                <ChargeTile icon={ClipboardCheck} label="Valuation Charges" value={isNewCar ? 'Not applicable' : POLICY} />
-                <ChargeTile icon={Wallet} label="Prepayment Charges" value={offer.prepayment_charges === 0 ? 'Nil' : POLICY} />
-                <ChargeTile icon={FileText} label="Other / Documentation" value={POLICY} />
-                <ChargeTile icon={Lock} label="Foreclosure Charges" value={foreclosure} wide />
+                <ChargeTile color={color} icon={Percent} label="Interest Rate (p.a.)" value={formatRoi(roiText)} note={roiNote} />
+                <ChargeTile color={color} icon={CalendarDays} label="Tenure" value={tenureValue} />
+                <ChargeTile color={color} icon={FileText} label="Processing Fees" value={processingFee} />
+                <ChargeTile color={color} icon={Stamp} label="Stamp Duty" value={stampDuty} note={stampNote} />
+                <ChargeTile color={color} icon={Car} label="RTO Charges" value={GOVT} />
+                <ChargeTile color={color} icon={ClipboardCheck} label="Valuation Charges" value={isNewCar ? 'Not applicable' : POLICY} />
+                <ChargeTile color={color} icon={Wallet} label="Prepayment Charges" value={offer.prepayment_charges === 0 ? 'Nil' : POLICY} />
+                <ChargeTile color={color} icon={FileText} label="Other / Documentation" value={POLICY} />
+                <ChargeTile color={color} icon={Lock} label="Foreclosure Charges" value={foreclosure} wide />
               </div>
               {bank?.bre && (
                 <p className="text-center text-[10px] text-slate-400">*Figures are calculated according to our lender policy.</p>
@@ -123,11 +123,12 @@ export default function LenderChargesDialog({ open, onOpenChange, bank, isNewCar
             </div>
           </div>
 
-          <div className="shrink-0 bg-white p-3 border-t border-slate-100">
+          <div className="shrink-0 bg-white p-3 border-t" style={{ borderColor: `${color}26` }}>
             <button
               type="button"
               onClick={() => { onOpenChange(false); onApply(); }}
-              className="w-full py-3 rounded-xl font-bold text-[14px] text-white bg-blue-600 hover:bg-blue-700 transition-colors"
+              style={{ background: color, color: lightColor ? '#0B1E36' : '#FFFFFF' }}
+              className="w-full py-3 rounded-xl font-bold text-[14px] transition-opacity hover:opacity-90"
             >
               Apply Now
             </button>

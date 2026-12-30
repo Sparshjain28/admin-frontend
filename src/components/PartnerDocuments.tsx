@@ -3,7 +3,7 @@ import { Calculator, Car, CheckCircle2, FileText, Fingerprint, IdCard, Plus, Upl
 import { toast } from 'sonner';
 import { validateUploadFile } from '@/lib/fileValidation';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { LenderLogo, lenderBrand } from '@/components/PartnerLenderCard';
+import { LenderLogo, useLenderColor } from '@/components/PartnerLenderCard';
 
 /** A place a document can go: a form field of the lead (single file or a list). */
 export type DocOption = {
@@ -592,7 +592,7 @@ export function DocumentsAside({ drop, lender, onEmi, onChangeLender }: {
   onEmi: () => void;
   onChangeLender: () => void;
 }) {
-  const color = lender ? lenderBrand(lender.name).color : '#01BED9';
+  const color = useLenderColor(lender?.name, lender?.logoUrl) || '#01BED9';
   return (
     <aside className="max-md:hidden space-y-[14px] pb-24">
       {drop}
@@ -613,9 +613,10 @@ export function DocumentsAside({ drop, lender, onEmi, onChangeLender }: {
             </div>
           </>
         ) : <p className="mt-1 text-[15px] text-[#191816]">No lender picked yet.</p>}
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button type="button" onClick={onEmi} className="flex h-10 items-center justify-center gap-1.5 rounded-full bg-white text-sm font-medium text-[#191816] hover:bg-[#F7F7F5]"><Calculator size={15} />EMI calculator</button>
-          <button type="button" onClick={onChangeLender} className="h-10 rounded-full bg-white text-sm font-medium text-[#191816] hover:bg-[#F7F7F5]">{lender ? 'Change lender' : 'Pick a lender'}</button>
+        {/* Side by side when there is room; on a narrow column (tablet) each takes a full line instead of wrapping its text. */}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" onClick={onEmi} className="flex h-10 min-w-[140px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3 text-sm font-medium text-[#191816] hover:bg-[#F7F7F5]"><Calculator size={15} />EMI calculator</button>
+          <button type="button" onClick={onChangeLender} className="h-10 min-w-[140px] flex-1 whitespace-nowrap rounded-full bg-white px-3 text-sm font-medium text-[#191816] hover:bg-[#F7F7F5]">{lender ? 'Change lender' : 'Pick a lender'}</button>
         </div>
       </div>
     </aside>

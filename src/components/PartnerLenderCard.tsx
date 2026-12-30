@@ -75,9 +75,104 @@ export function lenderBrand(name: string) {
   };
 }
 
+/** Logo files to try for a lender, in the order LenderLogo shows them. */
+const logoSources = (name: string, logoUrl?: string | null) =>
+  [logoUrl ? resolveImageUrl(logoUrl) : undefined, lenderBrand(name).localLogo].filter((x): x is string => !!x);
+
+// Colour taken from a lender's logo, kept for the session: name|logo -> colour, or null when the
+// logo has no clear colour (black, grey or white only) or cannot be read.
+const logoColorCache = new Map<string, string | null>();
+const logoColorPending = new Map<string, Promise<string | null>>();
+const logoColorKey = (name: string, logoUrl?: string | null) => `${name}|${logoUrl || ''}`;
+
+/** The most common clear colour in an image (white, black, grey and see-through pixels are skipped). */
+function colorFromImage(src: string): Promise<string | null> {
+  return new Promise(resolve => {
+    const img = new Image();
+    if (new URL(src, window.location.href).origin !== window.location.origin) img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const size = 40;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return resolve(null);
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+        const buckets = new Map<number, { r: number; g: number; b: number; n: number }>();
+        for (let i = 0; i < data.length; i += 4) {
+          const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+          const max = Math.max(r, g, b), min = Math.min(r, g, b);
+          if (a < 160 || max < 40 || max - min < 38) continue;
+          const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+          const bucket = buckets.get(key) || { r: 0, g: 0, b: 0, n: 0 };
+          bucket.r += r; bucket.g += g; bucket.b += b; bucket.n += 1;
+          buckets.set(key, bucket);
+        }
+        const top = [...buckets.values()].sort((x, y) => y.n - x.n)[0];
+        if (!top || top.n < 8) return resolve(null);
+        const hex = (v: number) => Math.round(v / top.n).toString(16).padStart(2, '0');
+        resolve(`#${hex(top.r)}${hex(top.g)}${hex(top.b)}`.toUpperCase());
+      } catch {
+        resolve(null); // a logo from another site without permission to read its pixels
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+/**
+ * Each lender's colour from its own logo; until the logo is read, or when it has no clear colour,
+ * the colour from the list above. Keyed by lender name.
+ */
+export function useLenderColors(items: { name: string; logoUrl?: string | null }[]) {
+  const [, redraw] = useState(0);
+  const key = items.map(item => logoColorKey(item.name, item.logoUrl)).join('\n');
+  useEffect(() => {
+    let alive = true;
+    items.forEach(({ name, logoUrl }) => {
+      const k = logoColorKey(name, logoUrl);
+      if (logoColorCache.has(k)) return;
+      let job = logoColorPending.get(k);
+      if (!job) {
+        job = (async () => {
+          for (const src of logoSources(name, logoUrl)) {
+            const color = await colorFromImage(src);
+            if (color) return color;
+          }
+          return null;
+        })();
+        logoColorPending.set(k, job);
+      }
+      job.then(color => {
+        logoColorCache.set(k, color);
+        logoColorPending.delete(k);
+        if (alive) redraw(n => n + 1);
+      });
+    });
+    return () => { alive = false; };
+    // The joined key holds every name and logo, so the list itself is not needed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return Object.fromEntries(items.map(({ name, logoUrl }) => [name, logoColorCache.get(logoColorKey(name, logoUrl)) || lenderBrand(name).color])) as Record<string, string>;
+}
+
+/** One lender's colour (see useLenderColors); undefined when there is no lender. */
+export function useLenderColor(name?: string, logoUrl?: string | null): string | undefined {
+  return useLenderColors(name ? [{ name, logoUrl }] : [])[name || ''];
+}
+
+/** Light colours (yellow, orange...) need dark text on top of them. */
+export const isLightColor = (hex: string) => {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 165;
+};
+
 /** Lender logo: its uploaded logo first, then the copy kept in the app, then initials. */
 export function LenderLogo({ name, logoUrl, className, fallbackClassName }: { name: string; logoUrl?: string | null; className: string; fallbackClassName: string }) {
-  const logos = [logoUrl ? resolveImageUrl(logoUrl) : undefined, lenderBrand(name).localLogo].filter((x): x is string => !!x);
+  const logos = logoSources(name, logoUrl);
   const [index, setIndex] = useState(0);
   const logo = logos[index];
   return logo
@@ -98,7 +193,7 @@ const iconButton = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-
  * One lender in the laptop list (two to a row). The top band takes the lender's colour.
  * A click picks it, which shows its buttons. In compare mode a tick adds it to the comparison.
  */
-export default function PartnerLenderCard({ data, selected, onSelect, onApply, onCharges, onShare, onCopy, compareMode, compared, compareFull, onToggleCompare, children }: {
+export default function PartnerLenderCard({ data, selected, onSelect, onApply, onCharges, onShare, onCopy, compareMode, compared, compareFull, onToggleCompare, compact = false, children }: {
   data: PartnerLenderData;
   selected: boolean;
   onSelect: () => void;
@@ -111,22 +206,24 @@ export default function PartnerLenderCard({ data, selected, onSelect, onApply, o
   /** The comparison already holds the most lenders it takes. */
   compareFull: boolean;
   onToggleCompare: () => void;
+  /** Phone/tablet look: tighter padding and smaller text, same content and buttons. */
+  compact?: boolean;
   children?: ReactNode;
 }) {
-  const brand = lenderBrand(data.name);
+  const color = useLenderColor(data.name, data.logoUrl) || lenderBrand(data.name).color;
   return (
     <article
       onClick={onSelect}
       // The whole card is tinted with the lender's colour; the top band a little stronger.
-      style={{ background: `linear-gradient(180deg, ${brand.color}14, ${brand.color}08)`, borderColor: selected ? undefined : `${brand.color}40` }}
-      className={`flex cursor-pointer flex-col overflow-hidden rounded-[20px] border transition-shadow hover:shadow-md ${selected ? 'border-[#01BED9] ring-2 ring-[#01BED9]/30' : ''}`}
+      style={{ background: `linear-gradient(180deg, ${color}14, ${color}08)`, borderColor: selected ? undefined : `${color}40` }}
+      className={`flex cursor-pointer flex-col overflow-hidden border transition-shadow hover:shadow-md ${compact ? 'rounded-[16px]' : 'rounded-[20px]'} ${selected ? 'border-[#01BED9] ring-2 ring-[#01BED9]/30' : ''}`}
     >
-      <div className="flex items-start gap-3 px-4 pb-3 pt-4" style={{ background: `linear-gradient(135deg, ${brand.color}2E, ${brand.color}12)`, borderTop: `4px solid ${brand.color}` }}>
-        <span className="flex h-11 w-[64px] shrink-0 items-center justify-center overflow-hidden rounded-[12px] border border-white bg-white text-sm font-semibold shadow-sm" style={{ color: brand.color }}>
+      <div className={`flex items-start ${compact ? 'gap-2.5 px-3 pb-2.5 pt-3' : 'gap-3 px-4 pb-3 pt-4'}`} style={{ background: `linear-gradient(135deg, ${color}2E, ${color}12)`, borderTop: `4px solid ${color}` }}>
+        <span className={`flex shrink-0 ${compact ? 'h-9 w-[52px]' : 'h-11 w-[64px]'} items-center justify-center overflow-hidden rounded-[12px] border border-white bg-white text-sm font-semibold shadow-sm`} style={{ color: color }}>
           <LenderLogo name={data.name} logoUrl={data.logoUrl} className="h-full w-full object-contain p-1.5" fallbackClassName="" />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[16px] font-medium leading-snug text-[#191816]">
+          <h3 className={`font-medium leading-snug text-[#191816] ${compact ? 'text-[14px]' : 'text-[16px]'}`}>
             {/* Its click is handled by the card, so keyboards can pick a lender too. */}
             <button type="button" aria-pressed={selected} title={data.name} className="block max-w-full truncate rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-[#01BED9]">{data.name}{data.fromPolicy && <span className="ml-0.5 text-[#C0392B]">*</span>}</button>
           </h3>
@@ -150,32 +247,45 @@ export default function PartnerLenderCard({ data, selected, onSelect, onApply, o
         )}
       </div>
 
-      <div className="flex flex-1 flex-col px-4 pb-4">
-        <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 rounded-[14px] bg-white/75 px-3 py-3">
+      <div className={`flex flex-1 flex-col ${compact ? 'px-3 pb-3' : 'px-4 pb-4'}`}>
+        {/* A not-eligible lender shows only its remarks and Continue. */}
+        {!data.ineligible && <div className={`grid grid-cols-2 rounded-[14px] bg-white/75 ${compact ? 'mt-2 gap-x-3 gap-y-2 px-2.5 py-2 [&_p:first-child]:!text-[11px] [&_p:last-child]:!text-[13px] [&_p:last-child]:!leading-5' : 'mt-3 gap-x-4 gap-y-3 px-3 py-3'}`}>
           <Fact label="Loan amount" value={data.loanAmount} />
           <Fact label="Interest rate" value={data.roi} />
           <Fact label="Tenure" value={data.tenure} />
           <Fact label="EMI" value={data.emi} />
-        </div>
+        </div>}
         {data.approval !== undefined && !data.ineligible && <ApprovalMeter level={data.approval} />}
-        {data.scheme && <p className="mt-3 text-[13px] text-[#696A67]">Scheme: {data.scheme}</p>}
+        {data.scheme && !data.ineligible && <p className="mt-3 text-[13px] text-[#696A67]">Scheme: {data.scheme}</p>}
 
-        {data.reasons.length > 0 && (
-          <div className="mt-2 flex gap-2 rounded-[14px] bg-[#F7F7F5] px-3 py-2.5 text-xs text-[#5B6B7C]">
-            <Info size={14} className="mt-px shrink-0" />
-            <ul className="space-y-1">{data.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
+        {data.ineligible && (
+          <div className={`mt-2 rounded-[14px] bg-white/75 px-3 py-2.5 text-[#5B6B7C] ${compact ? 'text-xs' : 'text-[13px]'}`}>
+            <p className="flex items-center gap-1.5 font-medium text-[#191816]"><Info size={14} className="shrink-0" />Remarks</p>
+            {data.reasons.length > 0
+              ? <ul className="mt-1.5 list-disc space-y-1 pl-5">{data.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
+              : <p className="mt-1">Not eligible as per this lender's policy.</p>}
           </div>
         )}
-        {data.nonStp.length > 0 && (
+        {data.nonStp.length > 0 && !data.ineligible && (
           <div className="mt-2 rounded-[14px] bg-[#FFF1E6] px-3 py-2.5 text-xs text-[#C2570C]">
             <p className="font-semibold">Non-STP case</p>
             <ul className="mt-0.5 list-disc pl-4">{data.nonStp.map(text => <li key={text}>{text}</li>)}</ul>
           </div>
         )}
-        {data.notes.map(note => <p key={note} className="mt-2 text-[11px] leading-snug text-[#8A97A5]">{note}</p>)}
+        {!data.ineligible && data.notes.map(note => <p key={note} className="mt-2 text-[11px] leading-snug text-[#8A97A5]">{note}</p>)}
 
-        {(selected || data.ineligible) && <div className="mt-auto flex items-center gap-2 pt-4">
-          <button type="button" onClick={e => { e.stopPropagation(); onCharges(); }} className="h-10 shrink-0 rounded-full bg-white px-4 text-sm font-medium text-[#191816] hover:bg-[#F7F7F5]">View charges</button>
+        {data.ineligible ? (
+          <div className="mt-auto pt-4">
+            <button
+              type="button"
+              onClick={e => { e.stopPropagation(); onApply(); }}
+              className="h-10 w-full rounded-full bg-[#161514] px-5 text-sm font-medium text-white hover:bg-[#2B2A28]"
+            >
+              Continue
+            </button>
+          </div>
+        ) : selected && <div className="mt-auto flex items-center gap-2 pt-4">
+          <button type="button" onClick={e => { e.stopPropagation(); onCharges(); }} className={compact ? 'h-10 shrink-0 px-1 text-[13px] font-semibold text-[#0E7490] underline-offset-2 hover:underline' : 'h-10 shrink-0 rounded-full bg-white px-4 text-sm font-medium text-[#191816] hover:bg-[#F7F7F5]'}>View charges</button>
           <button type="button" aria-label={`Share ${data.name}`} onClick={e => { e.stopPropagation(); onShare(); }} className={iconButton}><Share2 size={15} /></button>
           <button type="button" aria-label={`Copy ${data.name}`} onClick={e => { e.stopPropagation(); onCopy(); }} className={iconButton}><Copy size={15} /></button>
           <button
@@ -231,7 +341,7 @@ function ApprovalMeter({ level }: { level: number }) {
 /**
  * Not-eligible lenders on the laptop: one row of small cards that moves on its own and can be
  * scrolled by hand (arrows, wheel, drag). It stops while the pointer or keyboard is on it.
- * No reasons are shown here. A click opens that lender's full card below the row.
+ * No reasons are shown here. A click opens that lender's card below the row (remarks and Continue).
  */
 export function PartnerIneligibleRow({ lenders, openName, onOpen }: {
   lenders: { name: string; logoUrl?: string | null; selected: boolean }[];
@@ -240,6 +350,7 @@ export function PartnerIneligibleRow({ lenders, openName, onOpen }: {
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
+  const colors = useLenderColors(lenders);
   const step = (dir: 1 | -1) => {
     const row = rowRef.current;
     if (!row) return;
@@ -267,7 +378,7 @@ export function PartnerIneligibleRow({ lenders, openName, onOpen }: {
       <button type="button" aria-label="Previous lenders" onClick={() => step(-1)} className={arrow}><ChevronLeft size={16} /></button>
       <div ref={rowRef} className="flex min-w-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {lenders.map(lender => {
-          const color = lenderBrand(lender.name).color;
+          const color = colors[lender.name];
           const open = openName === lender.name;
           return (
             <button

@@ -5,6 +5,15 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-30 - Used Car Add Lead: same look as field staging on laptop, tablet and phone (UI only)
+
+- **What:** the Used Car Add Lead screens now match field staging (commit 70cba68): phone/tablet look for steps 1-7 with the road bar, laptop step layouts, credit report filters and month-by-month grid, CIBIL dial, lender colours from logos, View charges popup in the lender's colour, not-eligible card with remarks + Continue.
+- **How:** 3-way merge of field's changes onto admin, so admin's own work stays: TL loan_ops override, manual landmark/pincode, date normalising, reapply-by-ID security fix, and the staff `sessionReady` wait before lender/vehicle calls (all 68 admin-only AddLead lines checked present).
+- **Route (`App.tsx` `AddLeadRoute`):** laptop as before. Phone/tablet: New Car link -> earlier New Car form (unchanged); every other Add Lead link -> `car=used` in the new look (before: the earlier phone form).
+- **Not brought:** field's customer consent link feature (Sparsh, 29 Dec: WhatsApp consent link, public consent page, step-1 lock) - Sharad chose UI only; admin keeps the OTP consent popup. Field's menu/dashboard/EMI/pop-up changes are not part of this.
+- **Removed:** 10 unused files in `src/components/add-lead-mobile/` (DickeyGauge, DocUploadCard, JourneyCard, LenderCard, OptionCards, PrefixedInput, ResultBox, ReviewSection, SubmitSuccess, VehicleSnapshot); old phone screens inside `AddLead.tsx` and the old lender page in `LinkLoanFinderStep.tsx` (never reached now); `partnerHeader` is required; the lender test passes it.
+- **Checked:** types 76 -> 73, lint not worse except 3 fast-refresh warnings in PartnerLenderCard, tests 191/193 (the same 2 bankSubcategories failures as clean staging), production build OK.
+
 ### 2026-12-29 - Add Lead: customer details no longer kept in browser storage (VAPT)
 
 - **Before:** while the first page of Add Lead was filled, the form (mobile, PAN, vehicle number, income) and the full PAN / RC answers were kept as plain text in `sessionStorage` (`unsaved_lead_new`, `unsaved_lead_used`).

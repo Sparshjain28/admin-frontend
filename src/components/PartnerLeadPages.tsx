@@ -1,10 +1,10 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Calculator, Check, CheckCircle2, Clock, FileText, LifeBuoy, ListChecks, Pencil } from 'lucide-react';
 import { ExtraTag } from '@/components/CustomerVerificationAside';
 import { StepProgress } from '@/components/VehicleVerificationCard';
 import tyre from '@/assets/home/alloy_wheel.webp';
-import { LenderLogo, lenderBrand } from '@/components/PartnerLenderCard';
+import { LenderLogo, useLenderColor } from '@/components/PartnerLenderCard';
 
 // Shared parts of the Add Lead steps on tablets and desktops, as in the Figma partner screens.
 // Display only: every save, check and lookup stays in AddLead.
@@ -29,17 +29,11 @@ export const PartnerPageHeader = ({ title, onBack, children }: { title: string; 
   </div>
 );
 
-/** Small line, title, status chip and progress strips at the top of a step's main card. */
-export const PartnerCardHeading = ({ eyebrow, title, chip, chipDone = true, step }: { eyebrow: string; title: string; chip: string; chipDone?: boolean; step: number }) => (
-  <div className="max-md:hidden">
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <p className="text-sm text-[#696A67]">{eyebrow}</p>
-        <h2 className="mt-1 text-[27px] leading-tight tracking-[-0.6px] text-[#191816]">{title}</h2>
-      </div>
-      <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${chipDone ? 'bg-[#DCF5E5] text-[#18744B]' : 'bg-[#FFF1E6] text-[#C2570C]'}`}>{chip}</span>
-    </div>
-    <StepProgress current={step} />
+/** Progress strips and status chip at the top of a step's main card. No title: the page title above names the step. */
+export const PartnerCardHeading = ({ chip, chipDone = true, step }: { chip: string; chipDone?: boolean; step: number }) => (
+  <div className="max-md:hidden flex items-center gap-4">
+    <StepProgress current={step} className="min-w-0 flex-1" />
+    <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${chipDone ? 'bg-[#DCF5E5] text-[#18744B]' : 'bg-[#FFF1E6] text-[#C2570C]'}`}>{chip}</span>
   </div>
 );
 
@@ -88,45 +82,103 @@ const Row = ({ label, value, extra = false }: { label: string; value: string; ex
   </div>
 );
 
-const scoreWord = (score: number) => (score >= 750 ? 'Excellent' : score >= 650 ? 'Good' : score >= 550 ? 'Fair' : 'Poor');
+// CIBIL bands shown on the dial and under the score.
+const SCORE_ZONES = [
+  { from: 300, to: 600, label: 'Bad', color: '#EF4444' },
+  { from: 600, to: 750, label: 'Good', color: '#F59E0B' },
+  { from: 750, to: 900, label: 'Very good', color: '#22C55E' },
+];
+const zoneOf = (score: number) => SCORE_ZONES.find(z => score < z.to) ?? SCORE_ZONES[SCORE_ZONES.length - 1];
 
-/** Dark CIBIL card: a 300–900 gauge of bars, filled up to the score, with a needle. */
+// Dial geometry: 300 at the lower left, 900 at the lower right (a 240 degree sweep, like a speedometer).
+const DIAL = { cx: 160, cy: 150, sweep: 240 };
+const angleOf = (value: number) => -DIAL.sweep / 2 + DIAL.sweep * Math.min(Math.max((value - 300) / 600, 0), 1);
+const dialPoint = (deg: number, r: number) => {
+  const a = (deg * Math.PI) / 180;
+  return { x: DIAL.cx + r * Math.sin(a), y: DIAL.cy - r * Math.cos(a) };
+};
+const dialArc = (from: number, to: number, r: number) => {
+  const a = dialPoint(angleOf(from), r), b = dialPoint(angleOf(to), r);
+  return `M ${a.x} ${a.y} A ${r} ${r} 0 ${angleOf(to) - angleOf(from) > 180 ? 1 : 0} 1 ${b.x} ${b.y}`;
+};
+
+/** Sweeps the needle from 300 to the score (with a small overshoot) and counts the digits up; then the needle keeps a light shake. */
+function useNeedleSweep(score: number) {
+  const [state, setState] = useState({ needle: 300, digits: 300, settled: false });
+  useEffect(() => {
+    if (score <= 0) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setState({ needle: score, digits: score, settled: true });
+      return;
+    }
+    const start = performance.now(), duration = 1600;
+    let frame = 0;
+    const tick = (now: number) => {
+      const t = Math.min((now - start) / duration, 1);
+      const back = 1 + 2.3 * Math.pow(t - 1, 3) + 1.3 * Math.pow(t - 1, 2);
+      const cubic = 1 - Math.pow(1 - t, 3);
+      setState({ needle: 300 + (score - 300) * back, digits: Math.round(300 + (score - 300) * cubic), settled: t === 1 });
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [score]);
+  return state;
+}
+
+/** Dark CIBIL card: a speedometer from 300 to 900 with Bad / Good / Very good bands, the score in the middle and a moving needle. */
 export const CibilScoreCard = ({ score, emptyText = 'CIBIL check not done' }: { score: number; emptyText?: string }) => {
-  const share = Math.min(Math.max((score - 300) / 600, 0), 1);
-  const cx = 150, cy = 150, bars = 56;
-  const at = (t: number, r: number) => {
-    const a = Math.PI * (1 - t);
-    return { x: cx + r * Math.cos(a), y: cy - r * Math.sin(a) };
-  };
-  const needleIn = at(share, 70), needleOut = at(share, 140), dot = at(share, 124);
+  const { needle, digits, settled } = useNeedleSweep(score);
+  const zone = zoneOf(score);
+  const needleDeg = Math.min(Math.max(angleOf(needle), -DIAL.sweep / 2 - 6), DIAL.sweep / 2 + 6);
+  const ticks = Array.from({ length: 25 }, (_, i) => 300 + i * 25);
+  const shownDigits = String(digits).padStart(3, '0').split('');
   return (
-    <section className="rounded-[28px] bg-gradient-to-br from-[#0F1E2B] to-[#234556] p-6 text-white">
+    // With a score the dial runs to the card's bottom edge (no bottom padding).
+    <section className={`overflow-hidden rounded-[28px] bg-gradient-to-br from-[#0F1E2B] to-[#234556] p-6 text-white ${score > 0 ? '!pb-0' : ''}`}>
       <h2 className="text-[22px] tracking-[-0.4px]">CIBIL score</h2>
       {score > 0 ? (
-        <>
-          <div className="relative mt-5 rounded-[20px] border border-white/60 px-3 pb-3 pt-4">
-            <svg viewBox="0 0 300 160" className="w-full" aria-hidden="true">
-              {Array.from({ length: bars }, (_, i) => {
-                const t = i / (bars - 1);
-                const a = at(t, 112), b = at(t, 140);
-                return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth="5" strokeLinecap="round" stroke={t <= share ? '#4FBDD8' : '#3B3634'} />;
-              })}
-              {Array.from({ length: 17 }, (_, i) => {
-                const t = i / 16, major = i % 4 === 0;
-                const a = at(t, major ? 90 : 95), b = at(t, 102);
-                return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} strokeWidth="1.5" stroke="rgba(255,255,255,0.55)" />;
-              })}
-              <line x1={needleIn.x} y1={needleIn.y} x2={needleOut.x} y2={needleOut.y} stroke="white" strokeWidth="3" strokeLinecap="round" />
-              <circle cx={dot.x} cy={dot.y} r="7" fill="#F0783C" stroke="white" strokeWidth="3" />
-            </svg>
-            <div className="absolute inset-x-0 bottom-4 text-center">
-              <p className="text-[46px] font-medium leading-none tracking-[-1px]">{score}</p>
-              <p className="mt-1 text-sm text-white/75">out of 900</p>
-            </div>
-          </div>
-          <div className="mt-2 flex justify-between px-4 font-mono text-sm text-white/80"><span>300</span><span>900</span></div>
-          <p className="mt-3 text-center text-sm font-medium text-white/85">{scoreWord(score)}</p>
-        </>
+        <svg viewBox="0 0 320 250" className="mx-auto mt-3 block w-full max-w-[400px]" role="img" aria-label={`CIBIL score ${score} out of 900, ${zone.label}, report by CRIF High Mark`}>
+          <defs>
+            {SCORE_ZONES.map(z => <path key={z.label} id={`cibil-zone-${z.from}`} d={dialArc(z.from, z.to, 141)} />)}
+          </defs>
+          <circle cx={DIAL.cx} cy={DIAL.cy} r="152" fill="#0B141C" opacity="0.55" />
+          {SCORE_ZONES.map(z => (
+            <path key={z.label} d={dialArc(z.from, z.to, 127)} fill="none" stroke={z.color} strokeWidth="9" opacity={z === zone ? 1 : 0.45} />
+          ))}
+          {SCORE_ZONES.map(z => (
+            <text key={z.label} fontSize="10" fontWeight="700" letterSpacing="1.5" fill={z.color}>
+              <textPath href={`#cibil-zone-${z.from}`} startOffset="50%" textAnchor="middle">{z.label.toUpperCase()}</textPath>
+            </text>
+          ))}
+          {ticks.map(v => {
+            const major = (v - 300) % 100 === 0, deg = angleOf(v);
+            const a = dialPoint(deg, major ? 110 : 115), b = dialPoint(deg, 121);
+            return <line key={v} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="white" strokeOpacity={major ? 0.9 : 0.45} strokeWidth={major ? 2.5 : 1.5} strokeLinecap="round" />;
+          })}
+          {ticks.filter(v => (v - 300) % 100 === 0).map(v => {
+            const p = dialPoint(angleOf(v), 96);
+            return <text key={v} x={p.x} y={p.y + 5} textAnchor="middle" fontSize="15" fontWeight="800" fill="white">{v}</text>;
+          })}
+          <circle cx={DIAL.cx} cy={DIAL.cy} r="78" fill="#EAF2F6" />
+          <text x={DIAL.cx} y="92" textAnchor="middle" fontSize="10" fontWeight="700" letterSpacing="2" fill="#5B6B7C">CIBIL</text>
+          {shownDigits.map((d, i) => (
+            <g key={i}>
+              <rect x={DIAL.cx - 40 + i * 27} y="99" width="24" height="32" rx="4" fill="#0B1218" />
+              <text x={DIAL.cx - 28 + i * 27} y="123" textAnchor="middle" fontSize="21" fontWeight="700" fontFamily="ui-monospace, monospace" fill="white">{d}</text>
+            </g>
+          ))}
+          <text x={DIAL.cx} y="178" textAnchor="middle" fontSize="11" fill="#5B6B7C">out of 900</text>
+          {/* Bureau badge at the bottom centre (the band name is on the ring and in the label). */}
+          <rect x={DIAL.cx - 42} y="185" width="84" height="30" rx="8" fill="white" />
+          <image href="/crif.png" x={DIAL.cx - 37} y="188" width="74" height="24" preserveAspectRatio="xMidYMid meet" />
+          <g transform={`rotate(${needleDeg} ${DIAL.cx} ${DIAL.cy})`}>
+            <g className={settled ? 'cibil-needle-shake' : undefined}>
+              <polygon points={`${DIAL.cx - 5},${DIAL.cy + 16} ${DIAL.cx + 5},${DIAL.cy + 16} ${DIAL.cx + 1.4},${DIAL.cy - 122} ${DIAL.cx - 1.4},${DIAL.cy - 122}`} fill="#F97316" />
+              <circle cx={DIAL.cx} cy={DIAL.cy} r="13" fill="#0B1E36" stroke="#F97316" strokeWidth="3" />
+            </g>
+          </g>
+        </svg>
       ) : (
         <p className="mt-4 rounded-[14px] bg-white/10 px-4 py-6 text-center text-sm text-white/75">{emptyText}</p>
       )}
@@ -160,7 +212,7 @@ export function CustomerLenderAside({ lender, onViewReport, onViewVehicle, onCha
   onViewVehicle: () => void;
   onChangeLender: () => void;
 }) {
-  const color = lender ? lenderBrand(lender.name).color : '#01BED9';
+  const color = useLenderColor(lender?.name, lender?.logoUrl) || '#01BED9';
   const facts = lender ? [
     { label: 'Loan amount', value: lender.loanAmount },
     { label: 'Interest rate', value: lender.roi },

@@ -2,7 +2,15 @@ import * as React from "react";
 
 const MOBILE_BREAKPOINT = 768;
 
+/**
+ * A page that picks laptop vs phone/tablet once at load (Add Lead) sets it here, so the layout
+ * and screen checks inside it keep that choice when the window is resized instead of switching
+ * the header alone. null everywhere else: the live width decides.
+ */
+export const DesktopLockContext = React.createContext<boolean | null>(null);
+
 export function useIsMobile() {
+  const desktopLock = React.useContext(DesktopLockContext);
   const [isMobile, setIsMobile] = React.useState<boolean | undefined>(undefined);
 
   React.useEffect(() => {
@@ -15,7 +23,7 @@ export function useIsMobile() {
     return () => mql.removeEventListener("change", onChange);
   }, []);
 
-  return !!isMobile;
+  return desktopLock === true ? false : !!isMobile;
 }
 
 const DESKTOP_QUERY = "(min-width: 1024px)";
@@ -24,6 +32,7 @@ const DESKTOP_QUERY = "(min-width: 1024px)";
 export const isDesktopScreen = () => window.matchMedia(DESKTOP_QUERY).matches;
 
 export function useIsDesktop() {
+  const desktopLock = React.useContext(DesktopLockContext);
   const [isDesktop, setIsDesktop] = React.useState(isDesktopScreen);
 
   React.useEffect(() => {
@@ -33,7 +42,7 @@ export function useIsDesktop() {
     return () => mql.removeEventListener("change", onChange);
   }, []);
 
-  return isDesktop;
+  return desktopLock ?? isDesktop;
 }
 
 const TABLET_QUERY = "(min-width: 768px) and (max-width: 1023px)";

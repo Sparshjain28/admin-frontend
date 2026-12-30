@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import React, { Suspense, lazy, useEffect, useState } from "react";
-import { isDesktopScreen, useIsDesktop, useIsTablet } from "@/hooks/use-mobile";
+import { DesktopLockContext, isDesktopScreen, useIsDesktop, useIsTablet } from "@/hooks/use-mobile";
 import { cleanupDigilocker } from "@/lib/digilockerCleanup";
 import { AuthProvider, useAuth, type AppUser } from "@/contexts/AuthContext";
 import { WEB_COOKIE_AUTH_ENABLED } from "@/lib/api";
@@ -173,18 +173,29 @@ const ADD_LEAD_FORM_PARAMS = ['case_type', 'car', 'leadId', 'reapply_lead_id', '
 // Desktop: a new lead starts on "Choose a loan product", then the form with the top bar.
 // Phones and tablets open the earlier form directly. New car keeps the earlier form everywhere.
 function AddLeadRoute() {
-  // Decided once, so turning a tablet does not swap the page and lose what was typed.
+  // Decided once, so turning a tablet does not swap the page and lose what was typed. The layout
+  // around the page follows the same choice (DesktopLockContext), so it never shows half of each.
   const [isDesktop] = useState(isDesktopScreen);
   const [searchParams] = useSearchParams();
-  if (isDesktop && !ADD_LEAD_FORM_PARAMS.some(name => searchParams.has(name))) {
+  const hasFormParams = ADD_LEAD_FORM_PARAMS.some(name => searchParams.has(name));
+  if (isDesktop && !hasFormParams) {
     return <ProtectedRoute bare><PartnerPageShell><ChooseLoanProduct /></PartnerPageShell></ProtectedRoute>;
   }
-  const showBefore = !isDesktop || searchParams.get('case_type') === 'new_car_purchase';
-  return showBefore ? (
-    <ProtectedRoute><AddLeadBefore /></ProtectedRoute>
-  ) : (
-    <ProtectedRoute bare><PartnerPageShell><AddLead /></PartnerPageShell></ProtectedRoute>
-  );
+  let page: React.ReactNode;
+  if (searchParams.get('case_type') === 'new_car_purchase') {
+    page = <ProtectedRoute><AddLeadBefore /></ProtectedRoute>;
+  } else if (isDesktop) {
+    page = <ProtectedRoute bare><PartnerPageShell><AddLead /></PartnerPageShell></ProtectedRoute>;
+  } else if (searchParams.get('car') !== 'used') {
+    // Phones and tablets: every other Add Lead link is the Used Car flow in its phone/tablet look
+    // ("car=used" marks the product; a new car draft switches itself to the new car link once it loads).
+    const params = new URLSearchParams(searchParams);
+    params.set('car', 'used');
+    page = <Navigate to={`/add-lead?${params}`} replace />;
+  } else {
+    page = <ProtectedRoute><AddLead compactLook /></ProtectedRoute>;
+  }
+  return <DesktopLockContext.Provider value={isDesktop}>{page}</DesktopLockContext.Provider>;
 }
 
 function RoleDashboardRedirect() {
