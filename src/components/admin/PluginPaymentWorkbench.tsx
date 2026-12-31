@@ -890,11 +890,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
             <button
               type="button"
               onClick={() => setBatchKeepRowMode(true)}
-              className={`w-full mb-2 py-1.5 px-3 rounded-lg border text-xs font-bold transition cursor-pointer ${
-                batchKeepRowMode
+              className={`w-full mb-2 py-1.5 px-3 rounded-lg border text-xs font-bold transition cursor-pointer ${batchKeepRowMode
                   ? 'bg-[#0d7489] text-white border-[#0d7489] shadow-xs'
                   : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-              }`}
+                }`}
             >
               Keep Each Request&apos;s Existing Mode (NEFT / RTGS)
             </button>
@@ -908,11 +907,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                   if (allowKeepExisting) setBatchKeepRowMode(false);
                   setTransferMode(mode);
                 }}
-                className={`py-2 px-3 rounded-lg border text-xs font-bold transition cursor-pointer ${
-                  (!allowKeepExisting || !batchKeepRowMode) && transferMode === mode
+                className={`py-2 px-3 rounded-lg border text-xs font-bold transition cursor-pointer ${(!allowKeepExisting || !batchKeepRowMode) && transferMode === mode
                     ? 'bg-[#0d7489] text-white border-[#0d7489] shadow-xs'
                     : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                }`}
+                  }`}
               >
                 {mode}
               </button>
@@ -1005,11 +1003,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
             </div>
 
             <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                isSessionVmOnline
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${isSessionVmOnline
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : 'bg-slate-100 text-slate-600 border-slate-200'
-              }`}
+                }`}
             >
               <Radio className={`w-3 h-3 ${isSessionVmOnline ? 'text-emerald-600' : 'text-slate-400'}`} />
               <span>{isSessionVmOnline ? 'VM Online' : 'VM Offline'}</span>
@@ -1069,11 +1066,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       key={mins}
                       type="button"
                       onClick={() => setSessionWindowPreset(mins)}
-                      className={`px-2 py-0.5 rounded-md font-bold transition cursor-pointer ${
-                        sessionWindowPreset === mins
+                      className={`px-2 py-0.5 rounded-md font-bold transition cursor-pointer ${sessionWindowPreset === mins
                           ? 'bg-[#0d7489] text-white'
                           : 'text-slate-600 hover:bg-slate-100'
-                      }`}
+                        }`}
                     >
                       {mins}m
                     </button>
@@ -1081,11 +1077,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                   <button
                     type="button"
                     onClick={() => setSessionWindowPreset('custom')}
-                    className={`px-2 py-0.5 rounded-md font-bold transition cursor-pointer ${
-                      sessionWindowPreset === 'custom'
+                    className={`px-2 py-0.5 rounded-md font-bold transition cursor-pointer ${sessionWindowPreset === 'custom'
                         ? 'bg-[#0d7489] text-white'
                         : 'text-slate-600 hover:bg-slate-100'
-                    }`}
+                      }`}
                   >
                     Custom
                   </button>
@@ -1178,27 +1173,24 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
               <button
                 type="button"
                 onClick={() => { setViewFilter('pending'); setSelectedItems([]); }}
-                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-                  viewFilter === 'pending' ? 'bg-[#0d7489] text-white' : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${viewFilter === 'pending' ? 'bg-[#0d7489] text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 Pending ({viewFilter === 'pending' ? readyRequests.length : Math.max(0, rawPayments.filter((p: any) => (p.status === 'accountant_approval' || p.status === 'admin_approval' || p.status === 'verified') && String(p.plugin_job_status || '').toUpperCase() !== 'SUBMITTED').length)})
               </button>
               <button
                 type="button"
                 onClick={() => { setViewFilter('submitted'); setSelectedItems([]); }}
-                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-                  viewFilter === 'submitted' ? 'bg-[#0d7489] text-white' : 'text-slate-600 hover:text-slate-900'
-                }`}
+                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${viewFilter === 'submitted' ? 'bg-[#0d7489] text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
               >
                 Submitted ({submittedCount})
               </button>
               <button
                 type="button"
                 onClick={() => { setViewFilter('approved_payment'); setSelectedItems([]); }}
-                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-                  viewFilter === 'approved_payment' ? 'bg-emerald-700 text-white' : 'text-emerald-700 hover:bg-emerald-50'
-                }`}
+                className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${viewFilter === 'approved_payment' ? 'bg-emerald-700 text-white' : 'text-emerald-700 hover:bg-emerald-50'
+                  }`}
               >
                 Approved Payment ({approvedPaymentCount})
               </button>
@@ -1282,11 +1274,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                 return (
                   <span
                     key={qItem.id}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                      qStatus === 'PROCESSING'
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${qStatus === 'PROCESSING'
                         ? 'bg-blue-100 text-blue-900 border-blue-300'
                         : 'bg-white text-amber-900 border-amber-300'
-                    }`}
+                      }`}
                   >
                     {qStatus === 'PROCESSING' ? `NOW: ${qReqCode}` : `#${qPos} ${qReqCode}`}
                   </span>
@@ -1329,15 +1320,15 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       {viewFilter === 'approved_payment'
                         ? 'No requests synced fully via Plugin Payment yet'
                         : viewFilter === 'submitted'
-                        ? 'No payments submitted via YES Tally Plugin yet'
-                        : 'No Accountant-verified requests waiting for plugin payout'}
+                          ? 'No payments submitted via YES Tally Plugin yet'
+                          : 'No Accountant-verified requests waiting for plugin payout'}
                     </p>
                     <p className="text-[11px] mt-0.5">
                       {viewFilter === 'approved_payment'
                         ? 'Requests submitted and synced completely through the YES Bank Tally Plugin will appear here.'
                         : viewFilter === 'submitted'
-                        ? 'Payments submitted in Tally Ad-hoc Voucher will appear here.'
-                        : 'Requests approved by Accountant will appear here ready for YES Tally Plugin.'}
+                          ? 'Payments submitted in Tally Ad-hoc Voucher will appear here.'
+                          : 'Requests approved by Accountant will appear here ready for YES Tally Plugin.'}
                     </p>
                   </td>
                 </tr>
@@ -1491,11 +1482,10 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                             type="button"
                             disabled={!isSessionConnected || isAgentStopped || isBusy}
                             onClick={() => openPluginSyncModal(p)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-bold text-xs shadow-2xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                              isSessionConnected && !isAgentStopped && !isBusy
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-bold text-xs shadow-2xs transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${isSessionConnected && !isAgentStopped && !isBusy
                                 ? 'bg-[#0d7489] hover:bg-[#0b6375] text-white'
                                 : 'bg-slate-100 text-slate-500 border border-slate-200'
-                            }`}
+                              }`}
                           >
                             <Zap className="w-3.5 h-3.5" />
                             <span>{jobStatus === 'FAILED' ? 'Retry' : 'Sync'}</span>
