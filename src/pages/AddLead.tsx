@@ -32,6 +32,7 @@ import DriveButton from '@/components/add-lead-mobile/DriveButton';
 import StillNeeded from '@/components/add-lead-mobile/StillNeeded';
 import { CustomerLenderAside, LeadSubmittedReceipt, LeadSummaryAside, PartnerCardHeading, PartnerFooter, PartnerNotice, PartnerPageHeader, PartnerSaveDraftContext, partnerFloatBar } from '@/components/PartnerLeadPages';
 import { clearUnsavedLead, leadKindOf, readUnsavedLead, startFreshIfNewMark, writeUnsavedLead } from '@/lib/unsavedLead';
+import { isCvCase } from '@/lib/cv/rules';
 
 const inputClass = "w-full px-4 py-3.5 text-sm font-medium rounded-[16px] border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#3B82F6]/20 focus:border-[#3B82F6] transition-all shadow-2xs";
 const selectClass = "w-full px-4 py-3.5 text-sm font-medium rounded-[16px] border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] appearance-none focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#3B82F6]/20 focus:border-[#3B82F6] transition-all shadow-2xs pr-10 cursor-pointer";
@@ -802,6 +803,14 @@ function AddLeadWizard({ onStartNew, compactLook }: { onStartNew: () => void; co
   const loadId = leadId || reapplyLeadId;
   // Loan Ops create leads for a member of their team: picking that sourcing member is required.
   const isLoanOps = user?.role === 'loan_operations';
+  // Links to a saved lead do not name its product: a commercial vehicle one opens in its own flow.
+  const openCvLead = (caseType: unknown) => {
+    if (!isCvCase(caseType)) return false;
+    const params = new URLSearchParams(searchParams);
+    params.set('car', 'cv');
+    navigate(`/add-lead?${params}`, { replace: true });
+    return true;
+  };
   const initialStep = parseInt(searchParams.get('step') || '1');
   const isReapplyMode = !!reapplyLeadId || searchParams.get('reapply_loan') === 'true';
   const [step, setStep] = useState((loadId || isReapplyMode) ? initialStep : 1);
@@ -861,6 +870,7 @@ function AddLeadWizard({ onStartNew, compactLook }: { onStartNew: () => void; co
             setDraftLoaded(true);
             return;
           }
+          if (openCvLead(loanData.case_type)) return;
           reapplyLoanIdRef.current = loanData.id ?? reapplyLoanIdRef.current;
           // Fetch existing documents for the loan and prefill them as File objects (prefilled images)
           const docTypeMap: { [key: string]: string } = {
@@ -1057,6 +1067,7 @@ function AddLeadWizard({ onStartNew, compactLook }: { onStartNew: () => void; co
         .then(res => res.json().catch(() => ({})).then(body => (res.ok ? body : { error: true })))
         .then(data => {
           if (data.error) setDraftLoadFailed(true);
+          if (!data.error && openCvLead(data.case_type)) return;
           if (!data.error) {
             let stageData = null;
             if (data.stage_data) {

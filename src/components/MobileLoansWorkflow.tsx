@@ -19,6 +19,7 @@ import {
   Car,
   ShieldCheck,
   Menu,
+  Truck,
 } from "lucide-react";
 import { resolveImageUrl } from "@/lib/api";
 
@@ -55,6 +56,12 @@ export default function MobileLoansWorkflow() {
       icon: <Car size={20} className="text-sky-600" />,
       bg: "bg-sky-50",
     },
+    {
+      id: "commercial_vehicle",
+      name: "Commercial Vehicle Loan",
+      icon: <Truck size={20} className="text-rose-700" />,
+      bg: "bg-rose-50",
+    },
   ];
 
   return (
@@ -90,6 +97,8 @@ export default function MobileLoansWorkflow() {
                   setView("lenders");
                 } else if (cat.id === "new_car") {
                   navigate("/add-lead?case_type=new_car_purchase");
+                } else if (cat.id === "commercial_vehicle") {
+                  navigate("/add-lead?car=cv", { state: { from: "/loans", newLead: Date.now() } });
                 } else {
                   toast.info(`${cat.name} details feature coming soon!`);
                 }

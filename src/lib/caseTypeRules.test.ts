@@ -99,3 +99,11 @@ describe('newCarName', () => {
     expect(name('MARUTI', 'IGNIS', 'ZETA', 'Used Car-purchase')).toBeNull();
   });
 });
+
+describe('commercial vehicle case types', () => {
+  it.each([
+    ['cv_purchase', 'Commercial Vehicle (Purchase)'],
+    ['cv_refinance', 'Commercial Vehicle (Refinance)'],
+    ['Commercial Vehicle-Purchase', 'Commercial Vehicle (Purchase)'],
+  ])('%s is %s', (saved, shown) => expect(caseTypeName(saved)).toBe(shown));
+});

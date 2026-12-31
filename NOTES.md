@@ -5,6 +5,30 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-31 - Commercial Vehicle form: made simple for a new person, and checked with the real backend code
+
+- **Why:** a new employee must be able to fill a CV case by asking the customer simple questions.
+- **What:** each question has the words to say, in Hinglish, under it. Step 1 opens one part at a time (vehicle, customer, customer's work, guarantor). A "Still needed before you go on" list names whose answer is missing. City and state come from the pincode, the vehicle value comes after the kilometres, the guarantor's address can be copied, the credit report has a short summary in plain words, and expired papers and challans are shown.
+- **When a service does not answer:** the form says so and offers Try again or Go on without it; the missing answer goes to our team as a review point. A report of another PAN, or one older than 90 days, is not used.
+- **Fixed:** a private car could go past step 1 while its RC was loading; another PAN kept the first person's address; the vehicle value was not asked for when Next was pressed with Enter or from a draft.
+- **Changed rule:** the guarantor's email is now optional.
+- **Files:** `src/pages/cv/`, `src/lib/cv/`.
+- **Verify:** 43 CV tests pass; 237 of 239 in all, the same 2 `bankSubcategories` tests fail as before; type errors 73 as before; production build OK. In a browser: Purchase and Refinance from start to submit, draft reopened, each service failing, a report of another person, an upload cut halfway (one application, all files saved).
+- **Not checked:** real PAN, OTP SMS, WhatsApp, credit report and valuation answers (this computer has no keys for them), a real RC answer (no paid lookup was made), the live database, a real login. The backend was the real code on a throwaway local database; the outside services were stand-ins that also answered with errors.
+- **Pending:** goes to `staging` with this commit, not to `main`. Deploy App-backend first (this form needs its new answers).
+
+### 2026-12-31 - Commercial Vehicle Loan: full Add Lead flow
+
+- **What:** Commercial vehicle opens its own form (`/add-lead?car=cv`) instead of "coming soon": used vehicle with an RC, Purchase or Refinance, one applicant and one guarantor. Steps: lead, contact and vehicle, profile, credit reports (one for each person), lenders, documents, review.
+- **Rules:** an applicant in a rented house needs a guarantor with an own house in the same city. No credit history is not a failure. Lenders show "Manual review", with no amount, rate or approval, because no CV lender rules exist yet. A missing value or report is listed as a review reason.
+- **Business and usage list:** `src/lib/cv/businessUsageMaster.json` (V1.1, as given). Rules without screens: `src/lib/cv/rules.ts`.
+- **Drafts and Apply again:** a link to a saved CV lead that does not name the product is sent to the CV form, so it is not opened as Used Car.
+- **Loan page:** Vehicle Info shows a Commercial Vehicle card (guarantor, profile, use, deal and margin, running loan, review reasons). A CV never takes another product's rate.
+- **Files:** `src/pages/cv/`, `src/lib/cv/`, `src/pages/LoanDetail/CvLoanDetails.tsx` (new); `App.tsx`, `AddLead.tsx`, `ChooseLoanProduct.tsx`, `LoanSelection.tsx`, `LoanDetail.tsx`, `VehicleTab.tsx`, `MobileDashboard.tsx`, `MobileLoansWorkflow.tsx`, `rides.ts`, `caseTypeRules.ts`, `unsavedLead.ts`; `PartnerLeadPages.tsx` (the success card was cut off on a phone).
+- **Verify:** 38 new tests pass; the 2 failing `bankSubcategories` tests and the 73 type errors are the same as before; production build OK. In a browser at laptop and phone size: Purchase, Refinance and Apply again up to submit, draft after a refresh, a failed upload, a double click on Submit (one application).
+- **Not checked:** the real backend, a real login, real PAN / RC / bureau / valuation answers. Everything was tried against a fake local backend with made-up details.
+- **Pending:** goes to `staging` with this commit, not to `main`. Deploy App-backend first: the older backend offers used car lenders for a commercial vehicle. Turn on CV/CE Purchase / Refinance for each lender and its branches, or the lender step stays empty. Product team to give: lender rules, final document list, chassis/body valuation, ranking, CV payout rates.
+
 ### 2026-12-30 - Used Car Add Lead: same look as field staging on laptop, tablet and phone (UI only)
 
 - **What:** the Used Car Add Lead screens now match field staging (commit 70cba68): phone/tablet look for steps 1-7 with the road bar, laptop step layouts, credit report filters and month-by-month grid, CIBIL dial, lender colours from logos, View charges popup in the lender's colour, not-eligible card with remarks + Continue.

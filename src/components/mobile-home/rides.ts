@@ -18,7 +18,7 @@ export type RideType = {
 export const RIDE_TYPES: RideType[] = [
   { title: "New Car", tagline: "Drive your dream car", color: "#23B8B6", art: newCarArt },
   { title: "Used Car", tagline: "Buy it pre-owned", color: "#F38560", art: usedCarArt },
-  { title: "Commercial Vehicle", tagline: "Grow your business", color: "#8D3B47", art: commercialArt, comingSoon: true },
+  { title: "Commercial Vehicle", tagline: "Grow your business", color: "#8D3B47", art: commercialArt },
   { title: "Tractor", tagline: "Power your farm", color: "#5DAE6B", art: tractorArt, comingSoon: true },
   { title: "Construction Eqp.", tagline: "Build bigger", color: "#F0B442", art: constructionArt, comingSoon: true },
 ];

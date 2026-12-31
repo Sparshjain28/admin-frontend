@@ -5,6 +5,8 @@ import { Card, Field, renderChallanDetails, getVehicleAge, getTentativeValue, Sh
 import { api, API_URL, getAuthHeaders } from '@/lib/api';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
+import { isCvCase } from '@/lib/cv/rules';
+import CvLoanDetails from './CvLoanDetails';
 
 interface VehicleTabProps extends SharedTabProps {
   idvData: any;
@@ -167,6 +169,7 @@ export default function VehicleTab({ loan, idvData }: VehicleTabProps) {
 
   return (
     <div className="space-y-4">
+      {isCvCase(l.case_type) && l.stage_data?.cv && <CvLoanDetails cv={l.stage_data.cv} />}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Vehicle Details */}
         <Card title="Vehicle Details" icon={<Car size={16} />} iconBg="bg-[#0024A2]/10" iconColor="text-[#0024A2]" accent="border-[#0024A2]/20">

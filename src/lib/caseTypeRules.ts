@@ -122,6 +122,9 @@ export function usedCarCaseOptions(panName: string, rc: RcInfo, financeStatus?: 
  */
 export function caseTypeLabel(caseType: unknown): { product: string; plan: string } {
   const text = String(caseType ?? '').replace(/_/g, ' ').trim();
+  // Commercial vehicle: "cv_purchase" on a lead, "Commercial Vehicle-Purchase" on a loan.
+  const cv = text.match(/^(?:cv(?![ /]*ce\b)|commercial vehicle)\b(?: loan)?[\s-]*(.*)$/i);
+  if (cv) return { product: 'Commercial Vehicle', plan: cv[1] };
   const match = text.match(/^(new car|used car|two[ -]wheeler)(?: loan)?[\s-]*(.*)$/i);
   return match ? { product: match[1], plan: match[2] } : { product: 'Used Car', plan: text };
 }
@@ -137,7 +140,7 @@ export function caseTypeName(caseType: unknown): string {
   const saved = String(caseType ?? '').trim();
   if (!saved) return '—';
   const { product, plan } = caseTypeLabel(saved);
-  const namesProduct = /^(new|used)[ _]car|^two[ _-]wheeler/i.test(saved);
+  const namesProduct = product === 'Commercial Vehicle' || /^(new|used)[ _]car|^two[ _-]wheeler/i.test(saved);
   if (!namesProduct && !/^(purchase|re-?finance|bt|top[ _-]?up|balance transfer)\b/i.test(plan)) return saved;
   const productName = product.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
   const planName = PLAN_NAMES[plan.toLowerCase().replace(/[^a-z]/g, '')] || `${plan.charAt(0).toUpperCase()}${plan.slice(1)}`;

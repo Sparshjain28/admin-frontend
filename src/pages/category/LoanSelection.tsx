@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import commercialArt from "@/assets/home/card_commercial.webp";
 
 export default function LoanSelection() {
   const categories = useMemo(
@@ -30,6 +31,14 @@ export default function LoanSelection() {
             image: "/loan-card-images/subcategories/life-insurance 1 (2).png",
             bgColor: "bg-[#FAF8EB]",
             path: "/add-lead?case_type=new_car_purchase",
+          },
+          {
+            id: 17,
+            name: "Commercial Vehicle Loan",
+            description: "Purchase or refinance of a used commercial vehicle.",
+            image: commercialArt,
+            bgColor: "bg-[#F6E9EB]",
+            path: "/add-lead?car=cv",
           },
         ],
       },

@@ -55,6 +55,7 @@ const HOME_RIDES: RideType[] = [
 // chosen; Used Car opens the Used Car Loan page (Add New Lead + lenders), which /loans shows when
 // opened with state { view: "lenders" }, tablets included.
 const NEW_CAR_LINK = "/add-lead?case_type=new_car_purchase";
+const CV_LINK = "/add-lead?car=cv";
 
 // Sonner's top offset (16px under 600px wide, else 32px) and the plate's height (smaller on phones,
 // index.css): the "coming soon" plate stops just above the "Pick a ride" heading.
@@ -264,6 +265,7 @@ export default function MobileDashboard({ layout = "phone" }: { layout?: "phone"
   const openRide = (ride: RideType) => {
     if (ride.title === "New Car") navigate(NEW_CAR_LINK, { state: { from: "/dashboard", newLead: Date.now() } });
     else if (ride.title === "Used Car") navigate("/loans", { state: { from: "/dashboard", view: "lenders" } });
+    else if (ride.title === "Commercial Vehicle") navigate(CV_LINK, { state: { from: "/dashboard", newLead: Date.now() } });
     else openLoans();
   };
 

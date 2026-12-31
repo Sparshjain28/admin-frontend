@@ -1,0 +1,1036 @@
+{
+  "version": "1.1",
+  "scope": "Individual applicant + mandatory guarantor; RC-registered used CV purchase/refinance. No automatic extension to special/unsupported classes.",
+  "usage_label_by_case": {
+    "PURCHASE": "Proposed vehicle usage",
+    "REFINANCE": "Current vehicle usage"
+  },
+  "usage_mode_options": [
+    {
+      "id": "CAPTIVE",
+      "label": "Own business / farm operations"
+    },
+    {
+      "id": "FOR_HIRE",
+      "label": "Transport or service for hire / contract"
+    },
+    {
+      "id": "PASSENGER",
+      "label": "Passenger fare / contract service"
+    },
+    {
+      "id": "RENTAL",
+      "label": "Rental / leasing to another operator"
+    },
+    {
+      "id": "MIXED",
+      "label": "Mixed use / both"
+    }
+  ],
+  "rules": [
+    "Show business type and filtered primary usage on Screen 3 for business owners; prefill category where clear for transport/farmer/driver and allow correction. Do not force running drivers into business-owner fields.",
+    "Reset usage when business type changes; no cross-category ID mismatch. On refinance label Current vehicle usage.",
+    "Other requires description. Vehicle body examples are helper labels only; actual class and body come from RC. Incompatible or unsupported use or class routes to review, not automatic approval or rejection.",
+    "coverage_review is an internal configuration review flag, not an eligibility result. Always check policy product coverage; passenger/taxi, three-wheelers, CE, special-use, hazardous cargo, lease/rental and other unsupported classes must be product-routed or reviewed.",
+    "Ask usage mode only when unclear; default captive for declared own-business use and ask confirmation if inference is uncertain. Store explicit mode or null; never derive as verified from sector alone.",
+    "Passenger use and rental/contract are captured for routing, not new product activation."
+  ],
+  "counts": {
+    "business_types_including_other": 26,
+    "specific_usage_options": 104,
+    "other_usage_options": 26,
+    "total_usage_records": 130
+  },
+  "business_types": [
+    {
+      "business_type_id": "RETAIL_FMCG",
+      "label": "Retail / Kirana / FMCG / Wholesale",
+      "usages": [
+        {
+          "usage_id": "RETAIL_FMCG.SHOP_RESTOCK",
+          "label": "Shop and stock replenishment (loader / mini-truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "RETAIL_FMCG.DISTRIBUTION",
+          "label": "Distributor-to-retailer supply (pickup / cargo van)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "RETAIL_FMCG.HOME_DELIVERY",
+          "label": "Customer home delivery (delivery van)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "RETAIL_FMCG.GENERAL_GOODS",
+          "label": "General wholesale goods movement (cargo truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "RETAIL_FMCG.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "COURIER_ECOM",
+      "label": "Courier / E-commerce / Quick Commerce",
+      "usages": [
+        {
+          "usage_id": "COURIER_ECOM.LAST_MILE",
+          "label": "Last-mile parcel delivery (delivery van / loader)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "COURIER_ECOM.HUB_SPOKE",
+          "label": "Hub-to-hub parcel movement (closed-body truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "COURIER_ECOM.REVERSE_LOGISTICS",
+          "label": "Returns and reverse logistics",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "COURIER_ECOM.WAREHOUSE_DELIVERY",
+          "label": "Warehouse-to-store delivery",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "COURIER_ECOM.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "FREIGHT_LOGISTICS",
+      "label": "Transport / Logistics / Packers & Movers",
+      "usages": [
+        {
+          "usage_id": "FREIGHT_LOGISTICS.MARKET_LOAD",
+          "label": "Local or market-load freight (pickup / truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "FREIGHT_LOGISTICS.LONG_HAUL",
+          "label": "Intercity goods haulage (cargo truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "FREIGHT_LOGISTICS.CONTAINER",
+          "label": "Container / port movement (tractor-trailer)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "FREIGHT_LOGISTICS.HOUSEHOLD_MOVE",
+          "label": "Household or office relocation (closed-body truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "FREIGHT_LOGISTICS.HEAVY_HAUL",
+          "label": "Machinery / oversized cargo (flatbed / trailer)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "FREIGHT_LOGISTICS.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "AGRI_MANDI",
+      "label": "Agriculture / Mandi / Agri-inputs",
+      "usages": [
+        {
+          "usage_id": "AGRI_MANDI.PRODUCE",
+          "label": "Fruit, vegetable and farm produce transport (pickup / truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "AGRI_MANDI.GRAIN",
+          "label": "Foodgrain / pulses / mandi stock transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "AGRI_MANDI.INPUTS",
+          "label": "Seed, fertilizer and farm-input distribution",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "AGRI_MANDI.FEED_FODDER",
+          "label": "Animal feed or fodder transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "AGRI_MANDI.FARM_SUPPLY",
+          "label": "Own farm materials or equipment movement",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "AGRI_MANDI.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "DAIRY",
+      "label": "Dairy / Milk & Milk Products",
+      "usages": [
+        {
+          "usage_id": "DAIRY.MILK_COLLECTION",
+          "label": "Milk collection from farms / villages (milk-can vehicle)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "DAIRY.BULK_MILK",
+          "label": "Bulk milk transport (milk tanker)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "DAIRY.DAIRY_DISTRIBUTION",
+          "label": "Milk and dairy-product delivery (insulated van / reefer)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "DAIRY.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "POULTRY_LIVESTOCK",
+      "label": "Poultry / Livestock / Animal Feed",
+      "usages": [
+        {
+          "usage_id": "POULTRY_LIVESTOCK.LIVE_BIRDS",
+          "label": "Live poultry movement (ventilated carrier)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "POULTRY_LIVESTOCK.EGG_DELIVERY",
+          "label": "Egg collection and distribution",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "POULTRY_LIVESTOCK.LIVESTOCK",
+          "label": "Livestock movement (suitable animal carrier)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "POULTRY_LIVESTOCK.FEED",
+          "label": "Poultry / cattle feed distribution",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "POULTRY_LIVESTOCK.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "FISH_MEAT",
+      "label": "Fishery / Meat / Frozen Food",
+      "usages": [
+        {
+          "usage_id": "FISH_MEAT.FISH",
+          "label": "Fish / seafood transport (insulated carrier)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "FISH_MEAT.MEAT",
+          "label": "Meat supply (refrigerated van)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "FISH_MEAT.FROZEN",
+          "label": "Frozen or chilled goods distribution (reefer)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "FISH_MEAT.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "FOOD_HOSPITALITY",
+      "label": "Food Processing / Bakery / Restaurant / Catering",
+      "usages": [
+        {
+          "usage_id": "FOOD_HOSPITALITY.RAW_FOOD",
+          "label": "Raw food ingredient collection",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "FOOD_HOSPITALITY.PACKAGED_FOOD",
+          "label": "Processed food / bakery supply",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "FOOD_HOSPITALITY.CATERING",
+          "label": "Catering materials and prepared food transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "FOOD_HOSPITALITY.KITCHEN_SUPPLY",
+          "label": "Restaurant / hotel kitchen supply",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "FOOD_HOSPITALITY.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "WATER_BEVERAGE",
+      "label": "Packaged Water / Beverages / Ice",
+      "usages": [
+        {
+          "usage_id": "WATER_BEVERAGE.WATER_BOTTLE",
+          "label": "Water jar / carton distribution (pickup)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "WATER_BEVERAGE.BEVERAGE",
+          "label": "Soft-drink / beverage crate distribution",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "WATER_BEVERAGE.ICE",
+          "label": "Ice delivery (insulated carrier)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "WATER_BEVERAGE.BULK_WATER",
+          "label": "Bulk drinking-water delivery (water tanker)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "WATER_BEVERAGE.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "PHARMA",
+      "label": "Pharma / Medical Supplies / Diagnostics",
+      "usages": [
+        {
+          "usage_id": "PHARMA.DRUG_DELIVERY",
+          "label": "Medicine and medical consumable delivery (van)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "PHARMA.COLD_MED",
+          "label": "Temperature-controlled medical supply transport (reefer)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "PHARMA.LAB_LOGISTICS",
+          "label": "Samples / diagnostic supply logistics",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "PHARMA.EQUIPMENT",
+          "label": "Medical equipment distribution",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "PHARMA.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "TEXTILE",
+      "label": "Textile / Garments / Footwear / Leather",
+      "usages": [
+        {
+          "usage_id": "TEXTILE.RAW_TEXTILE",
+          "label": "Fabric / yarn / raw material movement",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "TEXTILE.JOB_WORK",
+          "label": "Factory-to-job-worker goods movement",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "TEXTILE.GARMENT",
+          "label": "Finished apparel / footwear distribution",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "TEXTILE.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "DURABLES",
+      "label": "Furniture / Appliances / Electronics",
+      "usages": [
+        {
+          "usage_id": "DURABLES.FURNITURE",
+          "label": "Furniture and mattress delivery (closed-body truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "DURABLES.APPLIANCE",
+          "label": "Home appliance / white-goods delivery",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "DURABLES.ELECTRONICS",
+          "label": "Electrical / electronics stock distribution",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "DURABLES.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "AUTO",
+      "label": "Automobile / Auto Parts / Garage",
+      "usages": [
+        {
+          "usage_id": "AUTO.PARTS",
+          "label": "Spare parts and tyre delivery",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "AUTO.CAR_CARRIER",
+          "label": "Vehicle / two-wheeler carrier (trailer)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "AUTO.RECOVERY",
+          "label": "Breakdown recovery / towing van",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "AUTO.WORKSHOP",
+          "label": "Mobile automotive service workshop",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "AUTO.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "INDUSTRY",
+      "label": "Manufacturing / Industrial / Engineering",
+      "usages": [
+        {
+          "usage_id": "INDUSTRY.RAW_MATERIAL",
+          "label": "Raw materials movement (cargo truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "INDUSTRY.FINISHED",
+          "label": "Finished goods distribution (container / truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "INDUSTRY.MACHINERY",
+          "label": "Plant equipment / machinery movement (flatbed)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "INDUSTRY.FACTORY_SUPPLY",
+          "label": "Factory-to-warehouse or vendor supplies",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "INDUSTRY.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "BUILD_MATERIAL",
+      "label": "Building Material / Cement / Hardware / Timber",
+      "usages": [
+        {
+          "usage_id": "BUILD_MATERIAL.CEMENT",
+          "label": "Cement / bagged material distribution (cargo truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "BUILD_MATERIAL.BRICK_STONE",
+          "label": "Brick, block, tile and stone transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "BUILD_MATERIAL.STEEL_TIMBER",
+          "label": "Steel, pipes, timber and construction stock (flatbed)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "BUILD_MATERIAL.SAND_AGGREGATE",
+          "label": "Sand / aggregate movement (tipper)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "BUILD_MATERIAL.HARDWARE",
+          "label": "Paint, hardware and sanitaryware delivery",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "BUILD_MATERIAL.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "CONSTRUCTION_RMC",
+      "label": "Construction / Civil Contractor / RMC",
+      "usages": [
+        {
+          "usage_id": "CONSTRUCTION_RMC.SITE_MATERIAL",
+          "label": "Project site material supply (pickup / truck)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "CONSTRUCTION_RMC.EARTH_DEBRIS",
+          "label": "Earthwork / debris movement (tipper / dumper)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "CONSTRUCTION_RMC.RMC",
+          "label": "Ready-mix concrete transport (transit mixer)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "CONSTRUCTION_RMC.BULK_CEMENT",
+          "label": "Bulk cement movement (bulker)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "CONSTRUCTION_RMC.EQUIPMENT_SITE",
+          "label": "Site machinery transportation (flatbed / low-bed trailer)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "CONSTRUCTION_RMC.CREW",
+          "label": "Crew and tool movement (crew van)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "CONSTRUCTION_RMC.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "MINING",
+      "label": "Mining / Quarry / Crusher / Marble",
+      "usages": [
+        {
+          "usage_id": "MINING.MINERAL_HAUL",
+          "label": "Ore / mineral / stone haulage (tipper)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "MINING.CRUSHER",
+          "label": "Crusher aggregate / quarry stock transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "MINING.MARBLE",
+          "label": "Marble slab / block transport (flatbed)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "MINING.MINE_SUPPORT",
+          "label": "Mine-site water or service support (tanker / van)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "MINING.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "WASTE_UTILITY",
+      "label": "Water Supply / Sanitation / Municipal Contractor",
+      "usages": [
+        {
+          "usage_id": "WASTE_UTILITY.WATER_TANKER",
+          "label": "Water tanker supply",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "WASTE_UTILITY.GARBAGE",
+          "label": "Waste collection (garbage tipper / compactor)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "WASTE_UTILITY.SCRAP",
+          "label": "Scrap / recyclable material transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "WASTE_UTILITY.SEWER",
+          "label": "Drain / sewer servicing (suction vehicle)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "WASTE_UTILITY.SWEEP",
+          "label": "Street cleaning (sweeper vehicle)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "WASTE_UTILITY.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "FUEL_GAS",
+      "label": "Gas Agency / Fuel / Chemicals",
+      "usages": [
+        {
+          "usage_id": "FUEL_GAS.CYLINDER",
+          "label": "LPG / industrial cylinder distribution (approved carrier)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "FUEL_GAS.FUEL",
+          "label": "Fuel / oil transport (tanker)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "FUEL_GAS.CHEMICAL",
+          "label": "Chemical / industrial liquid movement (approved tanker)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "FUEL_GAS.LUBE",
+          "label": "Lubricant / packaged oil supply",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "FUEL_GAS.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "COLDCHAIN",
+      "label": "Cold Chain / Warehousing / Distribution",
+      "usages": [
+        {
+          "usage_id": "COLDCHAIN.REEFER",
+          "label": "Refrigerated multi-customer freight (reefer)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "COLDCHAIN.INSULATED",
+          "label": "Insulated goods delivery",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "COLDCHAIN.WAREHOUSE",
+          "label": "Warehouse-to-distribution-point movement",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "COLDCHAIN.CROSS_DOCK",
+          "label": "Cross-dock / scheduled stock transfers",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "COLDCHAIN.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "PASSENGER",
+      "label": "Passenger Transport / School / Staff / Tourism",
+      "usages": [
+        {
+          "usage_id": "PASSENGER.SCHOOL",
+          "label": "School student transport (school van / bus)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "PASSENGER.STAFF",
+          "label": "Employee / worker shuttle (staff bus / van)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "PASSENGER.TOUR",
+          "label": "Tourist / hotel / tour operator transport (traveller / coach)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "PASSENGER.LOCAL",
+          "label": "Local shared passenger service (passenger van)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "PASSENGER.INTERCITY",
+          "label": "Intercity passenger service (bus / coach)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "PASSENGER.TAXI",
+          "label": "Commercial taxi / airport transfer",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "PASSENGER.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "HEALTHCARE",
+      "label": "Healthcare / Ambulance / Mobile Medical Service",
+      "usages": [
+        {
+          "usage_id": "HEALTHCARE.AMBULANCE",
+          "label": "Patient transport / ambulance service",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "HEALTHCARE.MOBILE_CLINIC",
+          "label": "Mobile clinic or medical unit",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "HEALTHCARE.MOBILE_LAB",
+          "label": "Mobile diagnostic / testing van",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "HEALTHCARE.MEDICAL_STAFF",
+          "label": "Medical staff transport",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "HEALTHCARE.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "FIELD_SERVICE",
+      "label": "Field Services / Telecom / Electrical / Maintenance",
+      "usages": [
+        {
+          "usage_id": "FIELD_SERVICE.FIELD_CREW",
+          "label": "Technician / crew and tools movement (crew van)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "FIELD_SERVICE.SITE_SERVICE",
+          "label": "On-site equipment repair (mobile workshop)",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "FIELD_SERVICE.UTILITY_MAINT",
+          "label": "Utility maintenance material transport (pickup)",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "FIELD_SERVICE.MOBILE_SERVICE",
+          "label": "Mobile repair / installation service",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "FIELD_SERVICE.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "MOBILE_TRADE",
+      "label": "Mobile Retail / Food Truck / Events",
+      "usages": [
+        {
+          "usage_id": "MOBILE_TRADE.FOOD_TRUCK",
+          "label": "Mobile food service / food truck",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "MOBILE_TRADE.MOBILE_SHOP",
+          "label": "Mobile retail / vending vehicle",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "MOBILE_TRADE.EVENT_SUPPLY",
+          "label": "Event / tent / decoration equipment transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "MOBILE_TRADE.EXHIBITION",
+          "label": "Mobile exhibition / promotional service van",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "MOBILE_TRADE.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "RENTAL_CONTRACT",
+      "label": "Vehicle Rental / Contract Operations",
+      "usages": [
+        {
+          "usage_id": "RENTAL_CONTRACT.CONTRACT_CARGO",
+          "label": "Dedicated goods transport on contract",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "RENTAL_CONTRACT.CONTRACT_SITE",
+          "label": "Contract site support / tipper / mixer operations",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "RENTAL_CONTRACT.CONTRACT_PASSENGER",
+          "label": "School / staff / tourism contract transport",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "RENTAL_CONTRACT.RENTAL",
+          "label": "Vehicle leasing / rental to another operator",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "RENTAL_CONTRACT.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    },
+    {
+      "business_type_id": "OTHER",
+      "label": "Other Business / Service",
+      "usages": [
+        {
+          "usage_id": "OTHER.OTHER_USAGE",
+          "label": "Other – specify actual vehicle application",
+          "coverage_review": true,
+          "description_required": true
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "name": "MoSPI: National Industrial Classification 2025 (Indian industry reference)",
+      "url": "https://mospi.gov.in/sites/default/files/press_release/Press_Note_NIC_2025.pdf"
+    },
+    {
+      "name": "MoSPI: NIC 2025 / NIC 2008 search",
+      "url": "https://nicfinder.mospi.gov.in/"
+    },
+    {
+      "name": "Mahindra Auto: Commercial vehicle work-type enquiry",
+      "url": "https://auto.mahindra.com/cv-enquiry-form.html?pid=VEERO"
+    },
+    {
+      "name": "Tata Motors: Light truck applications",
+      "url": "https://trucks.tatamotors.com/blog/what-are-the-different-applications-of-tata-light-trucks"
+    },
+    {
+      "name": "Mahindra: Haulage applications (cargo, tankers, trailers and bulk transport)",
+      "url": "https://www.mahindratruckandbus.com/english/blog/mahindra-bs6-ready-haulage-trucks.aspx"
+    },
+    {
+      "name": "Tata Motors: RMC vehicle application",
+      "url": "https://trucks.tatamotors.com/rmc"
+    },
+    {
+      "name": "Force Motors: Traveller passenger, school, ambulance and special applications",
+      "url": "https://www.forcemotors.com/vehicles-category/traveller/"
+    },
+    {
+      "name": "Conair: Mobile van use cases",
+      "url": "https://www.conair.co.in/mobile-van-applications/amp/"
+    },
+    {
+      "name": "Bank of Baroda: Commercial Vehicle Finance (FTB, fleet and captive users; new CV product)",
+      "url": "https://bankofbaroda.bank.in/business-banking/msme-banking/loans-and-advances/commercial-vehicle-finance"
+    },
+    {
+      "name": "Tata Capital: Commercial Vehicle eligibility",
+      "url": "https://www.tatacapital.com/corporate/construction-finance/commercial-vehicle-loan/new-commercial-vehicle-financing.html"
+    },
+    {
+      "name": "Kotak: Commercial Vehicle eligibility",
+      "url": "https://www.kotak.bank.in/en/business/loans/commercial-vehicle-loan/eligibility.html"
+    },
+    {
+      "name": "Shriram: First-time buyers and first-generation transport operators",
+      "url": "https://www.shriramfinance.in/commercial-goods-vehicle-finance/how-to-apply"
+    },
+    {
+      "name": "SMFG India Credit: Commercial Vehicle product; lender-specific applicant and track requirements",
+      "url": "https://www.smfgindiacredit.com/commercial-vehicle-loan.aspx"
+    }
+  ]
+}
