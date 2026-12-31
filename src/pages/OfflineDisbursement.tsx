@@ -383,6 +383,13 @@ export default function OfflineDisbursement() {
       if (day === '00' || day === '0') day = '01';
       return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
     }
+    // "07-2025" (month-year, as the RC often gives the manufacturing date): before, it became "undefined-2025-07"
+    // and the whole submit failed with a database error.
+    if (/^\d{1,2}-\d{4}$/.test(dateStr.trim())) {
+      let [month, year] = dateStr.trim().split('-');
+      if (month === '00' || month === '0') month = '01';
+      return `${year}-${month.padStart(2, '0')}-01`;
+    }
     if (dateStr.includes('-') && dateStr.split('-')[0].length <= 2) {
       let [day, month, year] = dateStr.split('-');
       if (month === '00' || month === '0') month = '01';
@@ -682,6 +689,15 @@ export default function OfflineDisbursement() {
         toast.error(`${label} must be more than 0.`);
         return;
       }
+    }
+    // A typo like 1601 for 16.01 used to reach the database and come back as "numeric field overflow".
+    if (Number(formData.roi) > 100) {
+      toast.error('ROI (%) must be 100 or less. For 16.01% enter 16.01.');
+      return;
+    }
+    if (!Number.isInteger(Number(formData.tenure)) || Number(formData.tenure) > 120) {
+      toast.error('Tenure must be whole months, 120 or less.');
+      return;
     }
     if (!/^[6-9]\d{9}$/.test(formData.rcCollectionNumber.replace(/\D/g, '').slice(-10))) {
       toast.error('Receiver Contact must be a valid 10-digit mobile number.');
