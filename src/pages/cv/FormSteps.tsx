@@ -66,13 +66,12 @@ export function LeadStep({ cv }: { cv: Cv }) {
   const owner = ownerMatches(form.applicant.name, cv.rc?.data);
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter(x => x !== v) : [...list, v]);
   const rented = form.applicant.residence === 'Rented';
-  const waiting = (['applicant', 'guarantor'] as const).filter(w => !cv.report(w));
   return (
     <>
       {parts === 1 && !form.vehicle_number && (
         <Card title="Keep these ready" hint="It takes a few minutes. Read each question to the customer and fill the answer.">
           <ul className="space-y-2 text-[14px] text-[#191816]">
-            {['The RC, or the vehicle number', 'The customer: PAN card and phone', 'One guarantor: PAN card and phone', 'Both phones nearby: each gets an OTP'].map(t => <li key={t} className="flex items-start gap-2"><Check size={17} className="mt-0.5 shrink-0 text-[#18744B]" />{t}</li>)}
+            {['The RC, or the vehicle number', 'The customer: PAN card and phone', 'One guarantor: PAN card and phone number', 'The customer\u2019s phone nearby: an OTP comes on it'].map(t => <li key={t} className="flex items-start gap-2"><Check size={17} className="mt-0.5 shrink-0 text-[#18744B]" />{t}</li>)}
           </ul>
         </Card>
       )}
@@ -140,8 +139,7 @@ export function LeadStep({ cv }: { cv: Cv }) {
               {rented && <Choice wide label="Same city as the customer?" ask="Kya guarantor aapke hi sheher mein rehte hain?" options={YES_NO} value={form.guarantor.same_city} error={errors['guarantor.same_city']} onChange={v => setPerson('guarantor', { same_city: v as 'Yes' | 'No' })} />}
             </Grid>
             {pair && <Note tone="stop">{pair}</Note>}
-            <ReportStatus cv={cv} w="guarantor" />
-            {form.guarantor.name && !pair && waiting.length > 0 && !cv.reportBusy && <Note tone="info">Next, an OTP goes to {waiting.map(w => `${form[w].name || who(w)} (${form[w].mobile || 'number missing'})`).join(', then to ')}. Tell them: &ldquo;Yeh OTP aapki credit report dekhne ki permission ke liye hai.&rdquo;</Note>}
+            {form.guarantor.name && !pair && !cv.report('applicant') && !cv.reportBusy && <Note tone="info">Next, an OTP goes to the customer, {form.applicant.name || 'name missing'} ({form.applicant.mobile || 'number missing'}). The guarantor gets no OTP. Tell the customer: &ldquo;Yeh OTP aapki credit report dekhne ki permission ke liye hai.&rdquo;</Note>}
           </div>
         </Card>
       )}

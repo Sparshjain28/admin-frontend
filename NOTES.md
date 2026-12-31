@@ -5,6 +5,15 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2026-12-31 - Commercial Vehicle: OTP only for the customer, not for the guarantor
+
+- **What:** one OTP (or WhatsApp link), to the customer. The guarantor gets none, and the application goes on without it.
+- **Because of that:** no credit report is taken for the guarantor, who has not given consent. Their score shows "Not taken" on the review and on the loan page. PAN, address, income, relationship and documents of the guarantor are still needed, and so are the own-house and same-city rules.
+- **Why:** asked by Sanam. This replaces "one report for each person" in the entries below.
+- **Files:** `src/pages/cv/`, `src/lib/cv/rules.ts`, `CvLoanDetails.tsx`. No backend change.
+- **Verify:** the partner app's staging code in a browser at phone size, against the local test backend: Purchase from start to submit with one OTP; the only SMS and the only bureau call were for the customer. CV tests, type check and build pass.
+- **Pending:** goes to `staging` with this commit, not to `main`.
+
 ### 2026-12-31 - Commercial Vehicle form: made simple for a new person, and checked with the real backend code
 
 - **Why:** a new employee must be able to fill a CV case by asking the customer simple questions.

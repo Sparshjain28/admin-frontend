@@ -10,7 +10,7 @@ import { CreditStep, DocumentStep, LenderStep, ReviewStep } from './FileSteps';
 import { Card, Note, Select, lightButton } from './ui';
 import { useCvLead } from './useCvLead';
 
-const TITLES = ['Commercial vehicle loan', 'Address and vehicle', 'Income and price', 'Credit reports', 'Choose a lender', 'Documents', 'Check and submit'];
+const TITLES = ['Commercial vehicle loan', 'Address and vehicle', 'Income and price', 'Credit report', 'Choose a lender', 'Documents', 'Check and submit'];
 const HELP = [
   'Ask the customer the questions in blue. The app finds the rest.',
   'Where both people live, and how far the vehicle has run.',
@@ -20,7 +20,7 @@ const HELP = [
   'Take photos of the papers.',
   'Read everything once with the customer, then submit.',
 ];
-const NEXT = ['Next: Address', 'Next: Income', 'Next: Credit reports', 'Find lenders', 'Next: Documents', 'Next: Check', 'Submit application'];
+const NEXT = ['Next: Address', 'Next: Income', 'Next: Credit report', 'Find lenders', 'Next: Documents', 'Next: Check', 'Submit application'];
 
 /** Commercial Vehicle Loan: used CV, purchase or refinance, one applicant and one guarantor. */
 export default function CvLead() {
@@ -44,8 +44,7 @@ export default function CvLead() {
     );
   }
 
-  const reportsLeft = (['applicant', 'guarantor'] as const).filter(w => !cv.report(w));
-  const nextLabel = cv.busy ? 'Please wait...' : step === 1 && cv.parts === 4 && reportsLeft.length ? 'Send OTP and go on' : NEXT[step - 1];
+  const nextLabel = cv.busy ? 'Please wait...' : step === 1 && cv.parts === 4 && !cv.report('applicant') ? 'Send OTP and go on' : NEXT[step - 1];
   const person = cv.consentFor ? cv.form[cv.consentFor] : null;
   const sourcing = step === 1 && (
     <Card title={cv.isLoanOps ? 'Sourcing' : 'Give this lead to someone else? (optional)'} hint={cv.isLoanOps ? undefined : 'Leave it empty to keep it in your name'}>
@@ -55,10 +54,10 @@ export default function CvLead() {
   return (
     <PartnerSaveDraftContext.Provider value={cv.isReapply ? null : { onSave: cv.saveNow, saving: cv.saving }}>
       <div data-cv-step={step} className={isDesktop ? 'pb-24' : 'relative min-h-screen w-full bg-[#F4F7FB] p-4 pb-8 sm:-mx-6 sm:-mt-6 sm:w-[calc(100%+3rem)] sm:p-6'}>
-        {/* Two people get an OTP one after the other: say whose is asked for now. */}
+        {/* Only the customer gets an OTP: say whose phone it is on. */}
         {cv.consentFor && person && (
           <p role="status" className="fixed inset-x-4 top-3 z-[110] mx-auto max-w-[400px] rounded-[16px] bg-white px-4 py-3 text-center text-[13px] shadow-lg">
-            <b className="font-semibold">{cv.consentFor === 'applicant' ? 'Customer' : 'Guarantor'}: {person.name}</b>
+            <b className="font-semibold">Customer: {person.name}</b>
             <span className="mt-0.5 block text-[#126878]">&ldquo;Aapke phone {person.mobile.slice(-4)} par OTP ya WhatsApp link aayega. OTP mujhe bataiye.&rdquo;</span>
           </p>
         )}

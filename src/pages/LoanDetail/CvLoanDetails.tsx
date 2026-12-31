@@ -5,7 +5,7 @@ import { Card, Field } from './shared';
 type Saved = any;
 const inr = (n: unknown) => (n != null && n !== '' && !isNaN(Number(n)) ? `₹${Math.round(Number(n)).toLocaleString('en-IN')}` : '');
 const pct = (n: unknown) => (n != null && !isNaN(Number(n)) ? `${Math.round(Number(n) * 100) / 100}%` : '');
-const CREDIT: Record<string, string> = { nohit: 'No credit history', failed: 'Report pending', skipped: 'Report pending' };
+const CREDIT: Record<string, string> = { nohit: 'No credit history', failed: 'Report pending', skipped: 'Report pending', not_taken: 'Not taken' };
 
 /** Vehicle tab of a Commercial Vehicle loan: guarantor, profile, use, deal and what still needs review. */
 export default function CvLoanDetails({ cv }: { cv: Saved }) {

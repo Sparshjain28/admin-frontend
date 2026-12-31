@@ -31,6 +31,8 @@ const reportProblem = (err: api.ApiError): Pick<Report, 'error' | 'canSkip' | 'm
   return { error: message(err), canSkip: !(err.status >= 400 && err.status < 500) };
 };
 const PEOPLE = ['applicant', 'guarantor'] as const;
+/** Only the customer gives an OTP, so only the customer's credit report is taken. */
+const REPORT_FOR: Who[] = ['applicant'];
 const isoDate = (value: string) => {
   if (/^\d{4}$/.test(value)) return `${value}-01-01`;
   const monthYear = value.match(/^(\d{1,2})[-/](\d{4})$/);
@@ -122,7 +124,7 @@ export function useCvLead() {
       if (isLoanOps && !openId && !assignedTo) e.assigned_to = 'Choose the sourcing member';
       if (rc && vehicle.level === 'stop') e.vehicle = vehicle.message;
       if (!rc && rcStatus !== 'skipped') e.rc = 'Vehicle details are needed';
-      for (const w of PEOPLE) { const r = reportOf(w); if (!r || r.status === 'failed') e[`report.${w}`] = 'Credit report is needed. Press Try again, or go on without it'; }
+      for (const w of REPORT_FOR) { const r = reportOf(w); if (!r || r.status === 'failed') e[`report.${w}`] = 'Credit report is needed. Press Try again, or go on without it'; }
       return e;
     }
     if (n === 2) return step2Errors(form, { financed, hasBodyType: !!rcText(rc?.data, 'body_type'), loanCandidates: candidates.length });
@@ -245,7 +247,7 @@ export function useCvLead() {
     setServiceValue(current => (current?.vehicle === asked.vehicle && current.kilometers === asked.kilometers ? answer : current));
   };
 
-  // ----- Credit reports: consent and pull for each person on their own -----
+  // ----- Credit report: the customer's own OTP, then the pull. Nothing is asked from the bureau about the guarantor, who gives no consent. -----
   const pullReport = async (w: Who, consentGiven: boolean, known: Reports): Promise<Reports | null> => {
     const who = form[w];
     setReportBusy(w);
@@ -268,16 +270,16 @@ export function useCvLead() {
     setReports(next);
     return next;
   };
-  /** Pulls what is missing, one person after the other. True when both are settled. */
+  /** Pulls what is missing. True when it is settled. */
   const settleReports = async (known: Reports): Promise<boolean> => {
     let current = known;
-    for (const w of PEOPLE) {
+    for (const w of REPORT_FOR) {
       if (reportOf(w, current)) continue;
       const next = await pullReport(w, false, current);
       if (!next) return false; // The consent popup is open; it calls back.
       current = next;
     }
-    const settled = PEOPLE.every(w => reportOf(w, current)?.status !== 'failed');
+    const settled = REPORT_FOR.every(w => reportOf(w, current)?.status !== 'failed');
     if (!settled) showErrors();
     return settled;
   };
@@ -306,7 +308,7 @@ export function useCvLead() {
     setTried(t => ({ ...t, [step]: true }));
     window.setTimeout(() => document.querySelector('[data-cv-error]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
   };
-  // Step 1 goes on by itself once both reports are in and nothing else is open.
+  // Step 1 goes on by itself once the report is in and nothing else is open.
   useEffect(() => {
     if (!advance) return;
     setAdvance(false);
@@ -324,7 +326,6 @@ export function useCvLead() {
     const found = errorsOf(step);
     if (step === 1) {
       delete found['report.applicant'];
-      delete found['report.guarantor'];
       if (Object.keys(found).length) {
         if (found.rc && rcStatus === 'idle' && isVehicleNumber(form.vehicle_number)) checkRc(form.vehicle_number);
         showErrors();
@@ -369,7 +370,7 @@ export function useCvLead() {
     const usage = usageOf(form.business_type_id, form.usage_id);
     const personOut = (w: Who) => {
       const p = form[w], r = reportOf(w);
-      return { name: p.name, mobile: p.mobile, pan: p.pan, dob: p.dob, residence: p.residence, email: p.email, address: fullAddress(p), city: p.city, state: p.state, pincode: p.pincode, credit_status: r?.status || null, credit_mismatch: r?.mismatch || undefined, credit_score: r?.score || null, credit_checked_at: r?.fetchedAt || null };
+      return { name: p.name, mobile: p.mobile, pan: p.pan, dob: p.dob, residence: p.residence, email: p.email, address: fullAddress(p), city: p.city, state: p.state, pincode: p.pincode, credit_status: w === 'guarantor' && r?.status !== 'done' && r?.status !== 'nohit' ? 'not_taken' : r?.status || null, credit_mismatch: r?.mismatch || undefined, credit_score: r?.score || null, credit_checked_at: r?.fetchedAt || null };
     };
     return {
       version: 1,

@@ -51,14 +51,15 @@ export function CreditStep({ cv }: { cv: Cv }) {
   const state = (w: Who) => { const r = cv.report(w); return !r || r.status === 'failed' || r.status === 'skipped' ? 'Pending' : r.status === 'nohit' ? 'No history' : r.score > 0 ? String(r.score) : 'Received'; };
   return (
     <>
-      <div role="tablist" aria-label="Credit reports" className="grid grid-cols-2 gap-2 rounded-[20px] border border-[#DFE7EF] bg-white p-1.5">
+      {/* A guarantor's report exists only on drafts from before the guarantor's OTP was dropped. */}
+      {cv.report('guarantor')?.status === 'done' && <div role="tablist" aria-label="Credit reports" className="grid grid-cols-2 gap-2 rounded-[20px] border border-[#DFE7EF] bg-white p-1.5">
         {(['applicant', 'guarantor'] as const).map(w => (
           <button key={w} type="button" role="tab" aria-selected={tab === w} onClick={() => setTab(w)} className={`min-w-0 rounded-[15px] px-4 py-2.5 text-left ${tab === w ? 'bg-[#161514] text-white' : 'text-[#191816] hover:bg-[#F4F8FD]'}`}>
             <span className="block text-[14px] font-medium">{who(w)} · {state(w)}</span>
             <span className={`block truncate text-[12px] ${tab === w ? 'text-white/70' : 'text-[#696A67]'}`}>{cv.form[w].name}</span>
           </button>
         ))}
-      </div>
+      </div>}
       {report?.status !== 'done' && <ReportStatus cv={cv} w={tab} />}
       {report?.status === 'done' && (
         <>
@@ -77,7 +78,7 @@ export function CreditStep({ cv }: { cv: Cv }) {
         </>
       )}
       <Card title="What our team will check" hint={cv.review.length ? 'Nothing here stops you. Go on to the lenders.' : undefined}>
-        <div className="space-y-2">{cv.review.length ? cv.review.map(r => <Note key={r} tone="info">{r}</Note>) : <Note tone="ok">Both reports, vehicle and value are in place.</Note>}</div>
+        <div className="space-y-2">{cv.review.length ? cv.review.map(r => <Note key={r} tone="info">{r}</Note>) : <Note tone="ok">The credit report, vehicle and value are in place.</Note>}</div>
       </Card>
     </>
   );
@@ -170,7 +171,7 @@ export function ReviewStep({ cv }: { cv: Cv }) {
   const profile = cvProfile(form.sub_profile);
   const math = purchaseMath(form, cv.valuation.value);
   const edit = (step: number) => <button type="button" className={lightButton} onClick={() => cv.goTo(step)}>Edit</button>;
-  const score = (w: Who) => { const r = cv.report(w); return r?.status === 'done' ? (r.score > 0 ? String(r.score) : 'Report received') : r?.status === 'nohit' ? 'No credit history' : 'Report pending'; };
+  const score = (w: Who) => { const r = cv.report(w); return r?.status === 'done' ? (r.score > 0 ? String(r.score) : 'Report received') : r?.status === 'nohit' ? 'No credit history' : w === 'guarantor' ? 'Not taken' : 'Report pending'; };
   const usage = usageOf(form.business_type_id, form.usage_id);
   const asked = requestedAmount(form);
   return (
