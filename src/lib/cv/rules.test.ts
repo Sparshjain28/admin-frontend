@@ -144,6 +144,10 @@ describe('bureau', () => {
 describe('review, documents and offers', () => {
   const x = { rc: { vehicle_category: 'LGV' }, valuation: 500000, valueSource: 'service', financed: false, reports: { applicant: 'done', guarantor: 'done' } };
   it('nothing to review on a clean goods vehicle', () => expect(reviewReasons(base, x)).toEqual([]));
+  it('a guarantor without a credit report is normal: no OTP is taken from them', () => {
+    expect(reviewReasons(base, { ...x, reports: { applicant: 'done', guarantor: '' } })).toEqual(reviewReasons(base, x));
+    expect(reviewReasons(base, { ...x, reports: { applicant: '', guarantor: '' } }).join(' ')).toMatch(/Applicant credit report is not available/);
+  });
   it('names a failed report, a no-hit and a missing value', () => {
     const text = reviewReasons(base, { ...x, valuation: null, reports: { applicant: 'failed', guarantor: 'nohit' } }).join(' ');
     expect(text).toMatch(/valuation is pending.*not available.*no-hit/);
