@@ -14,7 +14,7 @@ const PRODUCTS: Product[] = [
   { title: 'New car Loan', tagline: 'Drive your dream car', tint: '#AEEDE8', art: artOf('New Car'), query: 'case_type=new_car_purchase' },
   { title: 'Used car Loan', tagline: 'Buy it pre-owned', tint: '#FDC8B2', art: artOf('Used Car'), query: 'car=used' },
   { title: 'Construction Eqp. Loan', tagline: 'Build bigger', tint: '#FFDF99', art: artOf('Construction Eqp.') },
-  { title: 'Commercial vehicle Loan', tagline: 'Grow your business', tint: '#E8BCC4', art: artOf('Commercial Vehicle') },
+  { title: 'Commercial vehicle Loan', tagline: 'Grow your business', tint: '#E8BCC4', art: artOf('Commercial Vehicle'), query: 'car=cv' },
   { title: 'Tractor Loan', tagline: 'Power your farm', tint: '#BDE6C3', art: artOf('Tractor') },
   { title: 'Other Loan', tagline: 'More loan options', tint: '#DCD3FF', art: otherLoanArt },
 ];

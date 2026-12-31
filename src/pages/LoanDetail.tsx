@@ -21,6 +21,7 @@ import RtoStatusCard from '@/components/rto/RtoStatusCard';
 import { getPredictedTerms } from './LoanDetail/priceLevels';
 import { pickValidatedFiles } from '@/lib/fileValidation';
 import { creatorNameOf } from '@/lib/firmNames';
+import { isCvCase } from '@/lib/cv/rules';
 
 const LoanTab = lazy(() => import('./LoanDetail/LoanTab').then(m => ({ default: m.default })));
 const VehicleTab = lazy(() => import('./LoanDetail/VehicleTab').then(m => ({ default: m.default })));
@@ -715,12 +716,15 @@ export default function LoanDetail() {
         const ratesData = ratesRes;
         const ct = (loan.case_type || '').toLowerCase();
         let productName = 'Used Car Purchase';
-        if (ct.includes('new')) productName = 'New Car Purchase';
+        const isCv = isCvCase(ct);
+        if (isCv) productName = ct.includes('refin') ? 'CV/CE Refinance' : 'CV/CE Purchase';
+        else if (ct.includes('new')) productName = 'New Car Purchase';
         else if (ct.includes('refinance')) productName = 'Used Car Refinance Up';
         else if (ct.includes('bt') || ct.includes('top')) productName = 'Used Car BT/Top Up';
 
         const matchedRate = ratesData.find((r: any) => r.product_name === productName);
-        const activeRate = matchedRate || (ratesData.length > 0 ? ratesData[0] : null);
+        // A CV never takes another product's rate.
+        const activeRate = matchedRate || (!isCv && ratesData.length > 0 ? ratesData[0] : null);
 
         // A disbursed case already has its real ROI and tenure: changing only the bank keeps them. The bank's
         // default rates fill in only before disbursement; the user can still type new values by hand.

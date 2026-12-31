@@ -310,17 +310,17 @@ export function LeadSubmittedReceipt({ reference, caseLabel, applicant, vehicle,
   ];
   return (
     <div className="space-y-[14px]">
-      <section className="grid gap-8 rounded-[28px] border border-[#DFE7EF] bg-white p-8 lg:grid-cols-[1fr_420px] lg:items-center lg:p-12">
-        <div>
+      <section className="grid gap-8 rounded-[28px] border border-[#DFE7EF] bg-white p-5 md:p-8 lg:grid-cols-[1fr_420px] lg:items-center lg:p-12">
+        <div className="min-w-0">
           <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#DCF5E5] text-[#18744B]"><Check size={30} strokeWidth={2.5} /></span>
-          <h1 className="mt-6 text-[36px] leading-tight tracking-[-1px] text-[#191816]">Lead submitted{lender ? ` for ${lender}` : ''}</h1>
+          <h1 className="mt-6 text-[28px] leading-tight tracking-[-1px] text-[#191816] md:text-[36px]">Lead submitted{lender ? ` for ${lender}` : ''}</h1>
           <p className="mt-3 max-w-[460px] text-[15px] text-[#696A67]">The loan application and its documents are saved. Follow its progress from the application page.</p>
           <div className="mt-8 flex flex-wrap gap-3">
             <button type="button" onClick={onAddAnother} className={pillGrey}>Create another lead</button>
             <Link to={loanPath} className={pillDark}>Track lead &rarr;</Link>
           </div>
         </div>
-        <div className="rounded-[24px] bg-[#F4F8FD] p-7">
+        <div className="min-w-0 rounded-[24px] bg-[#F4F8FD] p-5 md:p-7">
           <p className="text-xs font-semibold tracking-[0.16em] text-[#191816]">FINONEST</p>
           <p className="mt-1 text-xs uppercase tracking-wide text-[#696A67]">{caseLabel}</p>
           <p className="mt-6 text-sm text-[#696A67]">Reference</p>

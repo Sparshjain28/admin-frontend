@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import React, { Suspense, lazy, useEffect, useState } from "react";
+import { isCvCase } from "@/lib/cv/rules";
 import { DesktopLockContext, isDesktopScreen, useIsDesktop, useIsTablet } from "@/hooks/use-mobile";
 import { cleanupDigilocker } from "@/lib/digilockerCleanup";
 import { AuthProvider, useAuth, type AppUser } from "@/contexts/AuthContext";
@@ -36,6 +37,7 @@ const BranchManagers = lazy(() => import("@/pages/BranchManagers"));
 const Commission = lazy(() => import("@/pages/Commission"));
 const Reports = lazy(() => import("@/pages/Reports"));
 const AddLead = lazy(() => import("@/pages/AddLead"));
+const CvLead = lazy(() => import("@/pages/cv/CvLead"));
 // The earlier Add Lead page: phones and tablets still use it, and new car leads on every screen.
 const AddLeadBefore = lazy(() => import("@/design-before/AddLead"));
 const PartnerPageShell = lazy(() => import("@/components/PartnerTopBar").then(m => ({ default: m.PartnerPageShell })));
@@ -184,6 +186,8 @@ function AddLeadRoute() {
   let page: React.ReactNode;
   if (searchParams.get('case_type') === 'new_car_purchase') {
     page = <ProtectedRoute><AddLeadBefore /></ProtectedRoute>;
+  } else if (searchParams.get('car') === 'cv' || isCvCase(searchParams.get('case_type'))) {
+    page = isDesktop ? <ProtectedRoute bare><PartnerPageShell><CvLead /></PartnerPageShell></ProtectedRoute> : <ProtectedRoute><CvLead /></ProtectedRoute>;
   } else if (isDesktop) {
     page = <ProtectedRoute bare><PartnerPageShell><AddLead /></PartnerPageShell></ProtectedRoute>;
   } else if (searchParams.get('car') !== 'used') {
