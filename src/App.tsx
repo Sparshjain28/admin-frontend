@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import React, { Suspense, lazy, useEffect, useState } from "react";
 import { isCvCase } from "@/lib/cv/rules";
+import { isTractorCase } from "@/lib/tractor/rules";
 import { DesktopLockContext, isDesktopScreen, useIsDesktop, useIsTablet } from "@/hooks/use-mobile";
 import { cleanupDigilocker } from "@/lib/digilockerCleanup";
 import { AuthProvider, useAuth, type AppUser } from "@/contexts/AuthContext";
@@ -38,8 +39,8 @@ const Commission = lazy(() => import("@/pages/Commission"));
 const Reports = lazy(() => import("@/pages/Reports"));
 const AddLead = lazy(() => import("@/pages/AddLead"));
 const CvLead = lazy(() => import("@/pages/cv/CvLead"));
+const TractorLead = lazy(() => import("@/pages/tractor/TractorLead"));
 // The earlier Add Lead page: phones and tablets still use it, and new car leads on every screen.
-const AddLeadBefore = lazy(() => import("@/design-before/AddLead"));
 const PartnerPageShell = lazy(() => import("@/components/PartnerTopBar").then(m => ({ default: m.PartnerPageShell })));
 const ChooseLoanProduct = lazy(() => import("@/pages/ChooseLoanProduct"));
 const DsaPartnerDashboard = lazy(() => import("@/pages/DsaPartnerDashboard"));
@@ -184,8 +185,11 @@ function AddLeadRoute() {
     return <ProtectedRoute bare><PartnerPageShell><ChooseLoanProduct /></PartnerPageShell></ProtectedRoute>;
   }
   let page: React.ReactNode;
+  // New car and used car: the same redesigned Add Lead page.
   if (searchParams.get('case_type') === 'new_car_purchase') {
-    page = <ProtectedRoute><AddLeadBefore /></ProtectedRoute>;
+    page = isDesktop ? <ProtectedRoute bare><PartnerPageShell><AddLead /></PartnerPageShell></ProtectedRoute> : <ProtectedRoute><AddLead compactLook /></ProtectedRoute>;
+  } else if (searchParams.get('car') === 'tractor' || isTractorCase(searchParams.get('case_type'))) {
+    page = isDesktop ? <ProtectedRoute bare><PartnerPageShell><TractorLead /></PartnerPageShell></ProtectedRoute> : <ProtectedRoute><TractorLead /></ProtectedRoute>;
   } else if (searchParams.get('car') === 'cv' || isCvCase(searchParams.get('case_type'))) {
     page = isDesktop ? <ProtectedRoute bare><PartnerPageShell><CvLead /></PartnerPageShell></ProtectedRoute> : <ProtectedRoute><CvLead /></ProtectedRoute>;
   } else if (isDesktop) {

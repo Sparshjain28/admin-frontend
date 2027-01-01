@@ -133,6 +133,8 @@ export type CvForm = {
   itr_income: string;
   deal_amount: string;
   margin_amount: string;
+  /** Driving licence number: asked of drivers only (see needsDrivingLicence). */
+  dl_number: string;
 };
 
 const EMPTY_PERSON: Person = { mobile: '', pan: '', name: '', dob: '', residence: '', email: '', address: '', landmark: '', city: '', state: '', pincode: '', years_at_residence: '' };
@@ -143,7 +145,7 @@ export const EMPTY_FORM: CvForm = {
   kilometers: '', body_type: '', requested_amount: '', manual_value: '', linked_loan: '', no_loan_reason: '',
   answers: { occupation: '', monthly_income: '', annual_agri_income: '', driving_years: '', vintage_years: '', experience_years: '', land_acres: '' },
   business_type_id: '', usage_id: '', other_usage_text: '', usage_mode: '',
-  primary_bank: '', itr_available: '', itr_income: '', deal_amount: '', margin_amount: '',
+  primary_bank: '', itr_available: '', itr_income: '', deal_amount: '', margin_amount: '', dl_number: '',
 };
 
 /** Applies a change and clears what no longer belongs to it, so no stale answer is sent. */
@@ -164,6 +166,7 @@ export function changeForm(form: CvForm, patch: Partial<CvForm>): CvForm {
   if (next.business_type_id !== form.business_type_id || !usageOf(next.business_type_id, next.usage_id)) { next.usage_id = ''; }
   if (!usageOf(next.business_type_id, next.usage_id)?.description_required) next.other_usage_text = '';
   if (next.itr_available !== 'Yes') next.itr_income = '';
+  if (!needsDrivingLicence(next.sub_profile)) next.dl_number = '';
   // Another vehicle: what was entered about the old one goes. Another applicant: so does the loan picked from their report.
   if (next.vehicle_number !== form.vehicle_number) { next.body_type = ''; next.kilometers = ''; next.manual_value = ''; }
   if (next.vehicle_number !== form.vehicle_number || next.applicant.pan !== form.applicant.pan || next.applicant.mobile !== form.applicant.mobile) { next.linked_loan = ''; next.no_loan_reason = ''; }
@@ -289,6 +292,7 @@ export function step3Errors(f: CvForm): Errors {
   if (!f.primary_bank.trim()) e.primary_bank = 'Enter the applicant\u2019s main bank';
   if (!f.itr_available) e.itr_available = 'Choose Yes or No';
   if (f.itr_available === 'Yes' && !(amount(f.itr_income) > 0)) e.itr_income = 'Enter the annual income as per ITR';
+  if (f.dl_number && !isDlNumber(f.dl_number)) e.dl_number = 'Enter the full licence number, like RJ1420110012345';
   if (!f.guarantor.occupation.trim()) e['guarantor.occupation'] = 'Enter the profession';
   if (!(amount(f.guarantor.monthly_income) >= 0)) e['guarantor.monthly_income'] = 'Enter the monthly income';
   if (f.case_type === 'cv_purchase') {
@@ -327,6 +331,34 @@ export const offerKey = (f: CvForm, valuation: number | null, scores: unknown[])
   f.answers, f.business_type_id, f.usage_id, f.usage_mode, f.itr_available, f.itr_income, f.deal_amount, f.margin_amount, f.requested_amount,
   f.body_type, f.kilometers, f.linked_loan, valuation, scores,
 ]);
+
+// ---------- Driving licence ----------
+
+/** Asked of the profiles that earn by driving: the driving experience is their first question. */
+export const needsDrivingLicence = (subProfile: string) => !!cvProfile(subProfile)?.questions.includes('driving_years');
+export const isDlNumber = (v: string) => /^[A-Z]{2}[0-9A-Z]{8,14}$/.test(v);
+/** The licence as the server summarises it (backend utils/drivingLicence.js). */
+export type DlCheck = {
+  name: string; dob: string | null; license_number: string; state: string; issued_on: string | null;
+  valid_upto: string | null; transport_valid_upto: string | null; vehicle_classes: string[];
+  /** It allows a commercial (transport) vehicle. */
+  transport: boolean;
+  /** Valid today; null when the record has no date. */
+  valid: boolean | null;
+  status: string;
+};
+const shortDate = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB') : '');
+/** What the team must look at about a driver's licence. None of it stops the case. */
+export function dlReviewReasons(f: Pick<CvForm, 'sub_profile' | 'applicant'>, dl: DlCheck | null): string[] {
+  if (!needsDrivingLicence(f.sub_profile)) return [];
+  if (!dl) return ['Driving licence is not verified.'];
+  const out: string[] = [];
+  if (dl.valid === false) out.push(`Driving licence expired on ${shortDate(dl.transport_valid_upto || dl.valid_upto)}.`);
+  if (dl.valid === null) out.push('Driving licence validity date is not known.');
+  if (!dl.transport) out.push('Driving licence has no commercial (transport) class.');
+  if (dl.name && f.applicant.name && !checkNameMatch(f.applicant.name, dl.name)) out.push('Name on the driving licence does not match the customer.');
+  return out;
+}
 
 // ---------- Vehicle (RC) ----------
 

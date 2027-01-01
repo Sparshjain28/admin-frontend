@@ -188,6 +188,7 @@ export function ReviewStep({ cv }: { cv: Cv }) {
       <Card title="Income and use" action={edit(3)}><Facts rows={[
         ...(profile?.questions || []).map(q => [questionLabel(q, profile), QUESTIONS[q].kind === 'money' ? rupees(Number(form.answers[q])) : form.answers[q]] as [string, string]),
         ['Main bank', form.primary_bank], ['ITR', form.itr_available === 'Yes' ? `Yes, ${rupees(Number(form.itr_income))} a year` : 'No'],
+        ...(form.dl_number ? [['Driving licence', `${form.dl_number}${cv.dl ? (cv.dl.transport && cv.dl.valid ? ', commercial, valid' : ', to be checked') : ', not verified'}`]] as [string, string][] : []),
         ...(usage ? [['Business type', businessType(form.business_type_id)?.label], [usageLabelFor(form.case_type), form.other_usage_text || usage.label], ['Used for', USAGE_MODES.find(m => m.id === form.usage_mode)?.label || 'Not asked']] as [string, string][] : []),
       ]} /></Card>
       {math && <Card title="Deal and margin" action={edit(3)}><Facts rows={[['Deal amount', rupees(math.deal)], ['Margin money', `${rupees(math.margin)} (${percent(math.marginPct)})`], ['Loan needed', rupees(math.loan)], ['Funding', percent(math.fundingPct)], ['Loan to vehicle value', math.ltv == null ? 'Pending' : percent(math.ltv)]]} /></Card>}

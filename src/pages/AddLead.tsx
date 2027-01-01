@@ -33,6 +33,7 @@ import StillNeeded from '@/components/add-lead-mobile/StillNeeded';
 import { CustomerLenderAside, LeadSubmittedReceipt, LeadSummaryAside, PartnerCardHeading, PartnerFooter, PartnerNotice, PartnerPageHeader, PartnerSaveDraftContext, partnerFloatBar } from '@/components/PartnerLeadPages';
 import { clearUnsavedLead, leadKindOf, readUnsavedLead, startFreshIfNewMark, writeUnsavedLead } from '@/lib/unsavedLead';
 import { isCvCase } from '@/lib/cv/rules';
+import { isTractorCase } from '@/lib/tractor/rules';
 
 const inputClass = "w-full px-4 py-3.5 text-sm font-medium rounded-[16px] border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#3B82F6]/20 focus:border-[#3B82F6] transition-all shadow-2xs";
 const selectClass = "w-full px-4 py-3.5 text-sm font-medium rounded-[16px] border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] appearance-none focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#3B82F6]/20 focus:border-[#3B82F6] transition-all shadow-2xs pr-10 cursor-pointer";
@@ -803,11 +804,12 @@ function AddLeadWizard({ onStartNew, compactLook }: { onStartNew: () => void; co
   const loadId = leadId || reapplyLeadId;
   // Loan Ops create leads for a member of their team: picking that sourcing member is required.
   const isLoanOps = user?.role === 'loan_operations';
-  // Links to a saved lead do not name its product: a commercial vehicle one opens in its own flow.
+  // Links to a saved lead do not name its product: a commercial vehicle or tractor one opens in its own flow.
   const openCvLead = (caseType: unknown) => {
-    if (!isCvCase(caseType)) return false;
+    const tractor = isTractorCase(caseType);
+    if (!tractor && !isCvCase(caseType)) return false;
     const params = new URLSearchParams(searchParams);
-    params.set('car', 'cv');
+    params.set('car', tractor ? 'tractor' : 'cv');
     navigate(`/add-lead?${params}`, { replace: true });
     return true;
   };

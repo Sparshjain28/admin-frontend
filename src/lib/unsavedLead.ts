@@ -3,7 +3,7 @@
 // a refresh before the server has the draft empties the form. The storage only holds the id of that draft.
 // Both are for the signed-in user only and removed on sign out (see clearAuthStorage in lib/api).
 
-export type LeadKind = 'new' | 'used' | 'cv';
+export type LeadKind = 'new' | 'used' | 'cv' | 'tractor';
 
 export type UnsavedLead = {
   /** Set once the server has the draft: the form then reopens that draft instead of the fields below. */
@@ -28,6 +28,7 @@ export const leadKindOf = (params: URLSearchParams): LeadKind | null => {
   const caseType = params.get('case_type') || '';
   if (caseType === 'new_car_purchase') return 'new';
   if (params.get('car') === 'cv') return 'cv';
+  if (params.get('car') === 'tractor') return 'tractor';
   return params.get('car') === 'used' || caseType.startsWith('used_car') ? 'used' : null;
 };
 
