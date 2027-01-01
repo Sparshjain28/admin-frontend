@@ -517,8 +517,8 @@ export function reviewReasons(f: CvForm, x: { rc: Rc; valuation: number | null; 
     if (x.financed && !f.linked_loan) out.push('RC shows a running loan, but no matching loan was linked.');
   }
   for (const who of ['applicant', 'guarantor'] as const) {
-    // No report is taken for the guarantor: only the customer gives an OTP.
-    if (who === 'applicant' && x.reports[who] !== 'done' && x.reports[who] !== 'nohit') out.push('Applicant credit report is not available.');
+    // Each person gives their own consent (the guarantor by OTP); a report that could not be taken goes for review.
+    if (x.reports[who] !== 'done' && x.reports[who] !== 'nohit') out.push(`${who === 'applicant' ? 'Applicant' : 'Guarantor'} credit report is not available.`);
     if (x.reports[who] === 'nohit') out.push(`${who === 'applicant' ? 'Applicant' : 'Guarantor'} has no credit history (no-hit).`);
   }
   return out;

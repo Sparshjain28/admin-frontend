@@ -51,8 +51,8 @@ export function CreditStep({ cv }: { cv: Cv }) {
   const state = (w: Who) => { const r = cv.report(w); return !r || r.status === 'failed' || r.status === 'skipped' ? 'Pending' : r.status === 'nohit' ? 'No history' : r.score > 0 ? String(r.score) : 'Received'; };
   return (
     <>
-      {/* A guarantor's report exists only on drafts from before the guarantor's OTP was dropped. */}
-      {cv.report('guarantor')?.status === 'done' && <div role="tablist" aria-label="Credit reports" className="grid grid-cols-2 gap-2 rounded-[20px] border border-[#DFE7EF] bg-white p-1.5">
+      {/* Both reports: the customer's and the guarantor's, each taken on that person's own consent. */}
+      {<div role="tablist" aria-label="Credit reports" className="grid grid-cols-2 gap-2 rounded-[20px] border border-[#DFE7EF] bg-white p-1.5">
         {(['applicant', 'guarantor'] as const).map(w => (
           <button key={w} type="button" role="tab" aria-selected={tab === w} onClick={() => setTab(w)} className={`min-w-0 rounded-[15px] px-4 py-2.5 text-left ${tab === w ? 'bg-[#161514] text-white' : 'text-[#191816] hover:bg-[#F4F8FD]'}`}>
             <span className="block text-[14px] font-medium">{who(w)} · {state(w)}</span>
@@ -118,7 +118,18 @@ export function LenderStep({ cv }: { cv: Cv }) {
       {cv.staleLender && <Note tone="warn">The details changed after a lender was chosen. Please choose again.</Note>}
       {lenders.isFetching && <Busy>Finding lenders near the customer...</Busy>}
       {lenders.isError && !lenders.isFetching && <Note tone="stop" action={<button type="button" className={smallButton} onClick={() => lenders.refetch()}>Try again</button>}>{(lenders.error as Error).message} If it fails again, <button type="button" className="underline" onClick={() => cv.goTo(2)}>check the customer&rsquo;s address</button>.</Note>}
-      {!lenders.isFetching && lenders.isSuccess && open.length === 0 && <Note tone="warn">No lender takes commercial vehicle cases at this address yet. The draft is saved. Tell your manager: the admin must turn on CV/CE products for a lender and its branch.</Note>}
+      {!lenders.isFetching && cv.noLenderHere && (
+        <Card title="No lender set up for Commercial Vehicle Loan here" hint="Commercial Vehicle Loan is new. Lenders are being added.">
+          <div className="space-y-3">
+            <Note tone="warn">No lender has Commercial Vehicle Loan set up for this address yet. You can still send the application: it goes to your Loan Operations person, who chooses the lender. Tell your manager so the admin can set up Commercial Vehicle Loan for lenders.</Note>
+            <label className="flex cursor-pointer items-start gap-3 rounded-[16px] border border-[#DFE7EF] p-4 text-[14px]">
+              <input type="checkbox" className="mt-0.5 h-5 w-5 accent-[#01BED9]" checked={cv.lenderPending} onChange={e => cv.chooseLenderPending(e.target.checked)} />
+              <span><b className="font-medium">Send to Loan Operations</b><span className="mt-0.5 block text-[13px] text-[#5B6B7C]">Your Loan Operations person chooses the lender for this customer.</span></span>
+            </label>
+            {cv.errors.lender && <p data-cv-error className="text-[12px] font-medium text-[#B42318]">{cv.errors.lender}</p>}
+          </div>
+        </Card>
+      )}
       {open.length > 0 && <div className="grid gap-3 md:grid-cols-2">{open.map((l, i) => <LenderCard key={l.bank_id} nearest={i === 0 && open.length > 1} lender={l} selected={String(cv.lender?.bank_id) === String(l.bank_id)} onSelect={() => cv.pickLender(l)} />)}</div>}
       {other.length > 0 && (
         <details className="rounded-[20px] border border-[#DFE7EF] bg-white p-4">
@@ -171,7 +182,7 @@ export function ReviewStep({ cv }: { cv: Cv }) {
   const profile = cvProfile(form.sub_profile);
   const math = purchaseMath(form, cv.valuation.value);
   const edit = (step: number) => <button type="button" className={lightButton} onClick={() => cv.goTo(step)}>Edit</button>;
-  const score = (w: Who) => { const r = cv.report(w); return r?.status === 'done' ? (r.score > 0 ? String(r.score) : 'Report received') : r?.status === 'nohit' ? 'No credit history' : w === 'guarantor' ? 'Not taken' : 'Report pending'; };
+  const score = (w: Who) => { const r = cv.report(w); return r?.status === 'done' ? (r.score > 0 ? String(r.score) : 'Report received') : r?.status === 'nohit' ? 'No credit history' : 'Report pending'; };
   const usage = usageOf(form.business_type_id, form.usage_id);
   const asked = requestedAmount(form);
   return (
@@ -192,7 +203,7 @@ export function ReviewStep({ cv }: { cv: Cv }) {
         ...(usage ? [['Business type', businessType(form.business_type_id)?.label], [usageLabelFor(form.case_type), form.other_usage_text || usage.label], ['Used for', USAGE_MODES.find(m => m.id === form.usage_mode)?.label || 'Not asked']] as [string, string][] : []),
       ]} /></Card>
       {math && <Card title="Deal and margin" action={edit(3)}><Facts rows={[['Deal amount', rupees(math.deal)], ['Margin money', `${rupees(math.margin)} (${percent(math.marginPct)})`], ['Loan needed', rupees(math.loan)], ['Funding', percent(math.fundingPct)], ['Loan to vehicle value', math.ltv == null ? 'Pending' : percent(math.ltv)]]} /></Card>}
-      <Card title="Lender" action={edit(5)}><Facts rows={[['Lender', cv.lender?.bank_name], ['Branch', cv.lender?.branchName], ['Loan asked', asked ? rupees(asked) : 'Not given'], ['Status', 'Manual review']]} /></Card>
+      <Card title="Lender" action={edit(5)}><Facts rows={[['Lender', cv.lender?.bank_name || (cv.lenderPending ? 'Loan Operations choose' : '')], ['Branch', cv.lender?.branchName || (cv.lenderPending ? 'Loan Operations choose' : '')], ['Loan asked', asked ? rupees(asked) : 'Not given'], ['Status', 'Manual review']]} /></Card>
       <Card title="Documents" action={edit(6)}><ul className="space-y-1.5 text-[14px]">{cv.documents.filter(d => cv.files[d.type]?.length).map(d => <li key={d.key} className="flex items-center gap-2"><Check size={15} className="text-[#18744B]" />{d.section === 'Applicant' ? 'Customer' : d.section}: {d.label} ({cv.files[d.type].length})</li>)}</ul></Card>
       <p className="px-1 text-[12px] text-[#696A67]">{form.case_type && CV_LOAN_CASE_LABEL[form.case_type]}</p>
     </>

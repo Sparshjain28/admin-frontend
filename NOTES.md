@@ -5,6 +5,14 @@ Newest entry on top.
 
 **Local run:** `npm run dev` talks to the live backend unless `FINONEST_DEV_PROXY_TARGET` is set to a local one. Open `http://admin.localhost:<port>` or `http://sales.localhost:<port>`; plain `localhost` shows 404.
 
+### 2027-01-01 - CV and Tractor: the guarantor's credit report, on the guarantor's own OTP
+
+- **What:** after the customer's OTP and report, the guarantor's report is taken too, on an OTP to the guarantor's own phone typed in by the agent (`src/components/GuarantorConsentOtp.tsx`, reason `AGENT_OVERRIDE`). The agent can go on without it; it then goes for review. Tractor: only when there is a guarantor.
+- **Consent record:** the guarantor's consent is recorded against the guarantor's own mobile and PAN. The customer's consent is never used for the guarantor's report.
+- **Why:** asked by Sparsh, with Sanam. This replaces the entry of 2026-12-31 below.
+- **Files:** `src/pages/cv/`, `src/pages/tractor/`, `src/components/GuarantorConsentOtp.tsx`, `src/components/OtpVerification.tsx`, `src/lib/cv/rules.ts`. No backend change.
+- **Pending:** a check on staging with a real guarantor's phone.
+
 ### 2026-12-31 - Commercial Vehicle: OTP only for the customer, not for the guarantor
 
 - **What:** one OTP (or WhatsApp link), to the customer. The guarantor gets none, and the application goes on without it.

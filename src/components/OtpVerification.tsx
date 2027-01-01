@@ -13,6 +13,8 @@ type Props = {
   /** Sends a new code. */
   onResend: () => Promise<boolean>;
   onStatusChange?: (busy: boolean) => void;
+  /** Whose phone the code went to, as said on screen ("customer" unless given). */
+  person?: string;
 };
 
 type Phase = 'typing' | 'checking' | 'failed' | 'verified';
@@ -52,7 +54,7 @@ const maskMobile = (mobile: string) => `+91 ${mobile.slice(0, 2)}••• •�
 const spaced = (code: string) => `${code.slice(0, 3)} ${code.slice(3)}`;
 
 /** Six-digit code entry: folds into a green tick when right, opens with a red "!" when wrong. */
-export default function OtpVerification({ mobile, onVerify, onVerified, onResend, onStatusChange }: Props) {
+export default function OtpVerification({ mobile, onVerify, onVerified, onResend, onStatusChange, person = 'customer' }: Props) {
   const [code, setCode] = useState('');
   const [phase, setPhase] = useState<Phase>('typing');
   const [failure, setFailure] = useState<{ result: Exclude<OtpResult, 'verified'>; code: string } | null>(null);
@@ -158,7 +160,7 @@ export default function OtpVerification({ mobile, onVerify, onVerified, onResend
     <div className="px-6 pb-6 pt-9 text-center">
       <h3 className="text-[21px] font-semibold tracking-[-0.4px] text-[#161514]">{verified ? 'Verified' : 'Enter verification code'}</h3>
       <p className="mt-2 text-[13px] leading-5 text-[#696A67]">
-        {verified ? <>Customer permission received.<br />Getting the credit report.</> : <>Enter the 6-digit code sent to the customer<br /><span className="font-medium text-[#161514]">{maskMobile(mobile)}</span></>}
+        {verified ? <>{person.charAt(0).toUpperCase() + person.slice(1)} permission received.<br />Getting the credit report.</> : <>Enter the 6-digit code sent to the {person}<br /><span className="font-medium text-[#161514]">{maskMobile(mobile)}</span></>}
       </p>
 
       <div className="relative mx-auto mt-4 max-w-[300px]">

@@ -37,8 +37,6 @@ const mergeForm = (saved: Partial<TractorForm> | undefined): TractorForm => ({
 });
 const asObject = (v: unknown) => { if (typeof v !== 'string') return v as Record<string, unknown> | null; try { return JSON.parse(v); } catch { return null; } };
 
-/** The part of step 1 a missing answer belongs to: 1 loan and tractor, 2 customer, 3 their work, 4 guarantor. */
-export const partOf = (key: string) => (/^(applicant\.|report)/.test(key) ? 2 : /^(ownership|profile|usage)$/.test(key) ? 3 : /^(guarantor\.|has_guarantor)/.test(key) ? 4 : 1);
 export const missingText = (key: string, text: string) => (/^applicant\b/.test(key) ? `Customer: ${text}` : /^guarantor\b/.test(key) ? `Guarantor: ${text}` : text);
 
 /** State, checks and saving of the Tractor Loan flow. The screens only draw it. */
@@ -69,6 +67,8 @@ export function useTractorLead() {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<TractorForm>(() => changeForm(EMPTY_FORM, formForCase(tractorCaseTypeOf(params.get('case_type')))));
   const [assignedTo, setAssignedTo] = useState('');
+  // The Used Car confirm tick on step 1.
+  const [confirmed, setConfirmed] = useState(false);
   const [tried, setTried] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState(!!openId || isReapply);
   const [loadError, setLoadError] = useState('');
@@ -82,6 +82,9 @@ export function useTractorLead() {
   const [reports, setReports] = useState<Partial<Record<Who, Report>>>({});
   const [reportBusy, setReportBusy] = useState(false);
   const [consentOpen, setConsentOpen] = useState(false);
+  // The guarantor's own consent: an OTP to their phone, then their credit report.
+  const [guarantorConsentOpen, setGuarantorConsentOpen] = useState(false);
+  const [guarantorBusy, setGuarantorBusy] = useState(false);
   const [serviceValue, setServiceValue] = useState<ServiceValue | null>(null);
   const [picked, setPicked] = useState<PickedLender | null>(null);
   const [lenderPendingChosen, setLenderPendingChosen] = useState(false);
@@ -98,6 +101,8 @@ export function useTractorLead() {
   const rc = withRc && rcAnswer?.key === form.vehicle_number ? rcAnswer : null;
   const rcStatus = withRc && rcLookup.vehicle === form.vehicle_number ? rcLookup.status : 'idle';
   const report = (() => { const r = reports.applicant; return r?.key === api.reportKey(form.applicant) && api.isFresh(r) ? r : undefined; })();
+  const withGuarantor = form.has_guarantor === 'Yes';
+  const guarantorReport = (() => { const r = reports.guarantor; return withGuarantor && r?.key === api.reportKey(form.guarantor) && api.isFresh(r) ? r : undefined; })();
   const rcCheck = tractorRcCheck(rc?.data);
   const financed = !!rc && isRcFinanced(rc.data, rc.financeStatus);
   const candidates = loanCandidates(report?.accounts || [], rcText(rc?.data, 'financer'));
@@ -120,31 +125,29 @@ export function useTractorLead() {
   const noLenderHere = lenders.isSuccess && serviceable.length === 0;
   const lenderPending = noLenderHere && lenderPendingChosen;
 
-  const review = reviewReasons(form, { rc: rc?.data, rcSkipped: rcStatus === 'skipped', valuation: valuation.value, valueSource: valuation.source, financed, report: report?.status || '', lenderPending });
+  const review = [...reviewReasons(form, { rc: rc?.data, rcSkipped: rcStatus === 'skipped', valuation: valuation.value, valueSource: valuation.source, financed, report: report?.status || '', lenderPending }),
+    ...(withGuarantor && guarantorReport?.status !== 'done' && guarantorReport?.status !== 'nohit' ? ['Guarantor credit report is not available.'] : [])];
 
   const errorsOf = (n: number): Errors => {
     if (n === 1) {
       const e = step1Errors(form);
       if (isLoanOps && !openId && !assignedTo) e.assigned_to = 'Choose the sourcing member';
+      if (!confirmed) e.confirm = 'Tick the box to confirm the details';
       if (withRc && rc && rcCheck.level === 'stop') e.vehicle = rcCheck.message;
       if (withRc && isVehicleNumber(form.vehicle_number) && !rc && rcStatus !== 'skipped') e.rc = 'Tractor details are needed';
       if (!report || report.status === 'failed') e.report = 'Credit report is needed. Press Try again, or go on without it';
+      if (withGuarantor && (!guarantorReport || guarantorReport.status === 'failed')) e['guarantor.report'] = 'Credit report is needed. Press Try again, or go on without it';
       return e;
     }
     if (n === 2) return step2Errors(form, { hasRcModel: !!rcText(rc?.data, 'maker_model', 'model_name'), financed, loanCandidates: candidates.length });
     if (n === 3) return step3Errors(form);
-    if (n === 5) return lender || lenderPending ? {} : { lender: noLenderHere ? 'Tick "Send to our team" to go on' : 'Choose a lender' };
+    if (n === 5) return lender || lenderPending ? {} : { lender: noLenderHere ? 'Tick "Send to Loan Operations" to go on' : 'Choose a lender' };
     if (n === 6) return Object.fromEntries(documents.filter(d => d.required && !files[d.type]?.length && !savedDocs.includes(d.type)).map(d => [`doc.${d.type}`, 'Required']));
     return {};
   };
-  // Step 1 opens part by part; a part that was open stays open.
-  const opened = useRef(1);
-  const firstOpen = Math.min(4, ...Object.keys(errorsOf(1)).filter(k => k !== 'report' && k !== 'rc' && k !== 'assigned_to').map(partOf));
-  const filledPart = form.has_guarantor ? 4 : form.profile || form.ownership ? 3 : form.applicant.mobile || form.applicant.pan ? 2 : 1;
-  const parts = step === 1 ? Math.max(opened.current, firstOpen, filledPart) : 4;
-  if (step === 1) opened.current = parts;
-  const errors: Errors = tried[step] ? Object.fromEntries(Object.entries(errorsOf(step)).filter(([k]) => step !== 1 || partOf(k) <= parts)) : {};
-  const missing = [...new Set(Object.entries(errors).filter(([k]) => !k.startsWith('doc.') && !(k === 'report' && !report)).map(([k, text]) => missingText(k, text)))];
+  // Step 1 shows every question at once, as the Used Car step 1.
+  const errors: Errors = tried[step] ? errorsOf(step) : {};
+  const missing = [...new Set(Object.entries(errors).filter(([k]) => !k.startsWith('doc.') && !(k === 'report' && !report) && !(k === 'guarantor.report' && !guarantorReport)).map(([k, text]) => missingText(k, text)))];
 
   // ----- Changing the form -----
   const update = (patch: Partial<TractorForm>) => setForm(f => changeForm(f, patch));
@@ -251,7 +254,7 @@ export function useTractorLead() {
     setServiceValue(current => (current?.vehicle === vehicle ? answer : current));
   };
 
-  // ----- Credit report: the customer's own OTP, then the pull. No report is taken for a guarantor. -----
+  // ----- Credit reports: the customer's own consent (link), then the guarantor's own OTP; each pull is on that person's consent. -----
   const pullReport = async (consentGiven: boolean): Promise<Report | null> => {
     setReportBusy(true);
     let next: Report;
@@ -267,18 +270,53 @@ export function useTractorLead() {
     } finally {
       setReportBusy(false);
     }
-    setReports({ applicant: next });
+    setReports(r => ({ ...r, applicant: next }));
     return next;
   };
-  const skipReport = () => setReports(r => ({ applicant: { key: api.reportKey(form.applicant), status: 'skipped', score: 0, accounts: [], full: {}, mismatch: r.applicant?.mismatch } }));
+  const skipReport = () => setReports(r => ({ ...r, applicant: { key: api.reportKey(form.applicant), status: 'skipped', score: 0, accounts: [], full: {}, mismatch: r.applicant?.mismatch } }));
+  const pullGuarantorReport = async (consentGiven: boolean): Promise<Report | null> => {
+    setGuarantorBusy(true);
+    let next: Report;
+    try {
+      const answer = await api.fetchReport(form.guarantor, consentGiven);
+      if (answer === 'consent') { setGuarantorConsentOpen(true); return null; }
+      next = answer;
+    } catch (err) {
+      const e = err as api.ApiError;
+      next = { key: api.reportKey(form.guarantor), status: 'failed', score: 0, accounts: [], full: {}, error: /mismatch/i.test(e.message) ? 'The bureau has the guarantor\u2019s mobile number under another PAN. Check the number, or go on without the report.' : message(err), canSkip: true };
+    } finally {
+      setGuarantorBusy(false);
+    }
+    setReports(r => ({ ...r, guarantor: next }));
+    return next;
+  };
+  const skipGuarantorReport = () => setReports(r => ({ ...r, guarantor: { key: api.reportKey(form.guarantor), status: 'skipped', score: 0, accounts: [], full: {} } }));
+  const retryGuarantorReport = async () => { setBusy(true); try { await pullGuarantorReport(false); } finally { setBusy(false); } };
+  /** After the customer's report: the guarantor's, when there is one. Step 1 goes on once both are settled. */
+  const afterCustomerReport = async () => {
+    if (!withGuarantor || (guarantorReport && guarantorReport.status !== 'failed')) { setAdvance(true); return; }
+    const got = await pullGuarantorReport(false);
+    if (got && got.status !== 'failed') setAdvance(true);
+    else if (got) showErrors();
+  };
+  const guarantorConsentDone = async (skipped?: boolean) => {
+    setGuarantorConsentOpen(false);
+    setBusy(true);
+    try {
+      if (skipped) { skipGuarantorReport(); setAdvance(true); return; }
+      const got = await pullGuarantorReport(true);
+      if (got && got.status !== 'failed') setAdvance(true);
+      else if (got) showErrors();
+    } finally { setBusy(false); }
+  };
   const retryReport = async () => { setBusy(true); try { await pullReport(false); } finally { setBusy(false); } };
   const consentDone = async (skipped?: boolean) => {
     setConsentOpen(false);
     setBusy(true);
     try {
-      if (skipped) { skipReport(); setAdvance(true); return; }
+      if (skipped) { skipReport(); await afterCustomerReport(); return; }
       const got = await pullReport(true);
-      if (got && got.status !== 'failed') setAdvance(true);
+      if (got && got.status !== 'failed') await afterCustomerReport();
       else if (got) showErrors();
     } finally { setBusy(false); }
   };
@@ -308,17 +346,17 @@ export function useTractorLead() {
     const found = errorsOf(step);
     if (step === 1) {
       delete found.report;
+      delete found['guarantor.report'];
       if (Object.keys(found).length) {
         if (found.rc && rcStatus === 'idle' && isVehicleNumber(form.vehicle_number)) checkRc(form.vehicle_number);
         showErrors();
         return;
       }
-      if (report && report.status !== 'failed') { setAdvance(true); return; }
       running.current = true;
       setBusy(true);
       try {
-        const got = await pullReport(false);
-        if (got && got.status !== 'failed') setAdvance(true);
+        const got = report && report.status !== 'failed' ? report : await pullReport(false);
+        if (got && got.status !== 'failed') await afterCustomerReport();
         else if (got) showErrors();
       } finally { running.current = false; setBusy(false); }
       return;
@@ -362,7 +400,7 @@ export function useTractorLead() {
       version: 1,
       case_type: caseType,
       applicant: { ...person('applicant'), years_at_residence: form.applicant.years_at_residence, primary_bank: form.primary_bank, itr_available: form.itr_available, itr_income: Number(form.itr_income) || null, credit_status: report?.status || null, credit_score: report?.score || null, credit_mismatch: report?.mismatch || undefined, credit_checked_at: report?.fetchedAt || null },
-      guarantor: form.has_guarantor === 'Yes' ? { ...person('guarantor'), relationship: form.guarantor.relationship, occupation: form.guarantor.occupation, monthly_income: Number(form.guarantor.monthly_income) || 0 } : null,
+      guarantor: form.has_guarantor === 'Yes' ? { ...person('guarantor'), relationship: form.guarantor.relationship, occupation: form.guarantor.occupation, monthly_income: Number(form.guarantor.monthly_income) || 0, credit_status: guarantorReport?.status || 'not_taken', credit_score: guarantorReport?.score || null, credit_checked_at: guarantorReport?.fetchedAt || null } : null,
       profile: { ownership: form.ownership, customer_profile: form.profile, label: profile?.label || null, usage: form.usage, classification: classification(form).code, classification_text: classification(form).text, experience_years: form.experience_years === '' ? null : Number(form.experience_years), occupation: form.occupation || null },
       work: use ? { master_version: USAGE_MASTER_VERSION, business_type_id: form.business_type_id, business_type: businessType(form.business_type_id)?.label, use_id: use.usage_id, use: use.label, other_use_text: form.other_use_text || null, coverage_review: use.coverage_review } : (form.business_type_id ? { master_version: USAGE_MASTER_VERSION, business_type_id: form.business_type_id, business_type: businessType(form.business_type_id)?.label } : null),
       land: form.land_ownership ? { ownership: form.land_ownership, acres: Number(form.land_acres) || null, irrigated: form.irrigated || null } : null,
@@ -393,7 +431,7 @@ export function useTractorLead() {
       selectedBankDetails: lender, presented_lenders: presented.length ? presented : null,
       currentStep: step, saved_by: user?.name || user?.phone || 'Unknown',
       tractor: tractorDetails(),
-      tractor_draft: { form, report, rc, rcSkipped: rcStatus === 'skipped', serviceValue: fromService?.status === 'done' ? { ...fromService, raw: undefined } : null, lender },
+      tractor_draft: { form, report, guarantorReport, rc, rcSkipped: rcStatus === 'skipped', serviceValue: fromService?.status === 'done' ? { ...fromService, raw: undefined } : null, lender },
     };
     const run = async () => {
       const saved = await api.saveDraft({ ...body, leadId: leadId.current || undefined });
@@ -520,14 +558,15 @@ export function useTractorLead() {
         if (!isReapply && /^\d+$/.test(String(row.id ?? ''))) numericLeadId.current = String(row.id);
         if (!isReapply) setLeadConsentStage(String(row.consent_stage || '').toUpperCase());
         const saved = asObject(row.stage_data) || {};
-        const draft = (saved.tractor_draft || {}) as { form?: Partial<TractorForm>; report?: Report; rc?: RcAnswer | null; rcSkipped?: boolean; serviceValue?: ServiceValue | null; lender?: PickedLender | null };
+        const draft = (saved.tractor_draft || {}) as { form?: Partial<TractorForm>; report?: Report; guarantorReport?: Report; rc?: RcAnswer | null; rcSkipped?: boolean; serviceValue?: ServiceValue | null; lender?: PickedLender | null };
         // A tractor lead made elsewhere has only its basic details.
         const basic: Partial<TractorForm> = { ...formForCase(tractorCaseTypeOf(row.case_type)), vehicle_number: row.vehicle_number || '', applicant: { ...EMPTY_FORM.applicant, name: row.customer_name || row.applicant_name || '', mobile: row.phone || row.mobile || '', pan: row.pan_number || '' } };
         setForm(mergeForm(draft.form || basic));
         setAssignedTo(String(saved.assignedTo || (isLoanOps ? row.assigned_to : '') || ''));
         if (draft.rc) setRcAnswer(draft.rc);
         if (draft.rcSkipped && draft.form?.vehicle_number) setRcLookup({ vehicle: draft.form.vehicle_number, status: 'skipped' });
-        if (draft.report) setReports({ applicant: draft.report });
+        // Consent was given on this draft, so its details were confirmed then.
+        if (draft.report) { setReports({ applicant: draft.report, ...(draft.guarantorReport ? { guarantor: draft.guarantorReport } : {}) }); setConfirmed(true); }
         if (draft.serviceValue) setServiceValue(draft.serviceValue);
         if (draft.lender && !isReapply) setPicked(draft.lender);
         if (!isReapply) setResume(Number(saved.currentStep) || 1);
@@ -542,7 +581,7 @@ export function useTractorLead() {
   }, []);
   useEffect(() => {
     if (!resume || loading) return;
-    const open = [1, 2, 3, 5].find(n => n < resume && Object.keys(errorsOf(n)).filter(k => k !== 'report').length);
+    const open = [1, 2, 3, 5].find(n => n < resume && Object.keys(errorsOf(n)).filter(k => k !== 'report' && k !== 'guarantor.report').length);
     goTo(Math.min(resume, open ?? 6, 6));
     setResume(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -550,10 +589,11 @@ export function useTractorLead() {
 
   return {
     ensureConsentLead, onConsentLinkReady: () => setLinkSent(true), detailsLocked,
-    user, step, form, caseType, errors, missing, parts, update, setPerson, goTo, next, back, busy, saving, saveNow, loading, loadError, submitted, isReapply,
+    user, step, form, caseType, errors, missing, confirmed, setConfirmed, update, setPerson, goTo, next, back, busy, saving, saveNow, loading, loadError, submitted, isReapply,
     pan, panError, changePan, checkPan, readPan, changePincode, copyAddress,
     withRc, rc, rcStatus, rcError: rcLookup.error || '', rcCheck, changeVehicleNumber, checkRc, readRc, skipRc, financed,
     report, reportBusy, retryReport, skipReport, consentOpen, consentDone, closeConsent: () => setConsentOpen(false),
+    guarantorReport, guarantorBusy, retryGuarantorReport, skipGuarantorReport: () => { skipGuarantorReport(); }, guarantorConsentOpen, guarantorConsentDone, closeGuarantorConsent: () => setGuarantorConsentOpen(false),
     valuation, getValuation, candidates, review,
     lenders, serviceable, noLenderHere, lender, lenderPending, pickLender, chooseLenderPending, staleLender: !!picked && !lender,
     documents, files, setFiles, savedDocs,

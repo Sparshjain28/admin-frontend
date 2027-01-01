@@ -62,24 +62,24 @@ describe('Tractor Loan flow on screen', () => {
     renderFlow();
 
     // Screen 1: loan, customer, work (three questions), guarantor.
-    choose(/^Purchase$/);
-    choose(/New tractor/);
-    expect(screen.queryByLabelText('Tractor number')).toBeNull(); // a new tractor has no RC
-    type('Mobile number', '9876543210');
-    type('PAN', 'abcpe1234f');
+    choose(/^New tractor$/);
+    expect(screen.queryByLabelText('Tractor number *')).toBeNull(); // a new tractor has no RC
+    type('Customer mobile *', '9876543210');
+    type('PAN number *', 'abcpe1234f');
     expect(await screen.findByText(/RAM SINGH/)).toBeTruthy();
     choose(/Own house/);
     choose(/No, first tractor/);
-    choose(/^Farmer/);
+    type('Main work *', 'FARMER');
     expect(screen.getByRole('radio', { name: /Farm work/ }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText(/First-time buyer — Farmer — Farm work/)).toBeTruthy();
     choose(/^No$/);
-    await next(/Send OTP and go on/);
+    fireEvent.click(screen.getByLabelText(/I confirm that all the information/));
+    await next(/^Continue/);
     expect(apiMock.fetchReport).toHaveBeenCalledWith(expect.objectContaining({ pan: 'ABCPE1234F', mobile: '9876543210' }), false);
 
     // Screen 2: address and the new tractor.
     expect(await screen.findByText('Customer’s address')).toBeTruthy();
-    type(/House, village/, 'Village Khera, Tehsil Kotputli');
+    type(/Current address/, 'Village Khera, Tehsil Kotputli');
     type('Pincode', '303108');
     await waitFor(() => expect((screen.getByLabelText('District / city') as HTMLInputElement).value).toBe('Jaipur'));
     type('Years at this address', '20');
@@ -94,7 +94,7 @@ describe('Tractor Loan flow on screen', () => {
     type('Land (acres)', '4');
     type('Yearly income from farm work', '360000');
     expect(screen.getByRole('radio', { name: /Half-yearly \(suits this income\)/ }).getAttribute('aria-checked')).toBe('true');
-    type('Main bank', 'SBI');
+    type('Main bank', 'State Bank of India');
     within(screen.getByRole('radiogroup', { name: /Income tax return/ })).getByRole('radio', { name: 'No' }).click();
     type('Price on the dealer quotation', '800000');
     type('Margin money (own payment)', '160000');
@@ -106,7 +106,7 @@ describe('Tractor Loan flow on screen', () => {
     await next(/Find lenders/);
     expect(await screen.findByText('No lender set up for Tractor Loan here')).toBeTruthy();
     await next(/Next: Documents/);
-    expect(screen.getAllByText(/Tick "Send to our team"/).length).toBeGreaterThan(0); // cannot go on without a choice
+    expect(screen.getAllByText(/Tick "Send to Loan Operations"/).length).toBeGreaterThan(0); // cannot go on without a choice
     fireEvent.click(screen.getByRole('checkbox'));
     await next(/Next: Documents/);
 
@@ -118,7 +118,7 @@ describe('Tractor Loan flow on screen', () => {
 
     // Screen 7: review, then submit.
     expect(await screen.findByText('New tractor purchase')).toBeTruthy();
-    expect(screen.getAllByText('Our team chooses').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Loan Operations choose').length).toBeGreaterThan(0);
     await next(/Submit application/);
     expect(await screen.findByText(/Submitted TRLN-0001/)).toBeTruthy();
 
@@ -145,26 +145,74 @@ describe('Tractor Loan flow on screen', () => {
     apiMock.fetchReport.mockImplementation(async (who: { pan: string; mobile: string }) => ({ key: `${who.pan}|${who.mobile}`, status: 'done', score: 742, full: {}, fetchedAt: new Date().toISOString(),
       accounts: [{ account_number: 'TL-77', account_type: 'Tractor Loan', subscriber_name: 'Mahindra Finance', account_status: 'Active', current_balance: 280000, payment_history: [{ month: 12, year: 2026, days_past_due: 0 }] }] }));
     renderFlow();
-    choose(/Loan on own tractor/);
-    choose(/Yes, a loan is running/);
+    choose(/^BT\/Top-up$/);
     choose(/No, only transfer/);
-    type('Tractor number', 'rj14rc1234');
+    type('Tractor number *', 'rj14rc1234');
     await waitFor(() => expect(apiMock.lookupRc).toHaveBeenCalledWith('RJ14RC1234', ''), { timeout: 3000 });
     expect(await screen.findByText(/Tractor, agricultural registration, RC active/)).toBeTruthy();
-    type('Mobile number', '9876543210');
-    type('PAN', 'ABCPE1234F');
+    type('Customer mobile *', '9876543210');
+    type('PAN number *', 'ABCPE1234F');
     expect(await screen.findByText(/RAM SINGH/)).toBeTruthy();
     choose(/Own house/);
     // Refinance: ownership is not asked (a current owner), the work is.
-    expect(screen.queryByText('Tractor before this one')).toBeNull();
-    choose(/Carries goods for others/);
+    expect(screen.queryByText(/Tractor before this one/)).toBeNull();
+    type('Main work *', 'COMMERCIAL_OPERATOR');
     choose(/^Yes$/);
-    expect(screen.getByLabelText('Relationship')).toBeTruthy();
+    expect(screen.getByLabelText('Relationship *')).toBeTruthy();
     choose(/^No$/);
-    await next(/Send OTP and go on/);
+    fireEvent.click(screen.getByLabelText(/I confirm that all the information/));
+    await next(/^Continue/);
     // The likeliest running loan is picked for the user.
     expect(await screen.findByRole('radio', { name: /Mahindra Finance/ })).toBeTruthy();
     expect(screen.getByRole('radio', { name: /Mahindra Finance/ }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Same lender as the RC')).toBeTruthy();
+  }, 20_000);
+  it('a guarantor gives their own OTP for their credit report, and the agent can go on without it', async () => {
+    apiMock.fetchReport.mockImplementation(async (who: { pan: string; mobile: string }) => (who.pan === 'ABCPK1234F' ? 'consent' : { key: `${who.pan}|${who.mobile}`, status: 'nohit', score: 0, accounts: [], full: {}, fetchedAt: new Date().toISOString() }));
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ otpVerificationId: 'otp-1' }), { status: 200 }));
+    renderFlow();
+    choose(/^New tractor$/);
+    type('Customer mobile *', '9876543210');
+    type('PAN number *', 'ABCPE1234F');
+    expect(await screen.findByText(/RAM SINGH/)).toBeTruthy();
+    choose(/Own house/);
+    choose(/No, first tractor/);
+    type('Main work *', 'FARMER');
+    choose(/^Yes$/);
+    type('Guarantor mobile *', '9123456789');
+    type('Guarantor PAN *', 'ABCPK1234F');
+    await waitFor(() => expect(apiMock.verifyPan).toHaveBeenCalledWith('ABCPK1234F'));
+    type('Relationship *', 'Father');
+    within(screen.getByRole('radiogroup', { name: 'Guarantor house *' })).getByRole('radio', { name: 'Own house' }).click();
+    fireEvent.click(screen.getByLabelText(/I confirm that all the information/));
+    await next(/^Continue/);
+    // The customer's report first (no consent popup here: the mock answers at once), then the guarantor's on their own OTP.
+    expect(await screen.findByRole('dialog', { name: 'Guarantor consent' })).toBeTruthy();
+    expect(apiMock.fetchReport).toHaveBeenCalledWith(expect.objectContaining({ pan: 'ABCPK1234F', mobile: '9123456789' }), false);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/consent\/otp\/trigger$/);
+    expect(JSON.parse(String(init.body))).toMatchObject({ mobileNumber: '9123456789', purposeIds: ['BUREAU_PULL'], fallbackReason: 'AGENT_OVERRIDE' });
+    expect(consent.props).toBeNull(); // no customer link for the guarantor
+    fireEvent.click(screen.getByRole('button', { name: /Go on without the guarantor/ }));
+    expect(await screen.findByText('Customer’s address')).toBeTruthy();
+    fetchSpy.mockRestore();
+  }, 20_000);
+  it('step 1 is the Used Car step 1: mobile, PAN and plan first, and it does not go on without the confirm tick', async () => {
+    renderFlow();
+    const labels = ['Customer mobile *', 'PAN number *'].map(l => screen.getByLabelText(l));
+    expect(labels[0].compareDocumentPosition(labels[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: 'Loan plan *' })).toBeTruthy();
+    choose(/^New tractor$/);
+    type('Customer mobile *', '9876543210');
+    type('PAN number *', 'ABCPE1234F');
+    expect(await screen.findByText(/RAM SINGH/)).toBeTruthy();
+    choose(/Own house/);
+    choose(/No, first tractor/);
+    type('Main work *', 'FARMER');
+    choose(/^No$/);
+    await next(/^Continue/);
+    expect(await screen.findAllByText('Tick the box to confirm the details')).toBeTruthy();
+    expect(apiMock.fetchReport).not.toHaveBeenCalled();
   }, 20_000);
 });
