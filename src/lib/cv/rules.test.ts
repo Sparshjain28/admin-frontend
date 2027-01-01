@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BUSINESS_TYPES, CV_PROFILES, EMPTY_FORM, PROFILE_PLAIN, ageOf, changeForm, cvCaseTypeOf, cvDocuments, cvVehicleCheck, fullAddress, isCvCase, loanCandidates, maxDpd, missingText, openParts, questionAsk, rcAlerts, reportSummary, stateName,
   offerKey, profilesFor, purchaseMath, readAddress, residenceCityError, residencePairError, reviewReasons, stagesFor, step1Errors, step2Errors, step3Errors, usageOf, type CvForm,
+  dlReviewReasons, needsDrivingLicence, type DlCheck,
 } from './rules';
 
 const person = { mobile: '9876543210', pan: 'ABCPE1234F', name: 'RAMESH KUMAR', dob: '1990-01-15', residence: 'Owned' as const, email: 'a@b.in', address: '12 Station Road', landmark: '', city: 'Jaipur', state: 'Rajasthan', pincode: '302001', years_at_residence: '5' };
@@ -220,5 +221,29 @@ describe('what the services answered, in plain words', () => {
     expect(stateName('Jammu & Kashmir')).toBe('Jammu and Kashmir');
     expect(stateName('Chattisgarh')).toBe('Chhattisgarh');
     expect(stateName('Atlantis')).toBe('');
+  });
+});
+
+describe('driving licence (drivers only)', () => {
+  const driver: CvForm = { ...EMPTY_FORM, case_type: 'cv_purchase', ownership_stage: 'CURRENT', sub_profile: 'OWNER_SELF_DRIVER', applicant: { ...EMPTY_FORM.applicant, name: 'RAM LAL' } };
+  const good: DlCheck = { name: 'RAM LAL', dob: '1985-06-01', license_number: 'RJ1420110012345', state: 'Rajasthan', issued_on: null, valid_upto: '2035-01-01', transport_valid_upto: '2028-01-01', vehicle_classes: ['LMV', 'TRANS'], transport: true, valid: true, status: '' };
+
+  it('is asked of drivers, not of business owners', () => {
+    expect(needsDrivingLicence('OWNER_SELF_DRIVER')).toBe(true);
+    expect(needsDrivingLicence('FTB_DRIVER')).toBe(true);
+    expect(needsDrivingLicence('OWNER_BUSINESS')).toBe(false);
+    expect(dlReviewReasons({ ...driver, sub_profile: 'OWNER_BUSINESS' }, null)).toEqual([]);
+  });
+  it('flags a missing, expired, private or other-name licence, never stops', () => {
+    expect(dlReviewReasons(driver, null)).toEqual(['Driving licence is not verified.']);
+    expect(dlReviewReasons(driver, good)).toEqual([]);
+    expect(dlReviewReasons(driver, { ...good, valid: false })[0]).toMatch(/expired/);
+    expect(dlReviewReasons(driver, { ...good, transport: false })).toContain('Driving licence has no commercial (transport) class.');
+    expect(dlReviewReasons(driver, { ...good, name: 'SHYAM SUNDER' })).toContain('Name on the driving licence does not match the customer.');
+  });
+  it('drops the licence number when the profile no longer drives, and checks its format', () => {
+    const typed = changeForm(driver, { dl_number: 'RJ14' });
+    expect(step3Errors(typed).dl_number).toBeTruthy();
+    expect(changeForm(typed, { sub_profile: 'OWNER_BUSINESS' }).dl_number).toBe('');
   });
 });

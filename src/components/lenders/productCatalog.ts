@@ -1,9 +1,9 @@
-// Lender products (Used Car / New Car / CV-CE) and how a branch stores them.
+// Lender products (Used Car / New Car / CV-CE / Tractor) and how a branch stores them.
 // Mirror of App-backend-main/src/utils/lenderProductCatalog.js — keep the two in step.
 // - The lender has a product ON when its label is in banks.subcategory.
 // - A branch serves a product's subproducts through tokens in its comma-separated `product` field.
 
-export type ProductKey = 'used_car' | 'new_car' | 'cv_ce';
+export type ProductKey = 'used_car' | 'new_car' | 'cv_ce' | 'tractor';
 export type SubproductKey = 'purchase' | 'refinance' | 'bt_topup';
 
 export interface ProductDef {
@@ -28,6 +28,10 @@ export const PRODUCTS: ProductDef[] = [
     key: 'cv_ce', label: 'CV/CE Loan', hasSubproducts: true, hasVehicleCategories: true,
     subproducts: { purchase: 'CV/CE Purchase', refinance: 'CV/CE Refinance', bt_topup: 'CV/CE BT/Top Up' },
   },
+  {
+    key: 'tractor', label: 'Tractor Loan', hasSubproducts: true, hasVehicleCategories: false,
+    subproducts: { purchase: 'Tractor Purchase', refinance: 'Tractor Refinance', bt_topup: 'Tractor BT/Top Up' },
+  },
 ];
 
 export const SUBPRODUCT_LABELS: Record<SubproductKey, string> = { purchase: 'Purchase', refinance: 'Refinance', bt_topup: 'BT Topup' };
@@ -43,6 +47,7 @@ const splitTokens = (field: string | null | undefined) => String(field || '').sp
 export function tokenProductKey(token: string): ProductKey | null {
   const t = norm(token);
   if (/^(cv ce|cv|ce)\b/.test(t)) return 'cv_ce';
+  if (/^tractor\b/.test(t)) return 'tractor';
   if (t.includes('new car')) return 'new_car';
   if (t.includes('used car')) return 'used_car';
   return null;

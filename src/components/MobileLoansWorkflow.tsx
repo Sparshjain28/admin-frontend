@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   Menu,
   Truck,
+  Tractor,
 } from "lucide-react";
 import { resolveImageUrl } from "@/lib/api";
 
@@ -62,6 +63,12 @@ export default function MobileLoansWorkflow() {
       icon: <Truck size={20} className="text-rose-700" />,
       bg: "bg-rose-50",
     },
+    {
+      id: "tractor",
+      name: "Tractor Loan",
+      icon: <Tractor size={20} className="text-green-700" />,
+      bg: "bg-green-50",
+    },
   ];
 
   return (
@@ -99,6 +106,8 @@ export default function MobileLoansWorkflow() {
                   navigate("/add-lead?case_type=new_car_purchase");
                 } else if (cat.id === "commercial_vehicle") {
                   navigate("/add-lead?car=cv", { state: { from: "/loans", newLead: Date.now() } });
+                } else if (cat.id === "tractor") {
+                  navigate("/add-lead?car=tractor", { state: { from: "/loans", newLead: Date.now() } });
                 } else {
                   toast.info(`${cat.name} details feature coming soon!`);
                 }

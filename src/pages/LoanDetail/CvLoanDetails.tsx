@@ -19,6 +19,7 @@ export default function CvLoanDetails({ cv }: { cv: Saved }) {
     ['Business Type', cv.usage?.business_type || ''], [cv.usage?.usage_heading || 'Vehicle Usage', cv.usage?.other_usage_text || cv.usage?.usage || ''],
     ['Vehicle Value', v.value ? `${inr(v.value)}${v.value_source === 'manual' ? ' (entered by hand)' : ''}` : 'Pending'], ['Loan Asked', inr(cv.requested_amount)],
     ...(p ? ([['Deal Amount', inr(p.deal_amount)], ['Margin Money', `${inr(p.margin_amount)} (${pct(p.margin_percent)})`], ['Loan to Value', pct(p.required_ltv) || 'Pending']] as [string, string][]) : []),
+    ...(cv.driving_licence ? ([['Driving Licence', cv.driving_licence.dl_number ? `${cv.driving_licence.dl_number}${cv.driving_licence.verified ? ` (${(cv.driving_licence.vehicle_classes || []).join(', ')})` : ' (not verified)'}` : 'Not given'], ['Licence Valid Till', cv.driving_licence.transport_valid_upto || cv.driving_licence.valid_upto || '']] as [string, string][]) : []),
     ...(cv.case_type === 'cv_refinance' && v.financed ? ([['Running Loan', cv.linked_loan ? [cv.linked_loan.subscriber_name, inr(cv.linked_loan.current_balance)].filter(Boolean).join(', ') : `Not linked: ${cv.no_loan_reason || ''}`]] as [string, string][]) : []),
   ];
   return (

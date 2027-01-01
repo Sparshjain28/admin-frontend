@@ -1,6 +1,6 @@
 // Server calls of the CV loan flow: the same endpoints as Used Car Loan.
 import { API_URL, getAuthHeaders } from '@/lib/api';
-import { stateName, type Account, type Rc } from './rules';
+import { stateName, type Account, type DlCheck, type Rc } from './rules';
 
 export type Who = 'applicant' | 'guarantor';
 
@@ -47,6 +47,13 @@ export async function readPanCard(file: File, pan: string): Promise<PanAnswer> {
   const data = await send<Loose>('/kyc/pan-extract-ocr', body, 'The PAN card could not be read. Upload a clearer photo.');
   if (!data?.success || !data.data?.full_name) throw new ApiError('The PAN card could not be read. Upload a clearer photo.', 422);
   return { name: String(data.data.full_name), dob: String(data.data.dob || ''), pan: data.data.pan_number || undefined };
+}
+
+/** Licence class and validity of a driver (CV loan). `dob` is the customer's, from the PAN. */
+export async function verifyDrivingLicence(dlNumber: string, dob: string): Promise<DlCheck> {
+  const data = await send<Loose>('/kyc/verify-driving-licence', { dl_number: dlNumber, dob }, 'The driving licence could not be checked right now.');
+  if (!data?.success || !data.data) throw new ApiError('Driving licence details were not found.', 404);
+  return data.data as DlCheck;
 }
 
 export type RcAnswer = { key: string; data: NonNullable<Rc>; vehicleAge: string; financeStatus: string };

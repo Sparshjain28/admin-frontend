@@ -6,8 +6,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { isRcFinanced } from '@/lib/caseTypeRules';
 import { clearUnsavedLead, readUnsavedLead, startFreshIfNewMark, writeUnsavedLead } from '@/lib/unsavedLead';
 import {
-  CV_LOAN_CASE_LABEL, EMPTY_FORM, USAGE_MASTER_VERSION, businessType, changeForm, cvCaseTypeOf, cvDocuments, cvProfile, cvVehicleCheck, fullAddress, isIndividualPan, isMobile, isVehicleNumber,
-  loanCandidates, missingText, monthlyIncomeOf, offerKey, openParts, partOf, parseDate, purchaseMath, rcText, requestedAmount, reviewReasons, step1Errors, step2Errors, step3Errors, usageLabelFor, usageOf, type CvForm, type Errors, type Guarantor,
+  CV_LOAN_CASE_LABEL, EMPTY_FORM, dlReviewReasons, needsDrivingLicence, USAGE_MASTER_VERSION, businessType, changeForm, cvCaseTypeOf, cvDocuments, cvProfile, cvVehicleCheck, fullAddress, isIndividualPan, isMobile, isVehicleNumber,
+  loanCandidates, missingText, monthlyIncomeOf, offerKey, openParts, partOf, parseDate, purchaseMath, rcText, requestedAmount, reviewReasons, step1Errors, step2Errors, step3Errors, usageLabelFor, usageOf, type CvForm, type DlCheck, type Errors, type Guarantor,
 } from '@/lib/cv/rules';
 import * as api from '@/lib/cv/api';
 import type { Lender, RcAnswer, Report, Who } from '@/lib/cv/api';
@@ -66,6 +66,12 @@ export function useCvLead() {
     return readUnsavedLead('cv', user?.id)?.leadId || '';
   });
   const leadId = useRef(openId);
+  // The lead's number id: the consent link is tied to it (the public id is not accepted there).
+  const numericLeadId = useRef('');
+  // A consent link went out in this visit, or the saved lead has one out or answered: the customer's mobile, PAN and
+  // vehicle are then locked, because the consent is for exactly those details (as on the Used Car page).
+  const [linkSent, setLinkSent] = useState(false);
+  const [leadConsentStage, setLeadConsentStage] = useState('');
   // The server copies the old documents by this number, not by the id in the link.
   const sourceId = useRef('');
 
@@ -90,6 +96,9 @@ export function useCvLead() {
   const [files, setAllFiles] = useState<Record<string, File[]>>({});
   const [savedDocs, setSavedDocs] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState<Submitted | null>(null);
+  // Driving licence answer, for this licence number and this customer only.
+  const [dlAnswer, setDlAnswer] = useState<{ key: string; data: DlCheck } | null>(null);
+  const [dlLookup, setDlLookup] = useState<{ key: string; status: Lookup; error?: string }>({ key: '', status: 'idle' });
 
   // Late answers are matched against what is in the form now.
   const latest = useRef(form);
@@ -99,6 +108,9 @@ export function useCvLead() {
   const rc = rcAnswer?.key === form.vehicle_number ? rcAnswer : null;
   const rcStatus = rcLookup.vehicle === form.vehicle_number ? rcLookup.status : 'idle';
   const reportOf = (w: Who, from: Reports = reports): Report | undefined => (from[w]?.key === api.reportKey(form[w]) && api.isFresh(from[w]) ? from[w] : undefined);
+  const dlKey = `${form.dl_number}|${form.applicant.pan}`;
+  const dl = needsDrivingLicence(form.sub_profile) && dlAnswer?.key === dlKey ? dlAnswer.data : null;
+  const dlStatus = dlLookup.key === dlKey ? dlLookup.status : 'idle';
   const vehicle = cvVehicleCheck(rc?.data);
   const financed = !!rc && isRcFinanced(rc.data, rc.financeStatus);
   const applicantReport = reportOf('applicant');
@@ -116,7 +128,8 @@ export function useCvLead() {
   const key = offerKey(form, valuation.value, PEOPLE.map(w => [reportOf(w)?.status, reportOf(w)?.score]));
   const lender = picked?.offer_key === key ? picked : null;
   const review = [...reviewReasons(form, { rc: rc?.data, valuation: valuation.value, valueSource: valuation.source, financed, reports: { applicant: reportOf('applicant')?.status || '', guarantor: reportOf('guarantor')?.status || '' } }),
-    ...PEOPLE.filter(w => reportOf(w)?.mismatch).map(w => `The bureau has the ${w}\u2019s mobile number under another PAN.`)];
+    ...PEOPLE.filter(w => reportOf(w)?.mismatch).map(w => `The bureau has the ${w}\u2019s mobile number under another PAN.`),
+    ...dlReviewReasons(form, dl)];
 
   const errorsOf = (n: number): Errors => {
     if (n === 1) {
@@ -232,6 +245,22 @@ export function useCvLead() {
     }
   };
   const skipRc = () => setRcLookup({ vehicle: form.vehicle_number, status: 'skipped' });
+
+  /** The licence is checked against the customer's date of birth from the PAN. */
+  const checkDl = async () => {
+    const asked = dlKey;
+    const dob = isoDate(form.applicant.dob);
+    if (!dob) { setDlLookup({ key: asked, status: 'failed', error: 'The customer\u2019s date of birth is needed. Verify the PAN on step 1 first.' }); return; }
+    setDlLookup({ key: asked, status: 'loading' });
+    try {
+      const found = await api.verifyDrivingLicence(form.dl_number, dob);
+      if (`${latest.current.dl_number}|${latest.current.applicant.pan}` !== asked) return;
+      setDlAnswer({ key: asked, data: found });
+      setDlLookup({ key: asked, status: 'idle' });
+    } catch (err) {
+      setDlLookup(current => (current.key === asked ? { key: asked, status: 'failed', error: message(err) } : current));
+    }
+  };
 
   const getValuation = async () => {
     if (!Number(latest.current.kilometers) || fromService?.status === 'loading' || fromService?.status === 'done') return;
@@ -384,6 +413,7 @@ export function useCvLead() {
       no_loan_reason: form.no_loan_reason || null,
       purchase: form.case_type === 'cv_purchase' ? { deal_amount: Number(form.deal_amount) || null, margin_amount: form.margin_amount === '' ? null : Number(form.margin_amount), ...(({ loan, marginPct, fundingPct, ltv }) => ({ required_loan: loan, margin_percent: marginPct, funding_percent: fundingPct, required_ltv: ltv }))(purchaseMath(form, valuation.value) || { loan: null, marginPct: null, fundingPct: null, ltv: null }) } : null,
       requested_amount: requestedAmount(form),
+      driving_licence: needsDrivingLicence(form.sub_profile) ? { dl_number: form.dl_number || null, verified: !!dl, ...(dl ? { name: dl.name, state: dl.state, valid_upto: dl.valid_upto, transport_valid_upto: dl.transport_valid_upto, vehicle_classes: dl.vehicle_classes, transport: dl.transport, valid: dl.valid } : {}) } : null,
       review_reasons: review,
     };
   };
@@ -406,10 +436,11 @@ export function useCvLead() {
       selectedBankDetails: lender, presented_lenders: presented.length ? presented : null,
       currentStep: step, saved_by: user?.name || user?.phone || 'Unknown',
       cv: cvDetails(),
-      cv_draft: { form, reports: Object.fromEntries(PEOPLE.map(w => [w, reportOf(w)])), rc, rcSkipped: rcStatus === 'skipped', serviceValue: fromService?.status === 'done' ? { ...fromService, raw: undefined } : null, lender },
+      cv_draft: { form, reports: Object.fromEntries(PEOPLE.map(w => [w, reportOf(w)])), rc, rcSkipped: rcStatus === 'skipped', serviceValue: fromService?.status === 'done' ? { ...fromService, raw: undefined } : null, lender, dl: dl ? dlAnswer : null },
     };
     const run = async () => {
       const saved = await api.saveDraft({ ...body, leadId: leadId.current || undefined });
+      if (saved?.id != null && /^\d+$/.test(String(saved.id))) numericLeadId.current = String(saved.id);
       const id = String(saved?.public_id || saved?.id || '');
       if (id && !leadId.current) {
         leadId.current = id;
@@ -512,8 +543,10 @@ export function useCvLead() {
           if (gone) return;
           setSavedDocs(types);
         }
+        if (!isReapply && /^\d+$/.test(String(row.id ?? ''))) numericLeadId.current = String(row.id);
+        if (!isReapply) setLeadConsentStage(String(row.consent_stage || '').toUpperCase());
         const saved = asObject(row.stage_data) || {};
-        const draft = (saved.cv_draft || {}) as { form?: Partial<CvForm>; reports?: Reports; rc?: RcAnswer | null; rcSkipped?: boolean; serviceValue?: ServiceValue | null; lender?: PickedLender | null };
+        const draft = (saved.cv_draft || {}) as { form?: Partial<CvForm>; reports?: Reports; rc?: RcAnswer | null; rcSkipped?: boolean; serviceValue?: ServiceValue | null; lender?: PickedLender | null; dl?: { key: string; data: DlCheck } | null };
         // A CV lead made elsewhere has only its basic details.
         const basic: Partial<CvForm> = { case_type: cvCaseTypeOf(row.case_type), vehicle_number: row.vehicle_number || '', applicant: { ...EMPTY_FORM.applicant, name: row.customer_name || row.applicant_name || '', mobile: row.phone || row.mobile || '', pan: row.pan_number || '' } };
         setForm(mergeForm(draft.form || basic));
@@ -522,6 +555,7 @@ export function useCvLead() {
         if (draft.rcSkipped && draft.form?.vehicle_number) setRcLookup({ vehicle: draft.form.vehicle_number, status: 'skipped' });
         if (draft.reports) setReports(draft.reports);
         if (draft.serviceValue) setServiceValue(draft.serviceValue);
+        if (draft.dl) setDlAnswer(draft.dl);
         if (draft.lender && !isReapply) setPicked(draft.lender);
         if (!isReapply) setResume(Number(saved.currentStep) || 1);
       } catch (err) {
@@ -544,14 +578,32 @@ export function useCvLead() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resume, loading]);
 
+  /** Saves the draft when it is not saved yet and returns the lead's number id, so the consent link belongs to it. */
+  const ensureConsentLead = async (): Promise<string | null> => {
+    if (numericLeadId.current) return numericLeadId.current;
+    if (isReapply || !canSave) return null;
+    try { await save(); return numericLeadId.current || null; } catch { return null; }
+  };
+  const detailsLocked = linkSent || leadConsentStage === 'PENDING' || leadConsentStage === 'RECEIVED';
+  // A draft whose consent link is still out opens on the same live link (as on the Used Car page).
+  const consentReopened = useRef(false);
+  useEffect(() => {
+    if (consentReopened.current || loading || step !== 1 || leadConsentStage !== 'PENDING' || reportOf('applicant')) return;
+    consentReopened.current = true;
+    setConsentFor('applicant');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, step, leadConsentStage]);
+
   const team = useQuery({ queryKey: ['cv-assignable-users', user?.role], queryFn: () => api.assignableUsers(isLoanOps), staleTime: 5 * 60_000, retry: false });
 
   return {
+    ensureConsentLead, onConsentLinkReady: () => setLinkSent(true), detailsLocked,
     user, step, form, errors, missing, parts, update, setPerson, goTo, next, back, busy, saving, saveNow, loading, loadError, submitted, isReapply,
     pan, panError, changePan, checkPan, readPan, changePincode, copyAddress,
     rc, rcStatus, rcError: rcLookup.error || '', changeVehicleNumber, checkRc, readRc, skipRc, vehicle, financed,
     report: (w: Who) => reportOf(w), reportBusy, retryReport, skipReport: (w: Who) => { skipReport(w); }, consentFor, consentDone, closeConsent: () => setConsentFor(null),
     valuation, getValuation, candidates, review,
+    dl, dlStatus, dlError: dlLookup.error || '', checkDl,
     lenders, lender, pickLender, staleLender: !!picked && !lender,
     documents, files, setFiles, savedDocs,
     team: team.data || [], assignedTo, setAssignedTo, isLoanOps, make, model,

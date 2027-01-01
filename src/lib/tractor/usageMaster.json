@@ -1,0 +1,448 @@
+{
+  "version": "tractor-usage-1.0",
+  "business_types": [
+    {
+      "business_type_id": "AGRICULTURE",
+      "label": "Agriculture (own farming)",
+      "default_usage": "AGRICULTURAL",
+      "usages": [
+        {
+          "usage_id": "PLOUGHING",
+          "label": "Ploughing and tilling",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "SOWING",
+          "label": "Sowing and planting",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "HARVEST_SUPPORT",
+          "label": "Harvesting support",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "SPRAYING",
+          "label": "Spraying",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "LAND_LEVELLING",
+          "label": "Land levelling",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "OWN_CROP_HAULAGE",
+          "label": "Carrying own crop",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "AGRI_CUSTOM_HIRING",
+      "label": "Agriculture custom hiring",
+      "default_usage": "MIXED",
+      "usages": [
+        {
+          "usage_id": "FARM_SERVICES_RENT",
+          "label": "Farm work for others on rent",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "IMPLEMENT_HIRING",
+          "label": "Implement hiring",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "HARVEST_CONTRACTS",
+          "label": "Harvesting contracts",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "MANDI_TRADING",
+      "label": "Mandi / agriculture trading",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "GRAIN_TRANSPORT",
+          "label": "Grain transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "VEGETABLE_TRANSPORT",
+          "label": "Vegetable and fruit transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "COTTON_TRANSPORT",
+          "label": "Cotton transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "PRODUCE_TO_MANDI",
+          "label": "Farm produce to mandi",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "SUGARCANE",
+      "label": "Sugar mill / sugarcane contractor",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "CANE_HAULAGE",
+          "label": "Sugarcane haulage to the mill",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "CANE_YARD",
+          "label": "Cane loading at the yard",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "BAGASSE",
+          "label": "Bagasse and molasses movement",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "BRICK_KILN",
+      "label": "Brick kiln",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "BRICK_DELIVERY",
+          "label": "Brick delivery",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "CLAY_SOIL",
+          "label": "Clay and soil transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "KILN_FUEL",
+          "label": "Coal and fuel transport",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "BUILDING_MATERIAL",
+      "label": "Building material supplier",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "CEMENT",
+          "label": "Cement transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "SAND",
+          "label": "Sand transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "BRICKS",
+          "label": "Bricks transport",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "AGGREGATE",
+          "label": "Aggregate (gitti) transport",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "CONSTRUCTION",
+      "label": "Construction contractor",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "SITE_MATERIAL",
+          "label": "Material movement at site",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "EARTHWORK",
+          "label": "Earthwork",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "EXCAVATION_ATTACHMENT",
+          "label": "Excavation with loader / backhoe attachment",
+          "coverage_review": true,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "MINING",
+      "label": "Mining / stone crusher",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "STONE_HAULAGE",
+          "label": "Stone haulage",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "MINERAL_HAULAGE",
+          "label": "Mineral haulage",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "SAND_MINING",
+          "label": "Sand haulage from riverbed",
+          "coverage_review": true,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "WATER_SUPPLY",
+      "label": "Water supply business",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "DRINKING_TANKER",
+          "label": "Drinking water tanker",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "CONSTRUCTION_TANKER",
+          "label": "Water tanker for construction",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "IRRIGATION_WATER",
+          "label": "Irrigation water supply",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "MUNICIPAL",
+      "label": "Municipal / sanitation contractor",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "GARBAGE",
+          "label": "Garbage collection",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "ROAD_CLEANING",
+          "label": "Road cleaning",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "ROAD_WATERING",
+          "label": "Road watering",
+          "coverage_review": true,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "INDUSTRIAL",
+      "label": "Industrial / manufacturing unit",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "INTERNAL_GOODS",
+          "label": "Goods movement inside the unit",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "MATERIAL_HANDLING",
+          "label": "Material handling",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "RAW_MATERIAL",
+          "label": "Raw material to the factory",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "DAIRY",
+      "label": "Dairy / cattle farm",
+      "default_usage": "AGRICULTURAL",
+      "usages": [
+        {
+          "usage_id": "FODDER",
+          "label": "Fodder movement",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "MANURE",
+          "label": "Manure movement",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "FARM_MATERIAL",
+          "label": "Farm material movement",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "LANDSCAPE",
+      "label": "Landscape / plantation contractor",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "LAND_PREPARATION",
+          "label": "Land preparation",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "PLANTATION_UPKEEP",
+          "label": "Plantation upkeep",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "GRASS_CUTTING",
+          "label": "Grass cutting",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "INFRASTRUCTURE",
+      "label": "Infrastructure contractor",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "RURAL_ROAD",
+          "label": "Rural road work",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "CANAL_IRRIGATION",
+          "label": "Canal and irrigation work",
+          "coverage_review": true,
+          "description_required": false
+        },
+        {
+          "usage_id": "PROJECT_SUPPLY",
+          "label": "Material supply to a project",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "TRANSPORT_HAULAGE",
+      "label": "Transport / haulage operator",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "THIRD_PARTY_GOODS",
+          "label": "Goods of others, on hire",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "TROLLEY_ON_HIRE",
+          "label": "Tractor-trolley on hire",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "HOUSEHOLD_SHIFTING",
+          "label": "Household and shop shifting",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "EQUIPMENT_RENTAL",
+      "label": "Equipment rental business",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "TRACTOR_RENTAL",
+          "label": "Tractor on rent",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "TROLLEY_RENTAL",
+          "label": "Trolley on rent",
+          "coverage_review": false,
+          "description_required": false
+        },
+        {
+          "usage_id": "IMPLEMENT_RENTAL",
+          "label": "Implements on rent",
+          "coverage_review": false,
+          "description_required": false
+        }
+      ]
+    },
+    {
+      "business_type_id": "OTHER",
+      "label": "Other business",
+      "default_usage": "COMMERCIAL",
+      "usages": [
+        {
+          "usage_id": "OTHER_SPECIFY",
+          "label": "Other: describe the use",
+          "coverage_review": false,
+          "description_required": true
+        }
+      ]
+    }
+  ]
+}

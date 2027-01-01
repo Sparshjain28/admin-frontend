@@ -1,26 +1,42 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import ConsentModal from '@/components/ConsentModal';
-import { LeadSubmittedReceipt, PartnerCardHeading, PartnerFooter, PartnerPageHeader, PartnerSaveDraftContext } from '@/components/PartnerLeadPages';
-import { StepProgress } from '@/components/VehicleVerificationCard';
+import type { VerificationRow } from '@/components/CustomerVerificationAside';
+import LeadStepLayout from '@/components/LeadStepLayout';
+import { LeadSubmittedReceipt, PartnerFooter, PartnerSaveDraftContext } from '@/components/PartnerLeadPages';
 import { useIsDesktop } from '@/hooks/use-mobile';
 import { CV_CASE_TYPES } from '@/lib/cv/rules';
 import { LeadStep, ProfileStep, VehicleStep } from './FormSteps';
 import { CreditStep, DocumentStep, LenderStep, ReviewStep } from './FileSteps';
 import { Card, Note, Select, lightButton } from './ui';
-import { useCvLead } from './useCvLead';
+import { useCvLead, type Cv } from './useCvLead';
 
-const TITLES = ['Commercial vehicle loan', 'Address and vehicle', 'Income and price', 'Credit report', 'Choose a lender', 'Documents', 'Check and submit'];
-const HELP = [
-  'Ask the customer the questions in blue. The app finds the rest.',
-  'Where both people live, and how far the vehicle has run.',
-  'What the customer earns, and what the vehicle costs.',
-  'Read the short summary. There is nothing to fill here.',
-  'Pick one lender for this customer.',
-  'Take photos of the papers.',
-  'Read everything once with the customer, then submit.',
-];
+const TITLES = ['Customer verification', 'Address and vehicle', 'Income and price', 'Credit report', 'Choose a lender', 'Documents', 'Check and submit'];
+const STOPS = ['Customer', 'Vehicle', 'Income', 'Credit report', 'Lenders', 'Documents', 'Review'] as const;
 const NEXT = ['Next: Address', 'Next: Income', 'Next: Credit report', 'Find lenders', 'Next: Documents', 'Next: Check', 'Submit application'];
+
+const done = (status: string): Omit<VerificationRow, 'label'> => ({ status, tone: 'done' });
+const attention = (status: string): Omit<VerificationRow, 'label'> => ({ status, tone: 'attention' });
+const pending = (status = 'Pending'): Omit<VerificationRow, 'label'> => ({ status, tone: 'pending' });
+
+/** The left card on laptops: what has really been checked so far. */
+function verificationRows(cv: Cv): VerificationRow[] {
+  const { form } = cv;
+  const report = cv.report('applicant');
+  const pan = form.applicant.name ? done('Verified') : cv.pan.applicant === 'failed' ? attention('Not found') : pending();
+  const rc = cv.rc ? done(cv.rc.data?.source === 'ocr_fallback' ? 'Read from RC' : cv.vehicle.level === 'ok' ? 'Verified' : 'To be checked') : cv.rcStatus === 'failed' ? attention('Not found') : cv.rcStatus === 'skipped' ? attention('Skipped') : pending();
+  const credit = report?.status === 'done' ? done(report.score > 0 ? `Score ${report.score}` : 'Received') : report?.status === 'nohit' ? done('No history') : report?.status === 'skipped' ? attention('Skipped') : report?.status === 'failed' ? attention('Not received') : pending();
+  const guarantor = form.guarantor.name ? done(form.guarantor.name) : cv.pan.guarantor === 'failed' ? attention('Not found') : pending();
+  const need = cv.documents.filter(d => d.required), have = need.filter(d => cv.files[d.type]?.length || cv.savedDocs.includes(d.type)).length;
+  return [
+    { label: 'PAN verification', ...pan },
+    { label: 'Vehicle (RC) check', ...rc },
+    { label: 'Credit report', ...credit },
+    { label: 'Guarantor PAN', ...guarantor },
+    ...(cv.step >= 5 ? [{ label: 'Lender', ...(cv.lender ? done(cv.lender.bank_name) : pending()) }] : []),
+    ...(cv.step >= 6 ? [{ label: 'Documents', ...(have === need.length ? done(`${have} of ${need.length}`) : pending(`${have} of ${need.length}`)) }] : []),
+  ];
+}
 
 /** Commercial Vehicle Loan: used CV, purchase or refinance, one applicant and one guarantor. */
 export default function CvLead() {
@@ -51,16 +67,26 @@ export default function CvLead() {
       <Select label={cv.isLoanOps ? 'Sourcing member' : 'Team member'} value={cv.assignedTo} onChange={cv.setAssignedTo} error={cv.errors.assigned_to} options={cv.team.map(u => ({ value: String(u.id), label: u.full_name || `User ${u.id}` }))} />
     </Card>
   );
+  const stillNeeded = cv.missing.length > 0 && (
+    <div role="status" className="rounded-[16px] border border-[#F3B8B2] bg-[#FEF6F5] px-4 py-3 text-[13px] text-[#7A271A]">
+      <p className="font-semibold">Still needed before you go on</p>
+      <ul className="mt-1.5 list-disc space-y-1 pl-5">{cv.missing.slice(0, 6).map(t => <li key={t}>{t}</li>)}</ul>
+      {cv.missing.length > 6 && <p className="mt-1.5">and {cv.missing.length - 6} more</p>}
+    </div>
+  );
+  const phoneButtons = !isDesktop && (
+    <div className="flex flex-col gap-2 pt-1">
+      <button type="button" onClick={cv.next} disabled={cv.busy} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2CC0D8] text-[15px] font-extrabold text-[#0B1E36] disabled:opacity-60">{cv.busy && <Loader2 size={16} className="animate-spin" />}{nextLabel}</button>
+      <div className="flex items-center justify-between">
+        <button type="button" onClick={back} className="h-10 px-2 text-sm font-semibold text-[#475569]">&larr; Back</button>
+        {!cv.isReapply && <button type="button" onClick={cv.saveNow} disabled={cv.saving} className="h-10 px-2 text-sm font-semibold text-[#0E7490] disabled:opacity-50">{cv.saving ? 'Saving...' : 'Save draft'}</button>}
+      </div>
+    </div>
+  );
   return (
     <PartnerSaveDraftContext.Provider value={cv.isReapply ? null : { onSave: cv.saveNow, saving: cv.saving }}>
-      <div data-cv-step={step} className={isDesktop ? 'pb-24' : 'relative min-h-screen w-full bg-[#F4F7FB] p-4 pb-8 sm:-mx-6 sm:-mt-6 sm:w-[calc(100%+3rem)] sm:p-6'}>
-        {/* Only the customer gets an OTP: say whose phone it is on. */}
-        {cv.consentFor && person && (
-          <p role="status" className="fixed inset-x-4 top-3 z-[110] mx-auto max-w-[400px] rounded-[16px] bg-white px-4 py-3 text-center text-[13px] shadow-lg">
-            <b className="font-semibold">Customer: {person.name}</b>
-            <span className="mt-0.5 block text-[#126878]">&ldquo;Aapke phone {person.mobile.slice(-4)} par OTP ya WhatsApp link aayega. OTP mujhe bataiye.&rdquo;</span>
-          </p>
-        )}
+      <div data-cv-step={step}>
+        {/* As admin's Used Car page: the customer's OTP, in the popup. */}
         <ConsentModal
           key={cv.consentFor || 'none'}
           isOpen={!!person}
@@ -70,19 +96,20 @@ export default function CvLead() {
           pan={person?.pan}
           customerName={person?.name}
           associateName={cv.user?.name || cv.user?.phone || 'Our Associate'}
-          hideSkipButton
         />
-        <PartnerPageHeader title={TITLES[step - 1]} onBack={back} />
-        <div className="mb-4 md:hidden">
-          <button type="button" onClick={back} className="rounded-full border border-[#E7EEF5] bg-white px-3.5 py-1.5 text-xs font-medium">Back</button>
-          <h1 className="mt-3 text-[22px] font-semibold tracking-tight text-[#0F2338]">{TITLES[step - 1]}</h1>
-          <p className="mt-1 text-[14px] text-[#5B6B7C]">{HELP[step - 1]}</p>
-          <StepProgress current={step} className="mt-3" />
-        </div>
-        <div className="mx-auto w-full max-w-[1100px] space-y-4">
-          <div className="max-md:hidden rounded-[20px] border border-[#DFE7EF] bg-white px-5 py-4"><PartnerCardHeading step={step} chip={`Commercial Vehicle${plan ? ` ${plan}` : ''}`} /><p className="mt-3 text-[14px] text-[#5B6B7C]">{HELP[step - 1]}</p></div>
+        <LeadStepLayout
+          title={TITLES[step - 1]}
+          step={step}
+          stops={STOPS}
+          onBack={back}
+          isDesktop={isDesktop}
+          aside={{ name: cv.form.applicant.name, mobile: cv.form.applicant.mobile, caseLabel: plan ? `Commercial Vehicle - ${plan}` : 'Commercial Vehicle Loan', rows: verificationRows(cv) }}
+          chip={cv.missing.length ? 'Details pending' : 'Details ready'}
+          chipDone={!cv.missing.length}
+          bottom={<>{stillNeeded}{phoneButtons}</>}
+        >
           {/* Locked while a check runs, so its answer always belongs to what is on the screen. */}
-          <fieldset disabled={cv.busy} className="min-w-0 space-y-4">
+          <fieldset disabled={cv.busy} className="min-w-0 space-y-5 md:space-y-6">
             {cv.isLoanOps && sourcing}
             {step === 1 && <LeadStep cv={cv} />}
             {/* Optional for everybody else, so it is asked last. */}
@@ -94,23 +121,8 @@ export default function CvLead() {
             {step === 6 && <DocumentStep cv={cv} />}
             {step === 7 && <ReviewStep cv={cv} />}
           </fieldset>
-          {cv.missing.length > 0 && (
-            <div role="status" className="rounded-[16px] border border-[#F3B8B2] bg-[#FEF6F5] px-4 py-3 text-[13px] text-[#7A271A]">
-              <p className="font-semibold">Still needed before you go on</p>
-              <ul className="mt-1.5 list-disc space-y-1 pl-5">{cv.missing.slice(0, 6).map(t => <li key={t}>{t}</li>)}</ul>
-              {cv.missing.length > 6 && <p className="mt-1.5">and {cv.missing.length - 6} more</p>}
-            </div>
-          )}
-          {isDesktop ? <PartnerFooter onBack={back} onNext={cv.next} nextLabel={nextLabel} nextDisabled={cv.busy} /> : (
-            <div className="flex flex-col gap-2 pt-2">
-              <button type="button" onClick={cv.next} disabled={cv.busy} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#2CC0D8] text-[15px] font-extrabold text-[#0B1E36] disabled:opacity-60">{cv.busy && <Loader2 size={16} className="animate-spin" />}{nextLabel}</button>
-              <div className="flex items-center justify-between">
-                <button type="button" onClick={back} className="h-10 px-2 text-sm font-semibold text-[#475569]">&larr; Back</button>
-                {!cv.isReapply && <button type="button" onClick={cv.saveNow} disabled={cv.saving} className="h-10 px-2 text-sm font-semibold text-[#0E7490] disabled:opacity-50">{cv.saving ? 'Saving...' : 'Save draft'}</button>}
-              </div>
-            </div>
-          )}
-        </div>
+        </LeadStepLayout>
+        {isDesktop && <PartnerFooter onBack={back} onNext={cv.next} nextLabel={nextLabel} nextDisabled={cv.busy} />}
       </div>
     </PartnerSaveDraftContext.Provider>
   );

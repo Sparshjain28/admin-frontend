@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import {
-  BUSINESS_TYPES, CATEGORY_HINTS, CV_CASE_TYPES, CV_CATEGORIES, PROFILE_PLAIN, QUESTIONS, RELATIONSHIPS, STATES, USAGE_MODES, ageOf, businessType, cvProfile, isIndividualPan, isVehicleNumber,
+  BUSINESS_TYPES, CATEGORY_HINTS, CV_CASE_TYPES, CV_CATEGORIES, PROFILE_PLAIN, QUESTIONS, RELATIONSHIPS, STATES, USAGE_MODES, ageOf, businessType, cvProfile, dlReviewReasons, isDlNumber, isIndividualPan, isVehicleNumber, needsDrivingLicence,
   ownerMatches, parseDate, profilesFor, purchaseMath, questionAsk, questionLabel, rcAlerts, challansOf, rcText, readAddress, residencePairError, stagesFor, usageLabelFor, usageOf,
   type Account, type CvForm, type OwnershipStage, type Person,
 } from '@/lib/cv/rules';
@@ -45,8 +45,8 @@ function PersonFields({ cv, w }: { cv: Cv; w: Who }) {
   const mine = w === 'applicant';
   return (
     <>
-      <Input label="Mobile number" ask={mine ? 'Aapka mobile number kya hai? Wahi jo bank mein diya hai.' : 'Guarantor ka mobile number kya hai? Wahi jo unke bank mein diya hai.'} type="tel" value={p.mobile} inputMode="numeric" error={errors[`${w}.mobile`]} onChange={v => setPerson(w, { mobile: digits(10)(v) })} />
-      <Input label="PAN" ask={mine ? 'PAN card dikhaiye, ya number bataiye.' : 'Guarantor ka PAN card dikhaiye, ya number bataiye.'} value={p.pan} maxLength={10} className="uppercase" error={pan === 'loading' ? undefined : errors[`${w}.pan`]} onChange={v => cv.changePan(w, v)}
+      <Input label="Mobile number" type="tel" readOnly={mine && cv.detailsLocked} value={p.mobile} inputMode="numeric" error={errors[`${w}.mobile`]} onChange={v => setPerson(w, { mobile: digits(10)(v) })} />
+      <Input label="PAN" tag="PAN" readOnly={mine && cv.detailsLocked} value={p.pan} maxLength={10} className="uppercase" error={pan === 'loading' ? undefined : errors[`${w}.pan`]} onChange={v => cv.changePan(w, v)}
         hint={pan === 'loading' ? <Busy>Checking the PAN...</Busy> : p.name ? <span className="font-medium text-[#18744B]">{p.name}{p.dob ? ` · born ${parseDate(p.dob)?.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) || p.dob}` : ''}. Is this the right person?</span> : 'The name comes by itself'} />
       {pan === 'failed' && isIndividualPan(p.pan) && (
         <div className="sm:col-span-2">
@@ -68,19 +68,12 @@ export function LeadStep({ cv }: { cv: Cv }) {
   const rented = form.applicant.residence === 'Rented';
   return (
     <>
-      {parts === 1 && !form.vehicle_number && (
-        <Card title="Keep these ready" hint="It takes a few minutes. Read each question to the customer and fill the answer.">
-          <ul className="space-y-2 text-[14px] text-[#191816]">
-            {['The RC, or the vehicle number', 'The customer: PAN card and phone', 'One guarantor: PAN card and phone number', 'The customer\u2019s phone nearby: an OTP comes on it'].map(t => <li key={t} className="flex items-start gap-2"><Check size={17} className="mt-0.5 shrink-0 text-[#18744B]" />{t}</li>)}
-          </ul>
-        </Card>
-      )}
-
-      <Card title="1. Loan and vehicle">
+      {cv.detailsLocked && <Note tone="info">The customer has a consent link for these details, so the customer&rsquo;s mobile, PAN and vehicle number are locked. Start a new lead for a different customer.</Note>}
+      <Card title="Loan and vehicle">
         <div className="space-y-5">
-          <Choice label="What is the loan for?" ask="Gaadi khareedni hai, ya apni gaadi par loan chahiye?" options={CV_CASE_TYPES} value={form.case_type} error={errors.case_type} onChange={v => update({ case_type: v as CvForm['case_type'] })} />
+          <Choice label="What is the loan for?" options={CV_CASE_TYPES.map(c => ({ value: c.value, label: c.label }))} value={form.case_type} error={errors.case_type} onChange={v => update({ case_type: v as CvForm['case_type'] })} />
           <Grid>
-            <Input label="Vehicle number" ask="Gaadi ka number kya hai?" value={form.vehicle_number} placeholder="RJ14GA1234" className="font-mono uppercase tracking-wide" error={errors.vehicle_number}
+            <Input label="Vehicle number" tag="IND" readOnly={cv.detailsLocked} value={form.vehicle_number} placeholder="RJ14GA1234" className="uppercase" error={errors.vehicle_number}
               onChange={v => cv.changeVehicleNumber(v)}
               hint={cv.rcStatus === 'loading' ? <Busy>Getting vehicle details...</Busy> : cv.rc ? <span className="font-medium text-[#18744B]">{[rcText(cv.rc.data, 'maker_description', 'maker_name'), rcText(cv.rc.data, 'maker_model', 'model_name')].filter(Boolean).join(' ') || 'Vehicle details received'}</span> : 'As written on the number plate or RC'} />
           </Grid>
@@ -100,10 +93,10 @@ export function LeadStep({ cv }: { cv: Cv }) {
       </Card>
 
       {parts >= 2 && (
-        <Card title="2. Customer" hint="The person who takes the loan">
+        <Card title="Customer" hint="The person who takes the loan">
           <Grid>
             <PersonFields cv={cv} w="applicant" />
-            <Choice wide label="House" ask="Ghar apna hai ya kiraye ka?" options={RESIDENCE} value={form.applicant.residence} error={errors['applicant.residence']} onChange={v => setPerson('applicant', { residence: v as Person['residence'] })} />
+            <Choice wide label="House" options={RESIDENCE} value={form.applicant.residence} error={errors['applicant.residence']} onChange={v => setPerson('applicant', { residence: v as Person['residence'] })} />
           </Grid>
           <div className="mt-4 space-y-3 empty:hidden">
             {form.case_type === 'cv_purchase' && owner && <Note tone="warn" action={<button type="button" className={lightButton} onClick={() => update({ case_type: 'cv_refinance' })}>Change to Refinance</button>}>The RC is already in this customer&rsquo;s name. If they own the vehicle and want a loan on it, that is a Refinance.</Note>}
@@ -114,14 +107,14 @@ export function LeadStep({ cv }: { cv: Cv }) {
       )}
 
       {parts >= 3 && (
-        <Card title="3. Customer&rsquo;s work" hint={form.case_type === 'cv_refinance' ? 'A loan on their own vehicle is only for someone who has one now' : undefined}>
+        <Card title="Customer&rsquo;s work" hint={form.case_type === 'cv_refinance' ? 'A loan on their own vehicle is only for someone who has one now' : undefined}>
           <div className="space-y-5">
-            {form.case_type !== 'cv_refinance' && <Choice label="Commercial vehicle before this one" ask="Kya aapke naam par koi commercial gaadi hai, ya pehle thi?" options={stagesFor(form.case_type).map(s => ({ value: s.value, label: STAGE_PLAIN[s.value] }))} value={form.ownership_stage} error={errors.ownership_stage} onChange={v => update({ ownership_stage: v as OwnershipStage, ...(v === 'PREVIOUS' ? { sub_profile: 'REENTRY' } : {}) })} />}
-            {profiles.length > 1 && <Choice label="Main work" ask="Aap kya kaam karte hain?" options={profiles.map(p => ({ value: p.id, ...PROFILE_PLAIN[p.id] }))} value={form.sub_profile} error={errors.sub_profile} onChange={v => update({ sub_profile: v })} />}
+            {form.case_type !== 'cv_refinance' && <Choice label="Commercial vehicle before this one" options={stagesFor(form.case_type).map(s => ({ value: s.value, label: STAGE_PLAIN[s.value] }))} value={form.ownership_stage} error={errors.ownership_stage} onChange={v => update({ ownership_stage: v as OwnershipStage, ...(v === 'PREVIOUS' ? { sub_profile: 'REENTRY' } : {}) })} />}
+            {profiles.length > 1 && <Choice label="Main work" options={profiles.map(p => ({ value: p.id, ...PROFILE_PLAIN[p.id] }))} value={form.sub_profile} error={errors.sub_profile} onChange={v => update({ sub_profile: v })} />}
             {form.ownership_stage === 'CURRENT' && (
               <>
-                <Grid><Input label="Number of commercial vehicles" ask="Abhi aapke paas kitni commercial gaadiyan hain?" value={form.fleet_count} inputMode="numeric" error={errors.fleet_count} onChange={v => update({ fleet_count: digits(4)(v) })} /></Grid>
-                <Choice label="Which sizes? Choose all that apply" ask="Kaun kaun si gaadiyan hain?" options={CV_CATEGORIES.map(c => ({ value: c, label: c, hint: CATEGORY_HINTS[c] }))} value={form.fleet_categories} error={errors.fleet_categories} onChange={v => update({ fleet_categories: toggle(form.fleet_categories, v) })} />
+                <Grid><Input label="Number of commercial vehicles" value={form.fleet_count} inputMode="numeric" error={errors.fleet_count} onChange={v => update({ fleet_count: digits(4)(v) })} /></Grid>
+                <Choice label="Which sizes? Choose all that apply" options={CV_CATEGORIES.map(c => ({ value: c, label: c, hint: CATEGORY_HINTS[c] }))} value={form.fleet_categories} error={errors.fleet_categories} onChange={v => update({ fleet_categories: toggle(form.fleet_categories, v) })} />
               </>
             )}
           </div>
@@ -129,17 +122,17 @@ export function LeadStep({ cv }: { cv: Cv }) {
       )}
 
       {parts >= 4 && (
-        <Card title="4. Guarantor" hint="A second person who agrees to pay if the customer does not. Mostly from the family.">
+        <Card title="Guarantor" hint="A second person who agrees to pay if the customer does not. Mostly from the family.">
           <div className="space-y-4">
             {rented && !pair && <Note tone="info">The customer lives in a rented house, so the guarantor must have their own house in the same city.</Note>}
             <Grid>
               <PersonFields cv={cv} w="guarantor" />
-              <Select label="Relationship" ask="Guarantor aapke kaun lagte hain?" options={RELATIONSHIPS.map(r => ({ value: r, label: r }))} value={form.guarantor.relationship} error={errors['guarantor.relationship']} onChange={v => setPerson('guarantor', { relationship: v })} />
-              <Choice label="House" ask="Guarantor ka ghar apna hai ya kiraye ka?" options={RESIDENCE} value={form.guarantor.residence} error={errors['guarantor.residence']} onChange={v => setPerson('guarantor', { residence: v as Person['residence'] })} />
-              {rented && <Choice wide label="Same city as the customer?" ask="Kya guarantor aapke hi sheher mein rehte hain?" options={YES_NO} value={form.guarantor.same_city} error={errors['guarantor.same_city']} onChange={v => setPerson('guarantor', { same_city: v as 'Yes' | 'No' })} />}
+              <Select label="Relationship" options={RELATIONSHIPS.map(r => ({ value: r, label: r }))} value={form.guarantor.relationship} error={errors['guarantor.relationship']} onChange={v => setPerson('guarantor', { relationship: v })} />
+              <Choice label="House" options={RESIDENCE} value={form.guarantor.residence} error={errors['guarantor.residence']} onChange={v => setPerson('guarantor', { residence: v as Person['residence'] })} />
+              {rented && <Choice wide label="Same city as the customer?" options={YES_NO} value={form.guarantor.same_city} error={errors['guarantor.same_city']} onChange={v => setPerson('guarantor', { same_city: v as 'Yes' | 'No' })} />}
             </Grid>
             {pair && <Note tone="stop">{pair}</Note>}
-            {form.guarantor.name && !pair && !cv.report('applicant') && !cv.reportBusy && <Note tone="info">Next, an OTP goes to the customer, {form.applicant.name || 'name missing'} ({form.applicant.mobile || 'number missing'}). The guarantor gets no OTP. Tell the customer: &ldquo;Yeh OTP aapki credit report dekhne ki permission ke liye hai.&rdquo;</Note>}
+            {form.guarantor.name && !pair && !cv.report('applicant') && !cv.reportBusy && <Note tone="info">Next, an OTP goes to the customer, {form.applicant.name || 'name missing'} ({form.applicant.mobile || 'number missing'}).  The guarantor gets no OTP.</Note>}
           </div>
         </Card>
       )}
@@ -161,7 +154,7 @@ function ContactCard({ cv, w }: { cv: Cv; w: Who }) {
       action={!mine && form.applicant.address ? <button type="button" className={lightButton} onClick={cv.copyAddress}>Same as customer</button> : undefined}>
       <Grid>
         <div className="min-w-0 sm:col-span-2">
-          <Input label="House, street and area" ask={mine ? 'Abhi aap kahan rehte hain? Pura pata bataiye.' : 'Guarantor abhi kahan rehte hain?'} value={p.address} error={errors[`${w}.address`]} onChange={v => setPerson(w, { address: v })} />
+          <Input label="House, street and area" value={p.address} error={errors[`${w}.address`]} onChange={v => setPerson(w, { address: v })} />
           {addresses.length > 0 && (
             <div className="mt-2">
               <p className="mb-1.5 text-[12px] text-[#696A67]">Found in the credit report. Tap one only if they live there now.</p>
@@ -170,13 +163,13 @@ function ContactCard({ cv, w }: { cv: Cv; w: Who }) {
             </div>
           )}
         </div>
-        <Input label="Pincode" ask="Pincode kya hai?" value={p.pincode} inputMode="numeric" error={errors[`${w}.pincode`]} hint="City and state come by themselves" onChange={v => cv.changePincode(w, v)} />
+        <Input label="Pincode" value={p.pincode} inputMode="numeric" error={errors[`${w}.pincode`]} hint="City and state come by themselves" onChange={v => cv.changePincode(w, v)} />
         <Input label="City" value={p.city} error={errors[`${w}.city`]} onChange={v => setPerson(w, { city: v })} />
         <Select label="State" options={STATES.map(s => ({ value: s, label: s }))} value={p.state} error={errors[`${w}.state`]} onChange={v => setPerson(w, { state: v })} />
         <Input label="Landmark (optional)" value={p.landmark} onChange={v => setPerson(w, { landmark: v })} />
-        {mine && <Decimal label="Years at this address" ask="Is ghar mein kitne saal se reh rahe hain?" value={p.years_at_residence} error={errors['applicant.years_at_residence']} hint="6 months = 0.5" onChange={v => setPerson(w, { years_at_residence: v })} />}
+        {mine && <Decimal label="Years at this address" value={p.years_at_residence} error={errors['applicant.years_at_residence']} hint="6 months = 0.5" onChange={v => setPerson(w, { years_at_residence: v })} />}
         <div className="min-w-0">
-          <Input label={mine ? 'Email' : 'Email (optional)'} ask={mine ? 'Aapka email kya hai?' : undefined} type="email" value={p.email} error={errors[`${w}.email`]} onChange={v => setPerson(w, { email: v })} />
+          <Input label={mine ? 'Email' : 'Email (optional)'} type="email" value={p.email} error={errors[`${w}.email`]} onChange={v => setPerson(w, { email: v })} />
           {emails.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{emails.map(e => <button key={e} type="button" className={chip(p.email === e.toLowerCase())} onClick={() => setPerson(w, { email: e.toLowerCase() })}>{e.toLowerCase()}</button>)}</div>}
         </div>
       </Grid>
@@ -206,7 +199,7 @@ export function VehicleStep({ cv }: { cv: Cv }) {
           ['Loan on this vehicle', cv.financed ? `Yes, ${t('financer') || 'lender not named'}` : rc ? 'No' : ''], ['RC status', t('rc_status')], ['Pending challans', rc ? challansOf(rc)?.count || 'None found' : ''],
         ]} />
         {alerts.length > 0 && <div className="mt-4"><Note tone="warn">{alerts.join(' ')} {form.case_type === 'cv_purchase' ? 'The seller should clear this before the sale.' : 'Tell the customer to get this done.'} You can go on.</Note></div>}
-        {form.case_type === 'cv_purchase' && cv.financed && <div className="mt-3"><Note tone="info">The seller still has a loan on this vehicle. Ask: &ldquo;Seller ka loan kab band hoga?&rdquo; The closing letter (NOC) is needed later.</Note></div>}
+        {form.case_type === 'cv_purchase' && cv.financed && <div className="mt-3"><Note tone="info">The seller still has a loan on this vehicle. Ask when it will be closed. The closing letter (NOC) is needed later.</Note></div>}
         <details className="mt-4 rounded-[14px] border border-[#DFE7EF] px-4 py-3">
         <summary className="cursor-pointer text-[13px] font-medium">All RC details</summary>
         <div className="mt-4"><Facts rows={[
@@ -220,8 +213,8 @@ export function VehicleStep({ cv }: { cv: Cv }) {
         </details>
         <div className="mt-5 space-y-4 border-t border-[#E9E9E6] pt-5">
           <Grid>
-            <Input label="Kilometres driven" ask="Gaadi kitne kilometre chali hai? Meter dekh kar bataiye." value={km} inputMode="numeric" error={errors.kilometers} hint="The vehicle value comes by itself after this" onBlur={cv.getValuation} onKeyDown={e => { if (e.key === 'Enter') cv.getValuation(); }} onChange={v => { const n = digits(7)(v); setKm(n); update({ kilometers: n }); }} />
-            {!t('body_type') && <Input label="Body type" ask="Gaadi ki body kaisi hai? Khuli, band, tipper..." value={form.body_type} placeholder="Open, container, tipper..." error={errors.body_type} onChange={v => update({ body_type: v })} />}
+            <Input label="Kilometres driven" value={km} inputMode="numeric" error={errors.kilometers} hint="The vehicle value comes by itself after this" onBlur={cv.getValuation} onKeyDown={e => { if (e.key === 'Enter') cv.getValuation(); }} onChange={v => { const n = digits(7)(v); setKm(n); update({ kilometers: n }); }} />
+            {!t('body_type') && <Input label="Body type" value={form.body_type} placeholder="Open, container, tipper..." error={errors.body_type} onChange={v => update({ body_type: v })} />}
           </Grid>
           {value.status === 'loading' && <Busy>Getting the vehicle value...</Busy>}
           {value.source === 'service' && <Facts rows={[['Vehicle value (complete vehicle)', rupees(value.value)], ['Source', 'Valuation service. The lender may give another value.'], ['Chassis and body separately', '']]} />}
@@ -231,12 +224,12 @@ export function VehicleStep({ cv }: { cv: Cv }) {
               {(value.status === 'none' || value.status === 'failed' || form.manual_value) && <Grid><Money label="Value from a valuation report (optional)" value={form.manual_value} error={errors.manual_value} onChange={v => update({ manual_value: v })} hint="Goes for review" /></Grid>}
             </>
           )}
-          {form.case_type === 'cv_refinance' && <Grid><Money label="Loan amount asked (optional)" ask="Kitna loan chahiye?" value={form.requested_amount} error={errors.requested_amount} onChange={v => update({ requested_amount: v })} /></Grid>}
+          {form.case_type === 'cv_refinance' && <Grid><Money label="Loan amount asked (optional)" value={form.requested_amount} error={errors.requested_amount} onChange={v => update({ requested_amount: v })} /></Grid>}
         </div>
       </Card>
 
       {form.case_type === 'cv_refinance' && cv.financed && (
-        <Card title="Running loan on this vehicle" hint={`The RC shows a loan${t('financer') ? ` from ${t('financer')}` : ''}. Ask: \u201CIs gaadi par kis bank ka loan chal raha hai?\u201D and tap that loan.`}>
+        <Card title="Running loan on this vehicle" hint={`The RC shows a loan${t('financer') ? ` from ${t('financer')}` : ''}. Choose the loan that is on this vehicle.`}>
           <div className="space-y-2.5">
             {candidates.map(({ account, matches }) => {
               const on = form.linked_loan === account.account_number;
@@ -249,11 +242,44 @@ export function VehicleStep({ cv }: { cv: Cv }) {
             })}
             {candidates.length === 0 && <Note tone="warn">No running vehicle loan was found in the customer&rsquo;s report. Write what the customer says below; our team checks it.</Note>}
             {candidates.length > 0 && form.linked_loan && <button type="button" className={lightButton} onClick={() => update({ linked_loan: '' })}>None of these</button>}
-            {!form.linked_loan && <Input label="Why is the loan not here?" ask="Loan kis ke naam par hai? Kya loan band ho gaya hai?" value={form.no_loan_reason} error={errors.linked_loan} onChange={v => update({ no_loan_reason: v })} />}
+            {!form.linked_loan && <Input label="Why is the loan not here?" value={form.no_loan_reason} error={errors.linked_loan} onChange={v => update({ no_loan_reason: v })} />}
           </div>
         </Card>
       )}
     </>
+  );
+}
+
+const dmy = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB') : '');
+
+/** Drivers only: licence class and validity, from the licence number and the date of birth on the PAN. Optional. */
+function LicenceCard({ cv }: { cv: Cv }) {
+  const { form, errors, update } = cv;
+  const dl = cv.dl;
+  const issues = dl ? dlReviewReasons(form, dl) : [];
+  return (
+    <Card title="Driving licence (optional)" hint="Checks that the licence allows a commercial vehicle and is still valid">
+      <Grid>
+        <Input label="Driving licence number" value={form.dl_number} maxLength={20} className="uppercase" error={errors.dl_number}
+          placeholder="RJ1420110012345" onChange={v => update({ dl_number: v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16) })} />
+        <div className="flex items-end">
+          <button type="button" className={smallButton} disabled={!isDlNumber(form.dl_number) || cv.dlStatus === 'loading'} onClick={cv.checkDl}>{dl ? 'Check again' : 'Check licence'}</button>
+        </div>
+      </Grid>
+      <div className="mt-4 space-y-3">
+        {cv.dlStatus === 'loading' && <Busy>Checking the driving licence...</Busy>}
+        {cv.dlStatus === 'failed' && <Note tone="warn" action={<button type="button" className={smallButton} onClick={cv.checkDl}>Try again</button>}>{cv.dlError} You can go on without it; our team checks the licence.</Note>}
+        {dl && (
+          <>
+            <Facts rows={[
+              ['Name on licence', dl.name], ['Vehicle classes', dl.vehicle_classes.join(', ')], ['Commercial (transport)', dl.transport ? 'Yes' : 'No'],
+              ['Valid till', dmy(dl.valid_upto)], ['Transport valid till', dmy(dl.transport_valid_upto)], ['Issued in', dl.state],
+            ]} />
+            {issues.length ? <Note tone="warn">{issues.join(' ')} You can go on; our team checks it.</Note> : <Note tone="ok">Licence allows a commercial vehicle and is valid.</Note>}
+          </>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -267,23 +293,25 @@ export function ProfileStep({ cv }: { cv: Cv }) {
       <Card title="Customer&rsquo;s income" hint={form.sub_profile ? PROFILE_PLAIN[form.sub_profile]?.label : undefined}>
         <Grid>
           {profile?.questions.map(q => {
-            const props = { label: questionLabel(q, profile), ask: questionAsk(q, profile), value: form.answers[q], error: errors[q], onChange: (v: string) => update({ answers: { ...form.answers, [q]: v } }) };
+            const props = { label: questionLabel(q, profile), value: form.answers[q], error: errors[q], onChange: (v: string) => update({ answers: { ...form.answers, [q]: v } }) };
             const { kind } = QUESTIONS[q];
             return kind === 'money' ? <Money key={q} {...props} /> : kind === 'text' ? <Input key={q} {...props} /> : <Decimal key={q} {...props} />;
           })}
-          <Input label="Main bank" ask="Aapka main bank khata kis bank mein hai?" value={form.primary_bank} error={errors.primary_bank} onChange={v => update({ primary_bank: v })} />
-          <Choice label="Income tax return (ITR)" ask="Kya aap income tax return (ITR) bharte hain?" options={YES_NO} value={form.itr_available} error={errors.itr_available} onChange={v => update({ itr_available: v as 'Yes' | 'No' })} />
-          {form.itr_available === 'Yes' && <Money label="Yearly income in the ITR" ask="ITR mein saal ki kitni income dikhayi hai?" value={form.itr_income} error={errors.itr_income} onChange={v => update({ itr_income: v })} />}
+          <Input label="Main bank" value={form.primary_bank} error={errors.primary_bank} onChange={v => update({ primary_bank: v })} />
+          <Choice label="Income tax return (ITR)" options={YES_NO} value={form.itr_available} error={errors.itr_available} onChange={v => update({ itr_available: v as 'Yes' | 'No' })} />
+          {form.itr_available === 'Yes' && <Money label="Yearly income in the ITR" value={form.itr_income} error={errors.itr_income} onChange={v => update({ itr_income: v })} />}
         </Grid>
       </Card>
+
+      {needsDrivingLicence(form.sub_profile) && <LicenceCard cv={cv} />}
 
       {form.sub_profile !== 'FTU' && (
         <Card title={usageLabelFor(form.case_type)} hint={profile?.business ? 'Choose the business, then what the vehicle carries or does' : 'The business is filled in from the work. Correct it if needed.'}>
           <Grid>
-            <Select label={profile?.business || form.business_type_id ? 'Business type' : 'Business type (optional)'} ask="Aapka kaam kis cheez ka hai?" options={BUSINESS_TYPES.map(b => ({ value: b.business_type_id, label: b.label }))} value={form.business_type_id} error={errors.business_type_id} onChange={v => update({ business_type_id: v })} />
-            {form.business_type_id && <Select label={usageLabelFor(form.case_type)} ask={form.case_type === 'cv_refinance' ? 'Gaadi mein kya le jaate hain?' : 'Is gaadi mein kya le jaayenge?'} options={(businessType(form.business_type_id)?.usages || []).map(u => ({ value: u.usage_id, label: u.label }))} value={form.usage_id} error={errors.usage_id} onChange={v => update({ usage_id: v })} />}
-            {usage?.description_required && <Input wide label="Describe the actual use" ask="Gaadi se exactly kya kaam hoga?" value={form.other_usage_text} error={errors.other_usage_text} onChange={v => update({ other_usage_text: v })} />}
-            {usage && <Choice wide label="Own goods or others&rsquo; goods? (optional)" ask="Apna maal le jaate hain ya doosron ka?" options={USAGE_MODES.map(m => ({ value: m.id, label: m.label }))} value={form.usage_mode} onChange={v => update({ usage_mode: form.usage_mode === v ? '' : v })} />}
+            <Select label={profile?.business || form.business_type_id ? 'Business type' : 'Business type (optional)'} options={BUSINESS_TYPES.map(b => ({ value: b.business_type_id, label: b.label }))} value={form.business_type_id} error={errors.business_type_id} onChange={v => update({ business_type_id: v })} />
+            {form.business_type_id && <Select label={usageLabelFor(form.case_type)} options={(businessType(form.business_type_id)?.usages || []).map(u => ({ value: u.usage_id, label: u.label }))} value={form.usage_id} error={errors.usage_id} onChange={v => update({ usage_id: v })} />}
+            {usage?.description_required && <Input wide label="Describe the actual use" value={form.other_usage_text} error={errors.other_usage_text} onChange={v => update({ other_usage_text: v })} />}
+            {usage && <Choice wide label="Own goods or others&rsquo; goods? (optional)" options={USAGE_MODES.map(m => ({ value: m.id, label: m.label }))} value={form.usage_mode} onChange={v => update({ usage_mode: form.usage_mode === v ? '' : v })} />}
           </Grid>
           {usage?.coverage_review && <div className="mt-4"><Note tone="info">Our team checks which lenders accept this use. You can go on.</Note></div>}
         </Card>
@@ -291,16 +319,16 @@ export function ProfileStep({ cv }: { cv: Cv }) {
 
       <Card title="Guarantor&rsquo;s income" hint={form.guarantor.name}>
         <Grid>
-          <Input label="Work" ask="Guarantor kya kaam karte hain?" value={form.guarantor.occupation} error={errors['guarantor.occupation']} onChange={v => setPerson('guarantor', { occupation: v })} />
-          <Money label="Monthly income" ask="Guarantor mahine ka kitna kama lete hain?" hint="0 if none" value={form.guarantor.monthly_income} error={errors['guarantor.monthly_income']} onChange={v => setPerson('guarantor', { monthly_income: v })} />
+          <Input label="Work" value={form.guarantor.occupation} error={errors['guarantor.occupation']} onChange={v => setPerson('guarantor', { occupation: v })} />
+          <Money label="Monthly income" hint="0 if none" value={form.guarantor.monthly_income} error={errors['guarantor.monthly_income']} onChange={v => setPerson('guarantor', { monthly_income: v })} />
         </Grid>
       </Card>
 
       {form.case_type === 'cv_purchase' && (
         <Card title="Price and loan">
           <Grid>
-            <Money label="Deal amount" ask="Gaadi kitne mein tay hui hai?" value={form.deal_amount} error={errors.deal_amount} onChange={v => update({ deal_amount: v })} />
-            <Money label="Margin money (own payment)" ask="Aap apni taraf se kitna paisa denge?" hint="0 if none" value={form.margin_amount} error={errors.margin_amount} onChange={v => update({ margin_amount: v })} />
+            <Money label="Deal amount" value={form.deal_amount} error={errors.deal_amount} onChange={v => update({ deal_amount: v })} />
+            <Money label="Margin money (own payment)" hint="0 if none" value={form.margin_amount} error={errors.margin_amount} onChange={v => update({ margin_amount: v })} />
           </Grid>
           {math && <div className="mt-4 rounded-[16px] bg-[#F4F8FD] p-4"><Facts rows={[['Loan needed', rupees(math.loan)], ['Margin', percent(math.marginPct)], ['Funding', percent(math.fundingPct)], ['Loan to vehicle value', math.ltv == null ? 'Pending: no vehicle value' : percent(math.ltv)]]} /></div>}
         </Card>

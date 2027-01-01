@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import commercialArt from "@/assets/home/card_commercial.webp";
+import tractorArt from "@/assets/home/card_tractor.webp";
 
 export default function LoanSelection() {
   const categories = useMemo(
@@ -39,6 +40,14 @@ export default function LoanSelection() {
             image: commercialArt,
             bgColor: "bg-[#F6E9EB]",
             path: "/add-lead?car=cv",
+          },
+          {
+            id: 18,
+            name: "Tractor Loan",
+            description: "New or used tractor purchase, refinance or balance transfer.",
+            image: tractorArt,
+            bgColor: "bg-[#E6F4E8]",
+            path: "/add-lead?car=tractor",
           },
         ],
       },
