@@ -173,7 +173,7 @@ describe('review and documents', () => {
     const reasons = reviewReasons({ ...used, frequency: 'HALF_YEARLY' }, { ...x, rc: { vehicle_class: 'Tractor (Agricultural)', rc_status: 'ACTIVE' }, valuation: 400000, valueSource: 'service', lenderPending: true });
     expect(reasons.join(' ')).toMatch(/agricultural tractor but used for commercial work/);
     expect(reasons.join(' ')).toMatch(/Half-yearly/);
-    expect(reasons.join(' ')).toMatch(/our team picks the lender/);
+    expect(reasons.join(' ')).toMatch(/Loan Operations choose the lender/);
   });
   it('asks a rented customer with no guarantor to be reviewed, not stopped', () => {
     const f = changeForm(farmerNew(), { applicant: { ...person, residence: 'Rented' } });

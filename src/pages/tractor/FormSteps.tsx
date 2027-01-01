@@ -1,13 +1,18 @@
 import { Check } from 'lucide-react';
 import {
-  BUSINESS_TYPES, FREQUENCIES, IMPLEMENTS, IRRIGATION, LAND_OWNERSHIP, OWNERSHIP, SEASONS, STATES, USAGES, ageOf, businessType, classification, hasRc, isIndividualPan,
+  BUSINESS_TYPES, FREQUENCIES, caseTypeOf, formForCase, IMPLEMENTS, IRRIGATION, LAND_OWNERSHIP, OWNERSHIP, SEASONS, STATES, USAGES, ageOf, businessType, classification, hasRc, isIndividualPan,
   isPurchase, isVehicleNumber, needsLand, ownerMatches, ownershipFor, parseDate, profileOf, profilesFor, purchaseMath, rcAlerts, rcText, readAddress, suggestedFrequency, tractorAge, tractorUseOf,
-  type Account, type Person, type TractorForm,
+  type Account, type Person, type TractorCaseType, type TractorForm,
 } from '@/lib/tractor/rules';
 import type { Who } from '@/lib/tractor/api';
-import { Busy, Card, Choice, Decimal, Facts, Grid, Input, Money, Note, Select, lightButton, percent, rupees, smallButton } from './ui';
+import { FINANCIERS } from '@/lib/financiers';
+import { Busy, Card, Choice, Decimal, Facts, Grid, Input, Money, Note, PickOrType, Select, lightButton, percent, rupees, smallButton } from './ui';
 import type { Tractor } from './useTractorLead';
 
+const BANKS = FINANCIERS.filter(b => b !== 'Others');
+// The guarantor's work, as the usual answers; anything else is typed.
+const WORK = ['Salaried', 'Self employed', 'Business', 'Farmer', 'Driver', 'Housewife', 'Retired', 'Student'];
+const TRACTOR_MAKES = ['Mahindra', 'Swaraj', 'Sonalika', 'John Deere', 'Massey Ferguson', 'Eicher', 'New Holland', 'Farmtrac', 'Powertrac', 'Kubota', 'Captain', 'Preet', 'ACE', 'Indo Farm', 'VST', 'Solis'];
 const digits = (max: number) => (v: string) => v.replace(/\D/g, '').slice(0, max);
 const RESIDENCE = [{ value: 'Owned', label: 'Own house' }, { value: 'Rented', label: 'Rented house' }];
 const YES_NO = [{ value: 'Yes', label: 'Yes' }, { value: 'No', label: 'No' }];
@@ -22,30 +27,35 @@ export const FileButton = ({ label, onFile }: { label: string; onFile: (f: File)
   </label>
 );
 
-export function ReportStatus({ tr }: { tr: Tractor }) {
-  const report = tr.report;
-  if (tr.reportBusy) return <Busy>Getting the customer&rsquo;s credit report...</Busy>;
+export function ReportStatus({ tr, w = 'applicant' }: { tr: Tractor; w?: Who }) {
+  const mine = w === 'applicant';
+  const report = mine ? tr.report : tr.guarantorReport;
+  const person = mine ? 'customer' : 'guarantor';
+  if (mine ? tr.reportBusy : tr.guarantorBusy) return <Busy>Getting the {person}&rsquo;s credit report...</Busy>;
   if (!report) return null;
-  if (report.status === 'done') return <Note tone="ok">Credit report received{report.score > 0 ? `. Score ${report.score}` : ''}</Note>;
-  if (report.status === 'nohit') return <Note tone="info">The customer has never taken a loan or card, so there is no credit history. This is not a problem: go on.</Note>;
-  const retry = <button type="button" className={smallButton} onClick={tr.retryReport}>Try again</button>;
-  if (report.status === 'skipped') return <Note tone="warn" action={retry}>Credit report is pending. You can go on; our team checks it.</Note>;
-  return <Note tone="stop" action={<span className="flex flex-wrap gap-2">{retry}{report.canSkip && <button type="button" className={lightButton} onClick={tr.skipReport}>Go on without it</button>}</span>}>{report.error}</Note>;
+  if (report.status === 'done') return <Note tone="ok">{mine ? 'Credit report' : 'Guarantor credit report'} received{report.score > 0 ? `. Score ${report.score}` : ''}</Note>;
+  if (report.status === 'nohit') return <Note tone="info">The {person} has never taken a loan or card, so there is no credit history. This is not a problem: go on.</Note>;
+  const retry = <button type="button" className={smallButton} onClick={mine ? tr.retryReport : tr.retryGuarantorReport}>Try again</button>;
+  if (report.status === 'skipped') return <Note tone="warn" action={retry}>{mine ? 'Credit report' : 'Guarantor credit report'} is pending. You can go on; our team checks it.</Note>;
+  return <Note tone="stop" action={<span className="flex flex-wrap gap-2">{retry}{report.canSkip && <button type="button" className={lightButton} onClick={mine ? tr.skipReport : tr.skipGuarantorReport}>Go on without it</button>}</span>}>{report.error}</Note>;
 }
 
-function PersonFields({ tr, w }: { tr: Tractor; w: Who }) {
-  const { form, errors, setPerson } = tr;
-  const p = form[w];
+/** Mobile and PAN of one person, as on the Used Car step 1. */
+function MobileField({ tr, w }: { tr: Tractor; w: Who }) {
+  const p = tr.form[w];
+  return <Input label={w === 'applicant' ? 'Customer mobile *' : 'Guarantor mobile *'} type="tel" readOnly={w === 'applicant' && tr.detailsLocked} value={p.mobile} inputMode="numeric" error={tr.errors[`${w}.mobile`]} onChange={v => tr.setPerson(w, { mobile: digits(10)(v) })} />;
+}
+
+function PanField({ tr, w }: { tr: Tractor; w: Who }) {
+  const p = tr.form[w];
   const pan = tr.pan[w];
-  const mine = w === 'applicant';
   const born = p.dob ? parseDate(p.dob)?.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) || p.dob : '';
   return (
     <>
-      <Input label="Mobile number" type="tel" readOnly={mine && tr.detailsLocked} value={p.mobile} inputMode="numeric" error={errors[`${w}.mobile`]} onChange={v => setPerson(w, { mobile: digits(10)(v) })} />
-      <Input label="PAN" tag="PAN" readOnly={mine && tr.detailsLocked} value={p.pan} maxLength={10} className="uppercase" error={pan === 'loading' ? undefined : errors[`${w}.pan`]} onChange={v => tr.changePan(w, v)}
-        hint={pan === 'loading' ? <Busy>Checking the PAN...</Busy> : p.name ? <span className="font-medium text-[#18744B]">{p.name}{born ? ` · born ${born}` : ''}</span> : 'The name comes from the PAN by itself'} />
+      <Input label={w === 'applicant' ? 'PAN number *' : 'Guarantor PAN *'} tag="PAN" readOnly={w === 'applicant' && tr.detailsLocked} value={p.pan} maxLength={10} className="uppercase" placeholder="ABCDE1234F" error={pan === 'loading' ? undefined : tr.errors[`${w}.pan`]} onChange={v => tr.changePan(w, v)}
+        hint={pan === 'loading' ? <Busy>Checking the PAN...</Busy> : p.name ? <span className="font-medium text-[#18744B]">{p.name}{born ? ` · DOB ${born}` : ''}</span> : undefined} />
       {pan === 'failed' && isIndividualPan(p.pan) && (
-        <div className="sm:col-span-2">
+        <div className="md:col-span-2">
           <Note tone="warn" action={<span className="flex flex-wrap gap-2"><button type="button" className={smallButton} onClick={() => tr.checkPan(w, p.pan)}>Try again</button><FileButton label="Photo of PAN card" onFile={f => tr.readPan(w, f)} /></span>}>{tr.panError[w]}</Note>
         </div>
       )}
@@ -53,86 +63,82 @@ function PersonFields({ tr, w }: { tr: Tractor; w: Who }) {
   );
 }
 
+const PLANS: { value: TractorCaseType; label: string }[] = [
+  { value: 'tractor_new', label: 'New tractor' }, { value: 'tractor_used', label: 'Used tractor' },
+  { value: 'tractor_refinance', label: 'Refinance' }, { value: 'tractor_bt', label: 'BT/Top-up' },
+];
+
 // ---------- Screen 1: Lead creation ----------
 
+/** Step 1 as the Used Car step 1: mobile and PAN, the loan plan and the tractor number, then the tractor questions and the guarantor. */
 export function LeadStep({ tr }: { tr: Tractor }) {
-  const { form, errors, update, setPerson, parts } = tr;
+  const { form, errors, update, setPerson } = tr;
   const profiles = profilesFor(form.ownership);
   const owner = ownerMatches(form.applicant.name, tr.rc?.data);
   const cls = classification(form);
+  const planError = errors.purpose || errors.purchase_kind || errors.running_loan ? 'Choose the loan plan' : undefined;
   return (
     <>
       {tr.detailsLocked && <Note tone="info">The customer has a consent link for these details, so the customer&rsquo;s mobile, PAN and tractor number are locked. Start a new lead for a different customer.</Note>}
-      <Card title="Loan and tractor">
-        <div className="space-y-5">
-          <Choice label="What is the loan for?" options={[{ value: 'purchase', label: 'Purchase' }, { value: 'refinance', label: 'Loan on own tractor' }]} value={form.purpose} error={errors.purpose} onChange={v => update({ purpose: v as TractorForm['purpose'] })} />
-          {form.purpose === 'purchase' && <Choice label="New or used tractor?" options={[{ value: 'new', label: 'New tractor' }, { value: 'used', label: 'Used tractor' }]} value={form.purchase_kind} error={errors.purchase_kind} onChange={v => update({ purchase_kind: v as TractorForm['purchase_kind'] })} />}
-          {form.purpose === 'refinance' && <Choice label="Is a loan running on the tractor?" options={[{ value: 'No', label: 'No, loan-free' }, { value: 'Yes', label: 'Yes, a loan is running' }]} value={form.running_loan} error={errors.running_loan} onChange={v => update({ running_loan: v as TractorForm['running_loan'] })} />}
-          {form.running_loan === 'Yes' && <Choice label="Extra money on top of the transfer?" options={[{ value: 'No', label: 'No, only transfer' }, { value: 'Yes', label: 'Yes, with top-up' }]} value={form.top_up} error={errors.top_up} onChange={v => update({ top_up: v as TractorForm['top_up'] })} />}
-          {hasRc(form) && (
-            <>
-              <Grid>
-                <Input label="Tractor number" tag="IND" readOnly={tr.detailsLocked} value={form.vehicle_number} placeholder="RJ14RC1234" className="uppercase" error={errors.vehicle_number} onChange={tr.changeVehicleNumber}
-                  hint={tr.rcStatus === 'loading' ? <Busy>Getting tractor details...</Busy> : tr.rc ? <span className="font-medium text-[#18744B]">{[rcText(tr.rc.data, 'maker_description', 'maker_name'), rcText(tr.rc.data, 'maker_model', 'model_name')].filter(Boolean).join(' ') || 'Tractor details received'}</span> : 'As written on the RC'} />
-              </Grid>
-              {tr.rcStatus === 'failed' && isVehicleNumber(form.vehicle_number) && (
-                <Note tone="warn" action={<span className="flex flex-wrap gap-2">
-                  <button type="button" className={smallButton} onClick={() => tr.checkRc(form.vehicle_number)}>Try again</button>
-                  <FileButton label="Photo of RC front" onFile={f => tr.readRc('rc_front', f)} />
-                  <FileButton label="Photo of RC back" onFile={f => tr.readRc('rc_back', f)} />
-                  <button type="button" className={lightButton} onClick={tr.skipRc}>Go on without RC</button>
-                </span>}>{tr.rcError} Check the number with the RC, or take a photo of the RC.</Note>
-              )}
-              {tr.rcStatus === 'skipped' && <Note tone="warn" action={<button type="button" className={smallButton} onClick={() => tr.checkRc(form.vehicle_number)}>Try again</button>}>RC details are pending. You can go on; our team checks the RC later.</Note>}
-              {tr.rc && <Note tone={tr.rcCheck.level === 'ok' ? 'ok' : tr.rcCheck.level === 'review' ? 'warn' : 'stop'}>{tr.rcCheck.message}{tr.rcCheck.level === 'review' ? ' You can go on; our team checks it.' : ''}</Note>}
-              {errors.rc && !tr.rc && tr.rcStatus === 'idle' && <Note tone="stop">{errors.rc}</Note>}
-            </>
-          )}
-          {form.purchase_kind === 'new' && <Note tone="info">A new tractor has no number yet. Its make, model, HP and price are asked on the next screens, from the dealer quotation.</Note>}
-        </div>
-      </Card>
-
-      {parts >= 2 && (
-        <Card title="Customer" hint="The person who takes the loan">
+      <section className="min-w-0 space-y-5">
+        <Grid>
+          <MobileField tr={tr} w="applicant" />
+          <PanField tr={tr} w="applicant" />
+        </Grid>
+        {/* The tractor number is asked only for a plan with an RC, so a new tractor never starts an RC lookup. */}
+        <Choice label="Loan plan *" options={PLANS} value={caseTypeOf(form)} error={planError} onChange={v => update(formForCase(v as TractorCaseType))} />
+        {form.running_loan === 'Yes' && <Choice label="Extra money on top of the transfer? *" options={[{ value: 'No', label: 'No, only transfer' }, { value: 'Yes', label: 'Yes, with top-up' }]} value={form.top_up} error={errors.top_up} onChange={v => update({ top_up: v as TractorForm['top_up'] })} />}
+        {hasRc(form) && (
           <Grid>
-            <PersonFields tr={tr} w="applicant" />
-            <Choice wide label="House" options={RESIDENCE} value={form.applicant.residence} error={errors['applicant.residence']} onChange={v => setPerson('applicant', { residence: v as Person['residence'] })} />
+            <Input label="Tractor number *" tag="IND" readOnly={tr.detailsLocked} value={form.vehicle_number} placeholder="RJ14RC1234" className="uppercase" error={errors.vehicle_number} onChange={tr.changeVehicleNumber}
+              hint={tr.rcStatus === 'loading' ? <Busy>Getting tractor details...</Busy> : tr.rc ? <span className="font-medium text-[#18744B]">{[rcText(tr.rc.data, 'maker_description', 'maker_name'), rcText(tr.rc.data, 'maker_model', 'model_name')].filter(Boolean).join(' ') || 'Tractor details received'}</span> : undefined} />
           </Grid>
-          <div className="mt-4 space-y-3 empty:hidden">
-            {form.purchase_kind === 'used' && owner && <Note tone="warn" action={<button type="button" className={lightButton} onClick={() => update({ purpose: 'refinance' })}>Change to loan on own tractor</button>}>The RC is already in this customer&rsquo;s name. If they own the tractor and want a loan on it, that is a refinance.</Note>}
-            {form.purpose === 'refinance' && owner === false && <Note tone="warn">The RC is in the name of {rcText(tr.rc?.data, 'owner_name')}, not this customer. Ask who owns the tractor. You can go on; our team checks it.</Note>}
-            <ReportStatus tr={tr} />
-          </div>
-        </Card>
-      )}
-
-      {parts >= 3 && (
-        <Card title="Customer&rsquo;s work" hint="Three short questions. The app works out the customer type from them.">
-          <div className="space-y-5">
-            {ownershipFor(form.purpose).length > 1 && <Choice label="Tractor before this one" options={ownershipFor(form.purpose).map(o => ({ value: o.value, label: o.plain }))} value={form.ownership} error={errors.ownership} onChange={v => update({ ownership: v as TractorForm['ownership'] })} />}
-            {form.ownership && <Choice label="Main work" options={profiles.map(p => ({ value: p.id, label: p.plain, hint: p.hint }))} value={form.profile} error={errors.profile} onChange={v => update({ profile: v })} />}
-            {form.profile && <Choice label="Tractor will be used for" options={USAGES.map(u => ({ value: u.value, label: u.label, hint: u.hint }))} value={form.usage} error={errors.usage} onChange={v => update({ usage: v as TractorForm['usage'] })} />}
-            {cls.text && <Note tone="info">Customer type: <b className="font-semibold">{cls.text}</b>{cls.code === 'FTU' ? ' (first-time user)' : cls.code === 'FTB' ? ' (first-time buyer)' : ''}</Note>}
-          </div>
-        </Card>
-      )}
-
-      {parts >= 4 && (
-        <Card title="Guarantor" hint="Some lenders ask for one. A family member is best.">
-          <div className="space-y-4">
-            <Choice label="Is there a guarantor?" options={YES_NO} value={form.has_guarantor} error={errors.has_guarantor} onChange={v => update({ has_guarantor: v as TractorForm['has_guarantor'] })} />
-            {form.has_guarantor === 'No' && form.applicant.residence === 'Rented' && <Note tone="info">The customer lives in a rented house. Some lenders will ask for a guarantor. You can go on; our team tells you if one is needed.</Note>}
-            {form.has_guarantor === 'Yes' && (
-              <Grid>
-                <PersonFields tr={tr} w="guarantor" />
-                <Select label="Relationship" options={RELATIONSHIPS.map(r => ({ value: r, label: r }))} value={form.guarantor.relationship} error={errors['guarantor.relationship']} onChange={v => setPerson('guarantor', { relationship: v })} />
-                <Choice label="House" options={RESIDENCE} value={form.guarantor.residence} error={errors['guarantor.residence']} onChange={v => setPerson('guarantor', { residence: v as Person['residence'] })} />
-              </Grid>
+        )}
+        {hasRc(form) && (
+          <div className="space-y-3 empty:hidden">
+            {tr.rcStatus === 'failed' && isVehicleNumber(form.vehicle_number) && (
+              <Note tone="warn" action={<span className="flex flex-wrap gap-2">
+                <button type="button" className={smallButton} onClick={() => tr.checkRc(form.vehicle_number)}>Try again</button>
+                <FileButton label="Photo of RC front" onFile={f => tr.readRc('rc_front', f)} />
+                <FileButton label="Photo of RC back" onFile={f => tr.readRc('rc_back', f)} />
+                <button type="button" className={lightButton} onClick={tr.skipRc}>Go on without RC</button>
+              </span>}>{tr.rcError} Check the number with the RC, or take a photo of the RC.</Note>
             )}
-            {form.has_guarantor && !tr.report && !tr.reportBusy && <Note tone="info">Next, an OTP goes to the customer, {form.applicant.name || 'name missing'} ({form.applicant.mobile || 'number missing'}). {form.has_guarantor === 'Yes' ? ' The guarantor gets no OTP.' : ''}</Note>}
+            {tr.rcStatus === 'skipped' && <Note tone="warn" action={<button type="button" className={smallButton} onClick={() => tr.checkRc(form.vehicle_number)}>Try again</button>}>RC details are pending. You can go on; our team checks the RC later.</Note>}
+            {tr.rc && <Note tone={tr.rcCheck.level === 'ok' ? 'ok' : tr.rcCheck.level === 'review' ? 'warn' : 'stop'}>{tr.rcCheck.message}{tr.rcCheck.level === 'review' ? ' You can go on; our team checks it.' : ''}</Note>}
+            {errors.rc && !tr.rc && tr.rcStatus === 'idle' && <Note tone="stop">{errors.rc}</Note>}
           </div>
-        </Card>
-      )}
+        )}
+        {form.purchase_kind === 'new' && <Note tone="info">A new tractor has no number yet. Its make, model, HP and price are asked on the next screens, from the dealer quotation.</Note>}
+        <Choice label="House *" options={RESIDENCE} value={form.applicant.residence} error={errors['applicant.residence']} onChange={v => setPerson('applicant', { residence: v as Person['residence'] })} />
+        {ownershipFor(form.purpose).length > 1 && <Choice label="Tractor before this one *" options={ownershipFor(form.purpose).map(o => ({ value: o.value, label: o.plain }))} value={form.ownership} error={errors.ownership} onChange={v => update({ ownership: v as TractorForm['ownership'] })} />}
+        {form.ownership && <Grid><Select label="Main work *" options={profiles.map(p => ({ value: p.id, label: p.plain }))} value={form.profile} error={errors.profile} hint={profiles.find(p => p.id === form.profile)?.hint} onChange={v => update({ profile: v })} /></Grid>}
+        {form.profile && <Choice label="Tractor will be used for *" options={USAGES.map(u => ({ value: u.value, label: u.label, hint: u.hint }))} value={form.usage} error={errors.usage} onChange={v => update({ usage: v as TractorForm['usage'] })} />}
+        <div className="space-y-3 empty:hidden">
+          {cls.text && <Note tone="info">Customer type: <b className="font-semibold">{cls.text}</b>{cls.code === 'FTU' ? ' (first-time user)' : cls.code === 'FTB' ? ' (first-time buyer)' : ''}</Note>}
+          {form.purchase_kind === 'used' && owner && <Note tone="warn" action={<button type="button" className={lightButton} onClick={() => update(formForCase('tractor_refinance'))}>Change to Refinance</button>}>The RC is already in this customer&rsquo;s name. If they own the tractor and want a loan on it, that is a refinance.</Note>}
+          {form.purpose === 'refinance' && owner === false && <Note tone="warn">The RC is in the name of {rcText(tr.rc?.data, 'owner_name')}, not this customer. Ask who owns the tractor. You can go on; our team checks it.</Note>}
+          <ReportStatus tr={tr} />
+        </div>
+      </section>
+
+      <section className="min-w-0 space-y-4 border-t border-[#EEF2F6] pt-5">
+        <div>
+          <h3 className="text-[15px] font-semibold text-[#0B1E36] md:text-lg md:font-medium md:text-[#0F2338]">Guarantor</h3>
+          <p className="mt-0.5 text-[13px] text-[#64748B] md:text-[#5B6B7C]">Some lenders ask for one. A family member is best.</p>
+        </div>
+        <Choice label="Is there a guarantor? *" options={YES_NO} value={form.has_guarantor} error={errors.has_guarantor} onChange={v => update({ has_guarantor: v as TractorForm['has_guarantor'] })} />
+        {form.has_guarantor === 'No' && form.applicant.residence === 'Rented' && <Note tone="info">The customer lives in a rented house. Some lenders will ask for a guarantor. You can go on; our team tells you if one is needed.</Note>}
+        {form.has_guarantor === 'Yes' && (
+          <Grid>
+            <MobileField tr={tr} w="guarantor" />
+            <PanField tr={tr} w="guarantor" />
+            <Select label="Relationship *" options={RELATIONSHIPS.map(r => ({ value: r, label: r }))} value={form.guarantor.relationship} error={errors['guarantor.relationship']} onChange={v => setPerson('guarantor', { relationship: v })} />
+            <Choice label="Guarantor house *" options={RESIDENCE} value={form.guarantor.residence} error={errors['guarantor.residence']} onChange={v => setPerson('guarantor', { residence: v as Person['residence'] })} />
+          </Grid>
+        )}
+        {form.has_guarantor === 'Yes' && <ReportStatus tr={tr} w="guarantor" />}
+      </section>
     </>
   );
 }
@@ -145,31 +151,21 @@ function AddressCard({ tr, w }: { tr: Tractor; w: Who }) {
   const mine = w === 'applicant';
   const personal = mine ? tr.report?.full?.personal || {} : {};
   const list = (v: unknown): string[] => [...new Set((Array.isArray(v) ? v : []).map(String).map(s => s.trim()).filter(Boolean))].slice(0, 5);
-  const emails = list(personal.emailVariations), addresses = list(personal.addressVariations);
+  const emails = [...new Set(list(personal.emailVariations).map(e => e.toLowerCase()))], addresses = list(personal.addressVariations);
   const age = ageOf(p.dob);
-  const chip = (on: boolean) => `max-w-full break-words rounded-[14px] border px-3 py-2.5 text-left text-[13px] ${on ? 'border-[#01BED9] bg-[#DFF6FA]' : 'border-[#DFE7EF] bg-white hover:bg-[#F4F8FD]'}`;
   return (
     <Card title={mine ? 'Customer\u2019s address' : 'Guarantor\u2019s address'} hint={[p.name, age != null && `${age} years`, p.residence === 'Rented' ? 'rented house' : p.residence ? 'own house' : ''].filter(Boolean).join(' · ')}
       action={!mine && form.applicant.address ? <button type="button" className={lightButton} onClick={tr.copyAddress}>Same as customer</button> : undefined}>
       <Grid>
-        <div className="min-w-0 sm:col-span-2">
-          <Input label="House, village / ward and area" value={p.address} error={errors[`${w}.address`]} onChange={v => setPerson(w, { address: v })} />
-          {addresses.length > 0 && (
-            <div className="mt-2">
-              <p className="mb-1.5 text-[12px] text-[#696A67]">Found in the credit report. Tap one only if they live there now.</p>
-              <div className="flex flex-col items-start gap-2">{addresses.map(a => <button key={a} type="button" className={chip(p.address === a)} onClick={() => { const read = readAddress(a); tr.changePincode(w, read.pincode || '', { address: a, city: '', state: read.state || '' }); }}>{a}</button>)}</div>
-            </div>
-          )}
-        </div>
+        {/* As the Used Car page: the credit report's addresses in a dropdown. The district comes only from the pincode. */}
+        <PickOrType wide label={mine ? 'Current address *' : 'Guarantor address *'} typeLabel="House, village / ward and area *" value={p.address} options={addresses} error={errors[`${w}.address`]}
+          onPick={a => { const read = readAddress(a); tr.changePincode(w, read.pincode || '', { address: a, city: '', state: read.state || '' }); }} onType={v => setPerson(w, { address: v })} />
         <Input label="Pincode" value={p.pincode} inputMode="numeric" error={errors[`${w}.pincode`]} hint="District and state come by themselves" onChange={v => tr.changePincode(w, v)} />
         <Input label="District / city" value={p.city} error={errors[`${w}.city`]} onChange={v => setPerson(w, { city: v })} />
         <Select label="State" options={STATES.map(s => ({ value: s, label: s }))} value={p.state} error={errors[`${w}.state`]} onChange={v => setPerson(w, { state: v })} />
         <Input label="Landmark (optional)" value={p.landmark} onChange={v => setPerson(w, { landmark: v })} />
         {mine && <Decimal label="Years at this address" value={p.years_at_residence} error={errors['applicant.years_at_residence']} hint="6 months = 0.5" onChange={v => setPerson(w, { years_at_residence: v })} />}
-        <div className="min-w-0">
-          <Input label="Email (optional)" type="email" value={p.email} error={errors[`${w}.email`]} onChange={v => setPerson(w, { email: v })} />
-          {emails.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{emails.map(e => <button key={e} type="button" className={chip(p.email === e.toLowerCase())} onClick={() => setPerson(w, { email: e.toLowerCase() })}>{e.toLowerCase()}</button>)}</div>}
-        </div>
+        <PickOrType label="Email (optional)" typeLabel="Enter email" type="email" value={p.email} options={emails} error={errors[`${w}.email`]} onPick={e => setPerson(w, { email: e })} onType={v => setPerson(w, { email: v })} />
       </Grid>
     </Card>
   );
@@ -211,7 +207,7 @@ export function TractorStep({ tr }: { tr: Tractor }) {
         )}
         <div className={`${rc ? 'mt-5 border-t border-[#E9E9E6] pt-5' : ''} space-y-4`}>
           <Grid>
-            {!rcModel && <Input label="Make" value={form.make} error={errors.make} onChange={v => update({ make: v })} />}
+            {!rcModel && <PickOrType label="Make" typeLabel="Enter make" value={form.make} options={TRACTOR_MAKES} error={errors.make} onPick={v => update({ make: v })} onType={v => update({ make: v })} />}
             {!rcModel && <Input label="Model" value={form.model} error={errors.model} onChange={v => update({ model: v })} />}
             <Input label="Tractor HP" value={form.hp} inputMode="numeric" error={errors.hp} hint="Written on the quotation, RC or the tractor" onChange={v => update({ hp: digits(3)(v) })} />
             {form.purchase_kind === 'new' && <Input label="Dealer name (optional)" value={form.dealer} onChange={v => update({ dealer: v })} />}
@@ -300,7 +296,7 @@ export function WorkStep({ tr }: { tr: Tractor }) {
           {form.frequency && form.frequency !== 'MONTHLY' && needsLand(form.usage) && <Choice label="Harvest seasons (optional)" options={SEASONS.map(s => ({ value: s, label: s }))} value={form.seasons} onChange={v => update({ seasons: toggle(form.seasons, v) })} />}
           <Note tone="info">The lender decides the plan it allows. Nothing is approved yet.</Note>
           <Grid>
-            <Input label="Main bank" value={form.primary_bank} error={errors.primary_bank} onChange={v => update({ primary_bank: v })} />
+            <PickOrType label="Main bank" typeLabel="Enter bank name" value={form.primary_bank} options={BANKS} error={errors.primary_bank} onPick={v => update({ primary_bank: v })} onType={v => update({ primary_bank: v })} />
             <Choice label="Income tax return (ITR)" options={YES_NO} value={form.itr_available} error={errors.itr_available} onChange={v => update({ itr_available: v as 'Yes' | 'No' })} />
             {form.itr_available === 'Yes' && <Money label="Yearly income in the ITR" value={form.itr_income} error={errors.itr_income} onChange={v => update({ itr_income: v })} />}
           </Grid>
@@ -310,7 +306,7 @@ export function WorkStep({ tr }: { tr: Tractor }) {
       {form.has_guarantor === 'Yes' && (
         <Card title="Guarantor&rsquo;s income" hint={form.guarantor.name}>
           <Grid>
-            <Input label="Work" value={form.guarantor.occupation} error={errors['guarantor.occupation']} onChange={v => setPerson('guarantor', { occupation: v })} />
+            <PickOrType label="Work" typeLabel="Enter work" value={form.guarantor.occupation} options={WORK} error={errors['guarantor.occupation']} onPick={v => setPerson('guarantor', { occupation: v })} onType={v => setPerson('guarantor', { occupation: v })} />
             <Money label="Monthly income" hint="0 if none" value={form.guarantor.monthly_income} error={errors['guarantor.monthly_income']} onChange={v => setPerson('guarantor', { monthly_income: v })} />
           </Grid>
         </Card>

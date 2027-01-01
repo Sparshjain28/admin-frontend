@@ -6,9 +6,14 @@ import {
   type Account, type CvForm, type OwnershipStage, type Person,
 } from '@/lib/cv/rules';
 import type { Who } from '@/lib/cv/api';
-import { Busy, Card, Choice, Decimal, Facts, Grid, Input, Money, Note, Select, lightButton, percent, rupees, smallButton } from './ui';
+import { FINANCIERS } from '@/lib/financiers';
+import { Busy, Card, Choice, Decimal, Facts, Grid, Input, Money, MultiSelect, Note, PickOrType, Select, lightButton, percent, rupees, smallButton } from './ui';
 import type { Cv } from './useCvLead';
 
+const BANKS = FINANCIERS.filter(b => b !== 'Others');
+// The guarantor's work, as the usual answers; anything else is typed.
+const WORK = ['Salaried', 'Self employed', 'Business', 'Farmer', 'Driver', 'Housewife', 'Retired', 'Student'];
+const BODY_TYPES = ['Open body', 'Container', 'Tipper', 'Tanker', 'Trailer', 'Flatbed', 'Refrigerated', 'Bus', 'Pickup'];
 const digits = (max: number) => (v: string) => v.replace(/\D/g, '').slice(0, max);
 const RESIDENCE = [{ value: 'Owned', label: 'Own house' }, { value: 'Rented', label: 'Rented house' }];
 const YES_NO = [{ value: 'Yes', label: 'Yes' }, { value: 'No', label: 'No' }];
@@ -38,18 +43,22 @@ export function ReportStatus({ cv, w }: { cv: Cv; w: Who }) {
   );
 }
 
-function PersonFields({ cv, w }: { cv: Cv; w: Who }) {
-  const { form, errors, setPerson } = cv;
-  const p = form[w];
+/** Mobile and PAN of one person. The customer's are split by the vehicle number, as on the Used Car step 1. */
+function MobileField({ cv, w }: { cv: Cv; w: Who }) {
+  const p = cv.form[w];
+  return <Input label={w === 'applicant' ? 'Customer mobile *' : 'Guarantor mobile *'} type="tel" readOnly={w === 'applicant' && cv.detailsLocked} value={p.mobile} inputMode="numeric" error={cv.errors[`${w}.mobile`]} onChange={v => cv.setPerson(w, { mobile: digits(10)(v) })} />;
+}
+
+function PanField({ cv, w }: { cv: Cv; w: Who }) {
+  const p = cv.form[w];
   const pan = cv.pan[w];
-  const mine = w === 'applicant';
+  const born = p.dob ? parseDate(p.dob)?.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) || p.dob : '';
   return (
     <>
-      <Input label="Mobile number" type="tel" readOnly={mine && cv.detailsLocked} value={p.mobile} inputMode="numeric" error={errors[`${w}.mobile`]} onChange={v => setPerson(w, { mobile: digits(10)(v) })} />
-      <Input label="PAN" tag="PAN" readOnly={mine && cv.detailsLocked} value={p.pan} maxLength={10} className="uppercase" error={pan === 'loading' ? undefined : errors[`${w}.pan`]} onChange={v => cv.changePan(w, v)}
-        hint={pan === 'loading' ? <Busy>Checking the PAN...</Busy> : p.name ? <span className="font-medium text-[#18744B]">{p.name}{p.dob ? ` · born ${parseDate(p.dob)?.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) || p.dob}` : ''}. Is this the right person?</span> : 'The name comes by itself'} />
+      <Input label={w === 'applicant' ? 'PAN number *' : 'Guarantor PAN *'} tag="PAN" readOnly={w === 'applicant' && cv.detailsLocked} value={p.pan} maxLength={10} className="uppercase" placeholder="ABCDE1234F" error={pan === 'loading' ? undefined : cv.errors[`${w}.pan`]} onChange={v => cv.changePan(w, v)}
+        hint={pan === 'loading' ? <Busy>Checking the PAN...</Busy> : p.name ? <span className="font-medium text-[#18744B]">{p.name}{born ? ` · DOB ${born}` : ''}</span> : undefined} />
       {pan === 'failed' && isIndividualPan(p.pan) && (
-        <div className="sm:col-span-2">
+        <div className="md:col-span-2">
           <Note tone="warn" action={<span className="flex flex-wrap gap-2"><button type="button" className={smallButton} onClick={() => cv.checkPan(w, p.pan)}>Try again</button><FileButton label="Photo of PAN card" onFile={f => cv.readPan(w, f)} /></span>}>
             {cv.panError[w]}
           </Note>
@@ -59,8 +68,9 @@ function PersonFields({ cv, w }: { cv: Cv; w: Who }) {
   );
 }
 
+/** Step 1 as the Used Car step 1: mobile, vehicle number and PAN, the loan plan, then the CV questions and the guarantor. */
 export function LeadStep({ cv }: { cv: Cv }) {
-  const { form, errors, update, setPerson, parts } = cv;
+  const { form, errors, update, setPerson } = cv;
   const profiles = profilesFor(form.case_type, form.ownership_stage);
   const pair = residencePairError(form.applicant, form.guarantor);
   const owner = ownerMatches(form.applicant.name, cv.rc?.data);
@@ -69,73 +79,63 @@ export function LeadStep({ cv }: { cv: Cv }) {
   return (
     <>
       {cv.detailsLocked && <Note tone="info">The customer has a consent link for these details, so the customer&rsquo;s mobile, PAN and vehicle number are locked. Start a new lead for a different customer.</Note>}
-      <Card title="Loan and vehicle">
-        <div className="space-y-5">
-          <Choice label="What is the loan for?" options={CV_CASE_TYPES.map(c => ({ value: c.value, label: c.label }))} value={form.case_type} error={errors.case_type} onChange={v => update({ case_type: v as CvForm['case_type'] })} />
-          <Grid>
-            <Input label="Vehicle number" tag="IND" readOnly={cv.detailsLocked} value={form.vehicle_number} placeholder="RJ14GA1234" className="uppercase" error={errors.vehicle_number}
-              onChange={v => cv.changeVehicleNumber(v)}
-              hint={cv.rcStatus === 'loading' ? <Busy>Getting vehicle details...</Busy> : cv.rc ? <span className="font-medium text-[#18744B]">{[rcText(cv.rc.data, 'maker_description', 'maker_name'), rcText(cv.rc.data, 'maker_model', 'model_name')].filter(Boolean).join(' ') || 'Vehicle details received'}</span> : 'As written on the number plate or RC'} />
-          </Grid>
+      <section className="min-w-0 space-y-5">
+        <Grid>
+          <MobileField cv={cv} w="applicant" />
+          <Input label="Vehicle number *" tag="IND" readOnly={cv.detailsLocked} value={form.vehicle_number} placeholder="RJ14GA1234" className="uppercase" error={errors.vehicle_number}
+            onChange={v => cv.changeVehicleNumber(v)}
+            hint={cv.rcStatus === 'loading' ? <Busy>Getting vehicle details...</Busy> : cv.rc ? <span className="font-medium text-[#18744B]">{[rcText(cv.rc.data, 'maker_description', 'maker_name'), rcText(cv.rc.data, 'maker_model', 'model_name')].filter(Boolean).join(' ') || 'Vehicle details received'}</span> : undefined} />
           {cv.rcStatus === 'failed' && isVehicleNumber(form.vehicle_number) && (
-            <Note tone="warn" action={
-              <span className="flex flex-wrap gap-2">
-                <button type="button" className={smallButton} onClick={() => cv.checkRc(form.vehicle_number)}>Try again</button>
-                <FileButton label="Photo of RC front" onFile={f => cv.readRc('rc_front', f)} />
-                <FileButton label="Photo of RC back" onFile={f => cv.readRc('rc_back', f)} />
-                <button type="button" className={lightButton} onClick={cv.skipRc}>Go on without RC</button>
-              </span>
-            }>{cv.rcError} Check the number with the RC, or take a photo of the RC.</Note>
+            <div className="md:col-span-2">
+              <Note tone="warn" action={
+                <span className="flex flex-wrap gap-2">
+                  <button type="button" className={smallButton} onClick={() => cv.checkRc(form.vehicle_number)}>Try again</button>
+                  <FileButton label="Photo of RC front" onFile={f => cv.readRc('rc_front', f)} />
+                  <FileButton label="Photo of RC back" onFile={f => cv.readRc('rc_back', f)} />
+                  <button type="button" className={lightButton} onClick={cv.skipRc}>Go on without RC</button>
+                </span>
+              }>{cv.rcError} Check the number with the RC, or take a photo of the RC.</Note>
+            </div>
           )}
-          {cv.rcStatus === 'skipped' && <Note tone="warn" action={<button type="button" className={smallButton} onClick={() => cv.checkRc(form.vehicle_number)}>Try again</button>}>RC details are pending. You can go on; our team checks the RC later.</Note>}
-          {cv.rc && <Note tone={cv.vehicle.level === 'ok' ? 'ok' : cv.vehicle.level === 'review' ? 'warn' : 'stop'}>{cv.vehicle.message}{cv.vehicle.level === 'review' ? ' You can go on; our team checks it.' : ''}</Note>}
-        </div>
-      </Card>
-
-      {parts >= 2 && (
-        <Card title="Customer" hint="The person who takes the loan">
-          <Grid>
-            <PersonFields cv={cv} w="applicant" />
-            <Choice wide label="House" options={RESIDENCE} value={form.applicant.residence} error={errors['applicant.residence']} onChange={v => setPerson('applicant', { residence: v as Person['residence'] })} />
-          </Grid>
-          <div className="mt-4 space-y-3 empty:hidden">
-            {form.case_type === 'cv_purchase' && owner && <Note tone="warn" action={<button type="button" className={lightButton} onClick={() => update({ case_type: 'cv_refinance' })}>Change to Refinance</button>}>The RC is already in this customer&rsquo;s name. If they own the vehicle and want a loan on it, that is a Refinance.</Note>}
-            {form.case_type === 'cv_refinance' && owner === false && <Note tone="warn">The RC is in the name of {rcText(cv.rc?.data, 'owner_name')}, not this customer. Ask who owns the vehicle. You can go on; our team checks it.</Note>}
-            <ReportStatus cv={cv} w="applicant" />
-          </div>
-        </Card>
-      )}
-
-      {parts >= 3 && (
-        <Card title="Customer&rsquo;s work" hint={form.case_type === 'cv_refinance' ? 'A loan on their own vehicle is only for someone who has one now' : undefined}>
-          <div className="space-y-5">
-            {form.case_type !== 'cv_refinance' && <Choice label="Commercial vehicle before this one" options={stagesFor(form.case_type).map(s => ({ value: s.value, label: STAGE_PLAIN[s.value] }))} value={form.ownership_stage} error={errors.ownership_stage} onChange={v => update({ ownership_stage: v as OwnershipStage, ...(v === 'PREVIOUS' ? { sub_profile: 'REENTRY' } : {}) })} />}
-            {profiles.length > 1 && <Choice label="Main work" options={profiles.map(p => ({ value: p.id, ...PROFILE_PLAIN[p.id] }))} value={form.sub_profile} error={errors.sub_profile} onChange={v => update({ sub_profile: v })} />}
-            {form.ownership_stage === 'CURRENT' && (
-              <>
-                <Grid><Input label="Number of commercial vehicles" value={form.fleet_count} inputMode="numeric" error={errors.fleet_count} onChange={v => update({ fleet_count: digits(4)(v) })} /></Grid>
-                <Choice label="Which sizes? Choose all that apply" options={CV_CATEGORIES.map(c => ({ value: c, label: c, hint: CATEGORY_HINTS[c] }))} value={form.fleet_categories} error={errors.fleet_categories} onChange={v => update({ fleet_categories: toggle(form.fleet_categories, v) })} />
-              </>
-            )}
-          </div>
-        </Card>
-      )}
-
-      {parts >= 4 && (
-        <Card title="Guarantor" hint="A second person who agrees to pay if the customer does not. Mostly from the family.">
-          <div className="space-y-4">
-            {rented && !pair && <Note tone="info">The customer lives in a rented house, so the guarantor must have their own house in the same city.</Note>}
+          {cv.rcStatus === 'skipped' && <div className="md:col-span-2"><Note tone="warn" action={<button type="button" className={smallButton} onClick={() => cv.checkRc(form.vehicle_number)}>Try again</button>}>RC details are pending. You can go on; our team checks the RC later.</Note></div>}
+          {cv.rc && <div className="md:col-span-2"><Note tone={cv.vehicle.level === 'ok' ? 'ok' : cv.vehicle.level === 'review' ? 'warn' : 'stop'}>{cv.vehicle.message}{cv.vehicle.level === 'review' ? ' You can go on; our team checks it.' : ''}</Note></div>}
+          <PanField cv={cv} w="applicant" />
+        </Grid>
+        <Choice label="Loan plan *" options={CV_CASE_TYPES.map(c => ({ value: c.value, label: c.label }))} value={form.case_type} error={errors.case_type} onChange={v => update({ case_type: v as CvForm['case_type'] })} />
+        <Choice label="House *" options={RESIDENCE} value={form.applicant.residence} error={errors['applicant.residence']} onChange={v => setPerson('applicant', { residence: v as Person['residence'] })} />
+        {form.case_type !== 'cv_refinance' && <Choice label="Commercial vehicle before this one *" options={stagesFor(form.case_type).map(s => ({ value: s.value, label: STAGE_PLAIN[s.value] }))} value={form.ownership_stage} error={errors.ownership_stage} onChange={v => update({ ownership_stage: v as OwnershipStage, ...(v === 'PREVIOUS' ? { sub_profile: 'REENTRY' } : {}) })} />}
+        {profiles.length > 1 && <Grid><Select label="Main work *" options={profiles.map(p => ({ value: p.id, label: PROFILE_PLAIN[p.id]?.label || p.id }))} value={form.sub_profile} error={errors.sub_profile} hint={PROFILE_PLAIN[form.sub_profile]?.hint} onChange={v => update({ sub_profile: v })} /></Grid>}
+        {form.ownership_stage === 'CURRENT' && (
+          <>
             <Grid>
-              <PersonFields cv={cv} w="guarantor" />
-              <Select label="Relationship" options={RELATIONSHIPS.map(r => ({ value: r, label: r }))} value={form.guarantor.relationship} error={errors['guarantor.relationship']} onChange={v => setPerson('guarantor', { relationship: v })} />
-              <Choice label="House" options={RESIDENCE} value={form.guarantor.residence} error={errors['guarantor.residence']} onChange={v => setPerson('guarantor', { residence: v as Person['residence'] })} />
-              {rented && <Choice wide label="Same city as the customer?" options={YES_NO} value={form.guarantor.same_city} error={errors['guarantor.same_city']} onChange={v => setPerson('guarantor', { same_city: v as 'Yes' | 'No' })} />}
+              <Input label="Number of commercial vehicles *" value={form.fleet_count} inputMode="numeric" error={errors.fleet_count} onChange={v => update({ fleet_count: digits(4)(v) })} />
+              <MultiSelect label="Which sizes? Choose all that apply *" options={CV_CATEGORIES.map(c => ({ value: c, label: c, hint: CATEGORY_HINTS[c] }))} value={form.fleet_categories} error={errors.fleet_categories} onToggle={v => update({ fleet_categories: toggle(form.fleet_categories, v) })} />
             </Grid>
-            {pair && <Note tone="stop">{pair}</Note>}
-            {form.guarantor.name && !pair && !cv.report('applicant') && !cv.reportBusy && <Note tone="info">Next, an OTP goes to the customer, {form.applicant.name || 'name missing'} ({form.applicant.mobile || 'number missing'}).  The guarantor gets no OTP.</Note>}
-          </div>
-        </Card>
-      )}
+          </>
+        )}
+        <div className="space-y-3 empty:hidden">
+          {form.case_type === 'cv_purchase' && owner && <Note tone="warn" action={<button type="button" className={lightButton} onClick={() => update({ case_type: 'cv_refinance' })}>Change to Refinance</button>}>The RC is already in this customer&rsquo;s name. If they own the vehicle and want a loan on it, that is a Refinance.</Note>}
+          {form.case_type === 'cv_refinance' && owner === false && <Note tone="warn">The RC is in the name of {rcText(cv.rc?.data, 'owner_name')}, not this customer. Ask who owns the vehicle. You can go on; our team checks it.</Note>}
+          <ReportStatus cv={cv} w="applicant" />
+        </div>
+      </section>
+
+      <section className="min-w-0 space-y-4 border-t border-[#EEF2F6] pt-5">
+        <div>
+          <h3 className="text-[15px] font-semibold text-[#0B1E36] md:text-lg md:font-medium md:text-[#0F2338]">Guarantor</h3>
+          <p className="mt-0.5 text-[13px] text-[#64748B] md:text-[#5B6B7C]">A second person who agrees to pay if the customer does not. Mostly from the family.</p>
+        </div>
+        {rented && !pair && <Note tone="info">The customer lives in a rented house, so the guarantor must have their own house in the same city.</Note>}
+        <Grid>
+          <MobileField cv={cv} w="guarantor" />
+          <PanField cv={cv} w="guarantor" />
+          <Select label="Relationship *" options={RELATIONSHIPS.map(r => ({ value: r, label: r }))} value={form.guarantor.relationship} error={errors['guarantor.relationship']} onChange={v => setPerson('guarantor', { relationship: v })} />
+          <Choice label="Guarantor house *" options={RESIDENCE} value={form.guarantor.residence} error={errors['guarantor.residence']} onChange={v => setPerson('guarantor', { residence: v as Person['residence'] })} />
+          {rented && <Choice wide label="Same city as the customer? *" options={YES_NO} value={form.guarantor.same_city} error={errors['guarantor.same_city']} onChange={v => setPerson('guarantor', { same_city: v as 'Yes' | 'No' })} />}
+        </Grid>
+        {pair && <Note tone="stop">{pair}</Note>}
+        <ReportStatus cv={cv} w="guarantor" />
+      </section>
     </>
   );
 }
@@ -146,32 +146,21 @@ function ContactCard({ cv, w }: { cv: Cv; w: Who }) {
   const mine = w === 'applicant';
   const personal = cv.report(w)?.full?.personal || {};
   const list = (v: unknown): string[] => [...new Set((Array.isArray(v) ? v : []).map(String).map(s => s.trim()).filter(Boolean))].slice(0, 5);
-  const emails = list(personal.emailVariations), addresses = list(personal.addressVariations);
+  const emails = [...new Set(list(personal.emailVariations).map(e => e.toLowerCase()))], addresses = list(personal.addressVariations);
   const age = ageOf(p.dob);
-  const chip = (on: boolean) => `max-w-full break-words rounded-[14px] border px-3 py-2.5 text-left text-[13px] ${on ? 'border-[#01BED9] bg-[#DFF6FA]' : 'border-[#DFE7EF] bg-white hover:bg-[#F4F8FD]'}`;
   return (
     <Card title={mine ? 'Customer\u2019s address' : 'Guarantor\u2019s address'} hint={[p.name, age != null && `${age} years`, p.residence === 'Rented' ? 'rented house' : 'own house'].filter(Boolean).join(' · ')}
       action={!mine && form.applicant.address ? <button type="button" className={lightButton} onClick={cv.copyAddress}>Same as customer</button> : undefined}>
       <Grid>
-        <div className="min-w-0 sm:col-span-2">
-          <Input label="House, street and area" value={p.address} error={errors[`${w}.address`]} onChange={v => setPerson(w, { address: v })} />
-          {addresses.length > 0 && (
-            <div className="mt-2">
-              <p className="mb-1.5 text-[12px] text-[#696A67]">Found in the credit report. Tap one only if they live there now.</p>
-              {/* Another address: the city is never guessed from its text, only from its pincode. */}
-              <div className="flex flex-col items-start gap-2">{addresses.map(a => <button key={a} type="button" className={chip(p.address === a)} onClick={() => { const read = readAddress(a); cv.changePincode(w, read.pincode || '', { address: a, city: '', state: read.state || '' }); }}>{a}</button>)}</div>
-            </div>
-          )}
-        </div>
+        {/* As the Used Car page: the credit report's addresses in a dropdown. The city is never guessed from the text, only from its pincode. */}
+        <PickOrType wide label={mine ? 'Current address *' : 'Guarantor address *'} typeLabel="House, street and area *" value={p.address} options={addresses} error={errors[`${w}.address`]}
+          onPick={a => { const read = readAddress(a); cv.changePincode(w, read.pincode || '', { address: a, city: '', state: read.state || '' }); }} onType={v => setPerson(w, { address: v })} />
         <Input label="Pincode" value={p.pincode} inputMode="numeric" error={errors[`${w}.pincode`]} hint="City and state come by themselves" onChange={v => cv.changePincode(w, v)} />
         <Input label="City" value={p.city} error={errors[`${w}.city`]} onChange={v => setPerson(w, { city: v })} />
         <Select label="State" options={STATES.map(s => ({ value: s, label: s }))} value={p.state} error={errors[`${w}.state`]} onChange={v => setPerson(w, { state: v })} />
         <Input label="Landmark (optional)" value={p.landmark} onChange={v => setPerson(w, { landmark: v })} />
         {mine && <Decimal label="Years at this address" value={p.years_at_residence} error={errors['applicant.years_at_residence']} hint="6 months = 0.5" onChange={v => setPerson(w, { years_at_residence: v })} />}
-        <div className="min-w-0">
-          <Input label={mine ? 'Email' : 'Email (optional)'} type="email" value={p.email} error={errors[`${w}.email`]} onChange={v => setPerson(w, { email: v })} />
-          {emails.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{emails.map(e => <button key={e} type="button" className={chip(p.email === e.toLowerCase())} onClick={() => setPerson(w, { email: e.toLowerCase() })}>{e.toLowerCase()}</button>)}</div>}
-        </div>
+        <PickOrType label={mine ? 'Email *' : 'Email (optional)'} typeLabel={mine ? 'Enter email *' : 'Enter email'} type="email" value={p.email} options={emails} error={errors[`${w}.email`]} onPick={e => setPerson(w, { email: e })} onType={v => setPerson(w, { email: v })} />
       </Grid>
     </Card>
   );
@@ -214,7 +203,7 @@ export function VehicleStep({ cv }: { cv: Cv }) {
         <div className="mt-5 space-y-4 border-t border-[#E9E9E6] pt-5">
           <Grid>
             <Input label="Kilometres driven" value={km} inputMode="numeric" error={errors.kilometers} hint="The vehicle value comes by itself after this" onBlur={cv.getValuation} onKeyDown={e => { if (e.key === 'Enter') cv.getValuation(); }} onChange={v => { const n = digits(7)(v); setKm(n); update({ kilometers: n }); }} />
-            {!t('body_type') && <Input label="Body type" value={form.body_type} placeholder="Open, container, tipper..." error={errors.body_type} onChange={v => update({ body_type: v })} />}
+            {!t('body_type') && <PickOrType label="Body type" typeLabel="Enter body type" value={form.body_type} options={BODY_TYPES} error={errors.body_type} onPick={v => update({ body_type: v })} onType={v => update({ body_type: v })} />}
           </Grid>
           {value.status === 'loading' && <Busy>Getting the vehicle value...</Busy>}
           {value.source === 'service' && <Facts rows={[['Vehicle value (complete vehicle)', rupees(value.value)], ['Source', 'Valuation service. The lender may give another value.'], ['Chassis and body separately', '']]} />}
@@ -297,7 +286,7 @@ export function ProfileStep({ cv }: { cv: Cv }) {
             const { kind } = QUESTIONS[q];
             return kind === 'money' ? <Money key={q} {...props} /> : kind === 'text' ? <Input key={q} {...props} /> : <Decimal key={q} {...props} />;
           })}
-          <Input label="Main bank" value={form.primary_bank} error={errors.primary_bank} onChange={v => update({ primary_bank: v })} />
+          <PickOrType label="Main bank" typeLabel="Enter bank name" value={form.primary_bank} options={BANKS} error={errors.primary_bank} onPick={v => update({ primary_bank: v })} onType={v => update({ primary_bank: v })} />
           <Choice label="Income tax return (ITR)" options={YES_NO} value={form.itr_available} error={errors.itr_available} onChange={v => update({ itr_available: v as 'Yes' | 'No' })} />
           {form.itr_available === 'Yes' && <Money label="Yearly income in the ITR" value={form.itr_income} error={errors.itr_income} onChange={v => update({ itr_income: v })} />}
         </Grid>
@@ -319,7 +308,7 @@ export function ProfileStep({ cv }: { cv: Cv }) {
 
       <Card title="Guarantor&rsquo;s income" hint={form.guarantor.name}>
         <Grid>
-          <Input label="Work" value={form.guarantor.occupation} error={errors['guarantor.occupation']} onChange={v => setPerson('guarantor', { occupation: v })} />
+          <PickOrType label="Work" typeLabel="Enter work" value={form.guarantor.occupation} options={WORK} error={errors['guarantor.occupation']} onPick={v => setPerson('guarantor', { occupation: v })} onType={v => setPerson('guarantor', { occupation: v })} />
           <Money label="Monthly income" hint="0 if none" value={form.guarantor.monthly_income} error={errors['guarantor.monthly_income']} onChange={v => setPerson('guarantor', { monthly_income: v })} />
         </Grid>
       </Card>

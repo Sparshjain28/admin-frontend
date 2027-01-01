@@ -499,7 +499,7 @@ export function reviewReasons(f: TractorForm, x: { rc: Rc; rcSkipped: boolean; v
   if (f.applicant.residence === 'Rented' && f.has_guarantor !== 'Yes') out.push('The customer lives in a rented house and there is no guarantor: the lender may ask for one.');
   if (x.report === 'nohit') out.push('The customer has no credit history (no-hit).');
   else if (x.report !== 'done') out.push('Customer credit report is not available.');
-  if (x.lenderPending) out.push('No lender has Tractor Loan set up for this area yet: our team picks the lender.');
+  if (x.lenderPending) out.push('No lender has Tractor Loan set up for this area yet: Loan Operations choose the lender.');
   return out;
 }
 

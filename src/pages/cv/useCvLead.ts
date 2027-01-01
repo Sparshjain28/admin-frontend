@@ -7,7 +7,7 @@ import { isRcFinanced } from '@/lib/caseTypeRules';
 import { clearUnsavedLead, readUnsavedLead, startFreshIfNewMark, writeUnsavedLead } from '@/lib/unsavedLead';
 import {
   CV_LOAN_CASE_LABEL, EMPTY_FORM, dlReviewReasons, needsDrivingLicence, USAGE_MASTER_VERSION, businessType, changeForm, cvCaseTypeOf, cvDocuments, cvProfile, cvVehicleCheck, fullAddress, isIndividualPan, isMobile, isVehicleNumber,
-  loanCandidates, missingText, monthlyIncomeOf, offerKey, openParts, partOf, parseDate, purchaseMath, rcText, requestedAmount, reviewReasons, step1Errors, step2Errors, step3Errors, usageLabelFor, usageOf, type CvForm, type DlCheck, type Errors, type Guarantor,
+  loanCandidates, missingText, monthlyIncomeOf, offerKey, parseDate, purchaseMath, rcText, requestedAmount, reviewReasons, step1Errors, step2Errors, step3Errors, usageLabelFor, usageOf, type CvForm, type DlCheck, type Errors, type Guarantor,
 } from '@/lib/cv/rules';
 import * as api from '@/lib/cv/api';
 import type { Lender, RcAnswer, Report, Who } from '@/lib/cv/api';
@@ -31,8 +31,8 @@ const reportProblem = (err: api.ApiError): Pick<Report, 'error' | 'canSkip' | 'm
   return { error: message(err), canSkip: !(err.status >= 400 && err.status < 500) };
 };
 const PEOPLE = ['applicant', 'guarantor'] as const;
-/** Only the customer gives an OTP, so only the customer's credit report is taken. */
-const REPORT_FOR: Who[] = ['applicant'];
+/** Both credit reports are taken, each on that person's own consent: the customer by the link, the guarantor by an OTP to their phone. */
+const REPORT_FOR: Who[] = ['applicant', 'guarantor'];
 const isoDate = (value: string) => {
   if (/^\d{4}$/.test(value)) return `${value}-01-01`;
   const monthYear = value.match(/^(\d{1,2})[-/](\d{4})$/);
@@ -78,6 +78,8 @@ export function useCvLead() {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState<CvForm>(() => (params.get('case_type') ? changeForm(EMPTY_FORM, { case_type: cvCaseTypeOf(params.get('case_type')) }) : EMPTY_FORM));
   const [assignedTo, setAssignedTo] = useState('');
+  // The Used Car confirm tick on step 1.
+  const [confirmed, setConfirmed] = useState(false);
   const [tried, setTried] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState(!!openId || isReapply);
   const [loadError, setLoadError] = useState('');
@@ -93,6 +95,7 @@ export function useCvLead() {
   const [consentFor, setConsentFor] = useState<Who | null>(null);
   const [serviceValue, setServiceValue] = useState<ServiceValue | null>(null);
   const [picked, setPicked] = useState<PickedLender | null>(null);
+  const [lenderPendingChosen, setLenderPendingChosen] = useState(false);
   const [files, setAllFiles] = useState<Record<string, File[]>>({});
   const [savedDocs, setSavedDocs] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState<Submitted | null>(null);
@@ -124,17 +127,25 @@ export function useCvLead() {
     source: fromService?.value ? 'service' : typedValue ? 'manual' : '',
   };
 
+  // Lenders near the customer. While none has CV set up here, the case can go to the user's Loan Operations, who choose the lender.
+  const search = { address: fullAddress(form.applicant), pincode: form.applicant.pincode, state: form.applicant.state, case_type: form.case_type };
+  const lenders = useQuery({ queryKey: ['cv-lenders', search], queryFn: ({ signal }) => api.searchLenders(search, signal), enabled: step === 5, staleTime: 5 * 60_000, retry: false });
+  const noLenderHere = lenders.isSuccess && !(lenders.data || []).some(l => l.is_serviceable);
+  const lenderPending = noLenderHere && lenderPendingChosen;
+
   const documents = cvDocuments(form, { financed });
   const key = offerKey(form, valuation.value, PEOPLE.map(w => [reportOf(w)?.status, reportOf(w)?.score]));
   const lender = picked?.offer_key === key ? picked : null;
   const review = [...reviewReasons(form, { rc: rc?.data, valuation: valuation.value, valueSource: valuation.source, financed, reports: { applicant: reportOf('applicant')?.status || '', guarantor: reportOf('guarantor')?.status || '' } }),
     ...PEOPLE.filter(w => reportOf(w)?.mismatch).map(w => `The bureau has the ${w}\u2019s mobile number under another PAN.`),
-    ...dlReviewReasons(form, dl)];
+    ...dlReviewReasons(form, dl),
+    ...(lenderPending ? ['No lender has CV set up here: Loan Operations choose the lender.'] : [])];
 
   const errorsOf = (n: number): Errors => {
     if (n === 1) {
       const e = step1Errors(form);
       if (isLoanOps && !openId && !assignedTo) e.assigned_to = 'Choose the sourcing member';
+      if (!confirmed) e.confirm = 'Tick the box to confirm the details';
       if (rc && vehicle.level === 'stop') e.vehicle = vehicle.message;
       if (!rc && rcStatus !== 'skipped') e.rc = 'Vehicle details are needed';
       for (const w of REPORT_FOR) { const r = reportOf(w); if (!r || r.status === 'failed') e[`report.${w}`] = 'Credit report is needed. Press Try again, or go on without it'; }
@@ -142,15 +153,12 @@ export function useCvLead() {
     }
     if (n === 2) return step2Errors(form, { financed, hasBodyType: !!rcText(rc?.data, 'body_type'), loanCandidates: candidates.length });
     if (n === 3) return step3Errors(form);
-    if (n === 5) return lender ? {} : { lender: 'Choose a lender' };
+    if (n === 5) return lender || lenderPending ? {} : { lender: noLenderHere ? 'Tick "Send to Loan Operations" to go on' : 'Choose a lender' };
     if (n === 6) return Object.fromEntries(documents.filter(d => d.required && !files[d.type]?.length && !savedDocs.includes(d.type)).map(d => [`doc.${d.type}`, 'Required']));
     return {};
   };
-  // Step 1 opens part by part. A part that was open stays open, so nothing jumps away while an answer is corrected.
-  const opened = useRef(1);
-  const parts = step === 1 ? Math.max(opened.current, openParts(form, Object.keys(errorsOf(1)))) : 4;
-  if (step === 1) opened.current = parts;
-  const errors: Errors = tried[step] ? Object.fromEntries(Object.entries(errorsOf(step)).filter(([k]) => step !== 1 || partOf(k) <= parts)) : {};
+  // Step 1 shows every question at once, as the Used Car step 1.
+  const errors: Errors = tried[step] ? errorsOf(step) : {};
   const missing = [...new Set(Object.entries(errors).filter(([k]) => !k.startsWith('doc.') && !(k.startsWith('report.') && !reportOf(k.slice(7) as Who))).map(([k, text]) => missingText(k, text)))];
 
   // ----- Changing the form -----
@@ -355,6 +363,7 @@ export function useCvLead() {
     const found = errorsOf(step);
     if (step === 1) {
       delete found['report.applicant'];
+      delete found['report.guarantor'];
       if (Object.keys(found).length) {
         if (found.rc && rcStatus === 'idle' && isVehicleNumber(form.vehicle_number)) checkRc(form.vehicle_number);
         showErrors();
@@ -378,16 +387,16 @@ export function useCvLead() {
   const back = () => goTo(step - 1);
 
   // ----- Lenders -----
-  const search = { address: fullAddress(form.applicant), pincode: form.applicant.pincode, state: form.applicant.state, case_type: form.case_type };
-  const lenders = useQuery({ queryKey: ['cv-lenders', search], queryFn: ({ signal }) => api.searchLenders(search, signal), enabled: step === 5, staleTime: 5 * 60_000, retry: false });
   const pickLender = (l: Lender) => {
     const branch = l.branches?.find(b => b.is_serviceable) || l.branches?.[0];
+    setLenderPendingChosen(false);
     setPicked({
       bank_id: l.bank_id, bank_name: l.bank_name, logoUrl: l.logo_url, branch_id: branch?.branch_id, branchName: branch?.branch_name, distance_km: branch?.distance,
       salesManagerName: branch?.sales_manager_name, salesManagerMobile: branch?.sales_manager_mobile, areaManagerName: branch?.area_sales_manager_name, areaManagerMobile: branch?.area_sales_manager_mobile,
       is_serviceable: true, policy_status: 'PENDING', policy_version: null, requested_amount: requestedAmount(form), offer_key: key,
     });
   };
+  const chooseLenderPending = (on: boolean) => { setLenderPendingChosen(on); if (on) setPicked(null); };
   const presented = (lenders.data || []).map((l, i) => ({ position: i + 1, bank_id: l.bank_id, bank_name: l.bank_name, is_serviceable: !!l.is_serviceable, bre_status: 'no_policy', branch_name: l.branches?.[0]?.branch_name || null, distance_km: l.branches?.[0]?.distance ?? null, logo_url: l.logo_url || null }));
 
   const setFiles = (type: string, list: File[]) => setAllFiles(all => ({ ...all, [type]: list }));
@@ -399,7 +408,7 @@ export function useCvLead() {
     const usage = usageOf(form.business_type_id, form.usage_id);
     const personOut = (w: Who) => {
       const p = form[w], r = reportOf(w);
-      return { name: p.name, mobile: p.mobile, pan: p.pan, dob: p.dob, residence: p.residence, email: p.email, address: fullAddress(p), city: p.city, state: p.state, pincode: p.pincode, credit_status: w === 'guarantor' && r?.status !== 'done' && r?.status !== 'nohit' ? 'not_taken' : r?.status || null, credit_mismatch: r?.mismatch || undefined, credit_score: r?.score || null, credit_checked_at: r?.fetchedAt || null };
+      return { name: p.name, mobile: p.mobile, pan: p.pan, dob: p.dob, residence: p.residence, email: p.email, address: fullAddress(p), city: p.city, state: p.state, pincode: p.pincode, credit_status: r?.status || (w === 'guarantor' ? 'not_taken' : null), credit_mismatch: r?.mismatch || undefined, credit_score: r?.score || null, credit_checked_at: r?.fetchedAt || null };
     };
     return {
       version: 1,
@@ -415,6 +424,7 @@ export function useCvLead() {
       requested_amount: requestedAmount(form),
       driving_licence: needsDrivingLicence(form.sub_profile) ? { dl_number: form.dl_number || null, verified: !!dl, ...(dl ? { name: dl.name, state: dl.state, valid_upto: dl.valid_upto, transport_valid_upto: dl.transport_valid_upto, vehicle_classes: dl.vehicle_classes, transport: dl.transport, valid: dl.valid } : {}) } : null,
       review_reasons: review,
+      lender_pending: lenderPending,
     };
   };
   const make = rcText(rc?.data, 'maker_description', 'maker_name'), model = rcText(rc?.data, 'maker_model', 'model_name');
@@ -482,7 +492,7 @@ export function useCvLead() {
       toast.error(open === 5 ? 'The details changed. Choose the lender again.' : 'Something is missing here. Please complete it.');
       return;
     }
-    if (!form.case_type || !lender) return;
+    if (!form.case_type || (!lender && !lenderPending)) return;
     running.current = true;
     setBusy(true);
     try {
@@ -500,8 +510,8 @@ export function useCvLead() {
           case_type: CV_LOAN_CASE_LABEL[form.case_type], vehicle_number: form.vehicle_number, finance_status: rc?.financeStatus || null, vehicle_age: rc?.vehicleAge || null, manufacturing_date: made,
           engine_number: t('vehicle_engine_number', 'engine_number'), chassis_number: t('vehicle_chasi_number', 'chassis_number'), owner_name: t('owner_name'), maker_name: make, maker_model: model, model_variant_name: model,
           fuel_type: t('fuel_type'), financer: t('financer'), registered_at: t('registered_at'), insurance_company: t('insurance_company'), insurance_valid_upto: date('insurance_upto', 'insurance_valid_upto'), pucc_valid_upto: date('pucc_upto', 'pucc_valid_upto'),
-          financier_name: lender.bank_name, financier_branch_name: lender.branchName || null, financier_executive_name: lender.salesManagerName || null, financier_executive_mobile: lender.salesManagerMobile || null,
-          financier_area_manager_name: lender.areaManagerName || null, financier_area_manager_mobile: lender.areaManagerMobile || null,
+          financier_name: lender?.bank_name || null, financier_branch_name: lender?.branchName || null, financier_executive_name: lender?.salesManagerName || null, financier_executive_mobile: lender?.salesManagerMobile || null,
+          financier_area_manager_name: lender?.areaManagerName || null, financier_area_manager_mobile: lender?.areaManagerMobile || null,
           // What the customer asked for. No rate, tenure or EMI: no lender has given one.
           loan_amount: amount, loan_amount_required: amount, lead_loan_amount: amount, tentative_value: valuation.value,
           profile: cvProfile(form.sub_profile)?.label, business_type: businessType(form.business_type_id)?.label || null, business_vintage: form.answers.vintage_years || null,
@@ -553,7 +563,8 @@ export function useCvLead() {
         setAssignedTo(String(saved.assignedTo || (isLoanOps ? row.assigned_to : '') || ''));
         if (draft.rc) setRcAnswer(draft.rc);
         if (draft.rcSkipped && draft.form?.vehicle_number) setRcLookup({ vehicle: draft.form.vehicle_number, status: 'skipped' });
-        if (draft.reports) setReports(draft.reports);
+        // Consent was given on this draft, so its details were confirmed then.
+        if (draft.reports) { setReports(draft.reports); setConfirmed(true); }
         if (draft.serviceValue) setServiceValue(draft.serviceValue);
         if (draft.dl) setDlAnswer(draft.dl);
         if (draft.lender && !isReapply) setPicked(draft.lender);
@@ -598,13 +609,13 @@ export function useCvLead() {
 
   return {
     ensureConsentLead, onConsentLinkReady: () => setLinkSent(true), detailsLocked,
-    user, step, form, errors, missing, parts, update, setPerson, goTo, next, back, busy, saving, saveNow, loading, loadError, submitted, isReapply,
+    user, step, form, errors, missing, confirmed, setConfirmed, update, setPerson, goTo, next, back, busy, saving, saveNow, loading, loadError, submitted, isReapply,
     pan, panError, changePan, checkPan, readPan, changePincode, copyAddress,
     rc, rcStatus, rcError: rcLookup.error || '', changeVehicleNumber, checkRc, readRc, skipRc, vehicle, financed,
     report: (w: Who) => reportOf(w), reportBusy, retryReport, skipReport: (w: Who) => { skipReport(w); }, consentFor, consentDone, closeConsent: () => setConsentFor(null),
     valuation, getValuation, candidates, review,
     dl, dlStatus, dlError: dlLookup.error || '', checkDl,
-    lenders, lender, pickLender, staleLender: !!picked && !lender,
+    lenders, lender, pickLender, noLenderHere, lenderPending, chooseLenderPending, staleLender: !!picked && !lender,
     documents, files, setFiles, savedDocs,
     team: team.data || [], assignedTo, setAssignedTo, isLoanOps, make, model,
   };

@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, Info, Loader2, XCircle } from 'lucide-react';
 
 // Form building blocks of the Tractor Loan flow, in the Used Car Add Lead look:
@@ -66,7 +66,7 @@ export const Money = ({ onChange, value, ...rest }: InputProps) => <Input {...re
 export const Decimal = ({ onChange, ...rest }: InputProps) => <Input {...rest} inputMode="decimal" onChange={v => { if (/^\d{0,5}(\.\d{0,2})?$/.test(v)) onChange(v); }} />;
 
 export type Option = { value: string; label: string };
-export function Select({ label, value, onChange, options, error, placeholder = 'Select', wide }: { label: string; value: string; onChange: (v: string) => void; options: Option[]; error?: string; placeholder?: string; wide?: boolean }) {
+export function Select({ label, value, onChange, options, error, placeholder = 'Select', wide, hint }: { label: string; value: string; onChange: (v: string) => void; options: Option[]; error?: string; placeholder?: string; wide?: boolean; hint?: ReactNode }) {
   const id = useId();
   return (
     <div className={`min-w-0 ${wide ? 'md:col-span-2' : ''}`}>
@@ -79,8 +79,75 @@ export function Select({ label, value, onChange, options, error, placeholder = '
         <label htmlFor={id} className={labelFloating}>{label}</label>
         <ChevronDown aria-hidden className="pointer-events-none absolute bottom-3.5 right-3 h-4 w-4 text-[#64748B] md:bottom-4 md:right-4" />
       </div>
+      {!error && <Hint>{hint}</Hint>}
       <ErrorText id={`${id}-e`}>{error}</ErrorText>
     </div>
+  );
+}
+
+/** A dropdown where more than one answer can be ticked, with a short line under each answer. */
+export function MultiSelect({ label, options, value, onToggle, error, wide }: { label: string; options: (Option & { hint?: string })[]; value: string[]; onToggle: (v: string) => void; error?: string; wide?: boolean }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent | TouchEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('touchstart', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('touchstart', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const text = options.filter(o => value.includes(o.value)).map(o => o.label).join(', ');
+  return (
+    <div ref={ref} className={`relative min-w-0 ${wide ? 'md:col-span-2' : ''}`}>
+      <div className="relative flex flex-col">
+        <button id={id} type="button" aria-haspopup="listbox" aria-expanded={open} aria-invalid={!!error} onClick={() => setOpen(o => !o)}
+          className={`${box(error)} flex cursor-pointer items-center pr-9 text-left ${text ? '' : '!text-[#64748B] md:!text-[#8A97A5]'}`}>
+          <span className="truncate">{text || 'Select'}</span>
+        </button>
+        <label htmlFor={id} className={labelFloating}>{label}</label>
+        <ChevronDown aria-hidden className={`pointer-events-none absolute bottom-3.5 right-3 h-4 w-4 text-[#64748B] transition-transform md:bottom-4 md:right-4 ${open ? 'rotate-180' : ''}`} />
+      </div>
+      {open && (
+        <div role="listbox" aria-multiselectable="true" aria-label={label} className="absolute left-0 right-0 z-30 mt-1 rounded-[12px] border border-[#DFE7EF] bg-white p-1 shadow-[0_8px_24px_rgba(15,35,56,0.12)]">
+          {options.map(o => {
+            const on = value.includes(o.value);
+            return (
+              <label key={o.value} role="option" aria-selected={on} className="flex cursor-pointer items-start gap-3 rounded-[10px] px-3 py-2.5 hover:bg-[#F4F8FD]">
+                <input type="checkbox" checked={on} onChange={() => onToggle(o.value)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#01BED9]" />
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-semibold text-[#0B1E36]">{o.label}</span>
+                  {o.hint && <span className="block text-[12px] text-[#64748B]">{o.hint}</span>}
+                </span>
+              </label>
+            );
+          })}
+          <button type="button" onClick={() => setOpen(false)} className="mt-1 w-full rounded-[10px] py-2 text-[13px] font-semibold text-[#0E7490] hover:bg-[#F4F8FD]">Done</button>
+        </div>
+      )}
+      <ErrorText id={`${id}-e`}>{error}</ErrorText>
+    </div>
+  );
+}
+
+const OTHER = '__other__';
+/**
+ * The Used Car email and address fields: a dropdown of what the credit report has, with "Other (Manual Entry)"
+ * opening a box to type. With nothing from the report it is only the box.
+ */
+export function PickOrType({ label, typeLabel, value, options, onPick, onType, error, type, wide }: { label: string; typeLabel: string; value: string; options: string[]; onPick: (v: string) => void; onType: (v: string) => void; error?: string; type?: string; wide?: boolean }) {
+  const listed = options.includes(value);
+  const [other, setOther] = useState(!!value && !listed);
+  if (!options.length) return <Input wide={wide} label={label} type={type} value={value} error={error} onChange={onType} />;
+  const chosen = listed ? value : other ? OTHER : '';
+  return (
+    <>
+      <Select wide={wide} label={label} value={chosen} error={chosen === OTHER ? undefined : error} options={[...options.map(o => ({ value: o, label: o })), { value: OTHER, label: 'Other (Manual Entry)' }]}
+        onChange={v => { if (v === OTHER) { setOther(true); onType(''); } else { setOther(false); if (v) onPick(v); else onType(''); } }} />
+      {chosen === OTHER && <Input wide={wide} label={typeLabel} type={type} value={value} error={error} onChange={onType} />}
+    </>
   );
 }
 

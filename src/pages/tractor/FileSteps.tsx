@@ -67,6 +67,16 @@ export function CreditStep({ tr }: { tr: Tractor }) {
           <PartnerCreditReport compact name={tr.form.applicant.name} monthlyIncome={monthlyIncomeOf(tr.form) ?? undefined} fullReport={report.full} creditScore={report.score} selectedLoanId={linked?.account_number || ''} onBack={() => tr.goTo(3)} onNext={tr.next} />
         </>
       )}
+      {tr.form.has_guarantor === 'Yes' && (
+        <Card title="Guarantor credit report" hint={tr.form.guarantor.name}>
+          {tr.guarantorReport?.status === 'done' ? (
+            <div className="space-y-3">
+              <Facts rows={[['Score', tr.guarantorReport.score > 0 ? String(tr.guarantorReport.score) : 'Report received'], ['Settled, written off or default', String((tr.guarantorReport.accounts || []).filter(isAdverse).length || 'None')], ['Tractor loans', String((tr.guarantorReport.accounts || []).filter(isTractorAccount).length)]]} />
+              <div className="space-y-2">{reportSummary(tr.guarantorReport.accounts || []).map(l => <Note key={l.text} tone={l.tone}>{l.text}</Note>)}</div>
+            </div>
+          ) : tr.guarantorReport ? <ReportStatus tr={tr} w="guarantor" /> : <Note tone="info">Not taken yet. It is taken on step 1, with the guarantor&rsquo;s OTP.</Note>}
+        </Card>
+      )}
       <Card title="What our team will check" hint={tr.review.length ? 'Nothing here stops you. Go on to the lenders.' : undefined}>
         <div className="space-y-2">{tr.review.length ? tr.review.map(r => <Note key={r} tone="info">{r}</Note>) : <Note tone="ok">The credit report, tractor and value are in place.</Note>}</div>
       </Card>
@@ -114,10 +124,10 @@ export function LenderStep({ tr }: { tr: Tractor }) {
       {!lenders.isFetching && tr.noLenderHere && (
         <Card title="No lender set up for Tractor Loan here" hint="Tractor Loan is new. Lenders are being added.">
           <div className="space-y-3">
-            <Note tone="warn">No lender has Tractor Loan set up for this address yet. You can still send the application: our team picks the lender. Tell your manager so the admin can set up Tractor Loan for lenders.</Note>
+            <Note tone="warn">No lender has Tractor Loan set up for this address yet. You can still send the application: it goes to your Loan Operations person, who chooses the lender. Tell your manager so the admin can set up Tractor Loan for lenders.</Note>
             <label className="flex cursor-pointer items-start gap-3 rounded-[16px] border border-[#DFE7EF] p-4 text-[14px]">
               <input type="checkbox" className="mt-0.5 h-5 w-5 accent-[#01BED9]" checked={tr.lenderPending} onChange={e => tr.chooseLenderPending(e.target.checked)} />
-              <span><b className="font-medium">Send to our team</b><span className="mt-0.5 block text-[13px] text-[#5B6B7C]">Our team chooses the lender for this customer.</span></span>
+              <span><b className="font-medium">Send to Loan Operations</b><span className="mt-0.5 block text-[13px] text-[#5B6B7C]">Your Loan Operations person chooses the lender for this customer.</span></span>
             </label>
             {tr.errors.lender && <p data-tr-error className="text-[12px] font-medium text-[#B42318]">{tr.errors.lender}</p>}
           </div>
@@ -207,7 +217,7 @@ export function ReviewStep({ tr }: { tr: Tractor }) {
         ['Instalment plan', FREQUENCIES.find(f => f.value === form.frequency)?.label], ['Main bank', form.primary_bank], ['ITR', form.itr_available === 'Yes' ? `Yes, ${rupees(Number(form.itr_income))} a year` : 'No'],
       ]} /></Card>
       {math && <Card title="Price and margin" action={edit(3)}><Facts rows={[['Price', rupees(math.deal)], ['Margin money', `${rupees(math.margin)} (${percent(math.marginPct)})`], ['Loan needed', rupees(math.loan)], ['Funding', percent(math.fundingPct)], ['Loan to tractor value', math.ltv == null ? 'Pending' : percent(math.ltv)]]} /></Card>}
-      <Card title="Lender" action={edit(5)}><Facts rows={[['Lender', tr.lender?.bank_name || (tr.lenderPending ? 'Our team chooses' : '')], ['Branch', tr.lender?.branchName || (tr.lenderPending ? 'Our team chooses' : '')], ['Loan asked', asked ? rupees(asked) : 'Not given'], ['Status', 'Manual review']]} /></Card>
+      <Card title="Lender" action={edit(5)}><Facts rows={[['Lender', tr.lender?.bank_name || (tr.lenderPending ? 'Loan Operations choose' : '')], ['Branch', tr.lender?.branchName || (tr.lenderPending ? 'Loan Operations choose' : '')], ['Loan asked', asked ? rupees(asked) : 'Not given'], ['Status', 'Manual review']]} /></Card>
       <Card title="Documents" action={edit(6)}><ul className="space-y-1.5 text-[14px]">{tr.documents.filter(d => tr.files[d.type]?.length).map(d => <li key={d.type} className="flex items-center gap-2"><Check size={15} className="text-[#18744B]" />{d.section}: {d.label} ({tr.files[d.type].length})</li>)}</ul></Card>
       <p className="px-1 text-[12px] text-[#696A67]">{caseType && TRACTOR_LOAN_CASE_LABEL[caseType]}</p>
     </>
