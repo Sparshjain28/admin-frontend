@@ -542,7 +542,7 @@ toast.error(error.message || 'Failed to search leads');
                   <Eye size={14} /> View
                 </button>
                 <button
-                  onClick={() => navigate(`/add-lead?leadId=${lead.id}&step=4`)}
+                  onClick={() => navigate(`/add-lead?leadId=${lead.public_id || lead.id}&step=4`)}
                   className="py-3 flex items-center justify-center gap-2 text-xs font-bold text-emerald-600 hover:bg-emerald-50 transition-colors"
                 >
                   <ArrowRight size={14} /> Continue
@@ -651,7 +651,7 @@ toast.error(error.message || 'Failed to search leads');
                           <Eye size={18} />
                         </button>
                         <button
-                            onClick={() => navigate(`/add-lead?leadId=${lead.id}&step=4`)}
+                            onClick={() => navigate(`/add-lead?leadId=${lead.public_id || lead.id}&step=4`)}
                             className="p-2 rounded-lg hover:bg-emerald-500/10 text-emerald-600 transition-all hover:scale-110 flex items-center gap-1 text-xs font-bold pr-3"
                             title="Continue Application"
                           >
