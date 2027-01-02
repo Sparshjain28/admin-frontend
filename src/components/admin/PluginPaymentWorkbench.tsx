@@ -149,6 +149,9 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
 
   // Bank Payment Confirmation & Statement Reconciliation State
   const [confirmingBankId, setConfirmingBankId] = useState<string | null>(null);
+  const [pendingBankConfirmIds, setPendingBankConfirmIds] = useState<string[]>([]);
+  const [bankConfirmModalItem, setBankConfirmModalItem] = useState<any | null>(null);
+  const [bankConfirmNote, setBankConfirmNote] = useState('');
   const [isStatementSyncing, setIsStatementSyncing] = useState(false);
   const [showStatementPanel, setShowStatementPanel] = useState(false);
   const [showTallyPreview, setShowTallyPreview] = useState(false);
@@ -193,10 +196,15 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     refetchInterval: isStatementSyncing ? 3000 : false,
   });
 
-  const handleConfirmBankPayment = async (paymentId: string, confirmed: boolean) => {
+  const handleConfirmBankPayment = async (paymentId: string, confirmed: boolean, customNote?: string) => {
     setConfirmingBankId(paymentId);
     try {
-      const note = confirmed ? '' : (window.prompt('Optional reason why payment was NOT done:') || '');
+      const note =
+        customNote !== undefined
+          ? customNote
+          : confirmed
+            ? ''
+            : (window.prompt('Optional reason why payment was NOT done:') || '');
       const res = await api.post(`/accountant/payments/${paymentId}/confirm-bank-payment`, {
         confirmed,
         note,
@@ -207,6 +215,8 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
             ? 'Confirmed: Payment Done. Will auto-match UTR when Bank Statement syncs.'
             : 'Marked as Not Done in Bank Console.'
         );
+        setBankConfirmModalItem(null);
+        setBankConfirmNote('');
         await Promise.all([refetchPayments(), refetchStatementRecon()]);
       } else {
         toast.error(res?.error || res?.data?.error || 'Failed to update confirmation');
@@ -217,6 +227,30 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       setConfirmingBankId(null);
     }
   };
+
+  // Auto-open Bank Payment Confirmation popup when a synced F10 job finishes (SUBMITTED)
+  useEffect(() => {
+    if (pendingBankConfirmIds.length === 0 || !Array.isArray(rawPayments) || bankConfirmModalItem) return;
+    const byId = new Map<string, any>();
+    for (const p of rawPayments) byId.set(String(p.id), p);
+
+    for (const id of pendingBankConfirmIds) {
+      const item = byId.get(String(id));
+      if (!item) continue;
+      const st = String(item.plugin_job_status || '').toUpperCase();
+      if (st === 'SUBMITTED') {
+        setPendingBankConfirmIds((prev) => prev.filter((x) => x !== id));
+        if (item.admin_payment_confirmed === null || item.admin_payment_confirmed === undefined) {
+          setBankConfirmNote('');
+          setBankConfirmModalItem(item);
+          break;
+        }
+      } else if (st === 'FAILED') {
+        setPendingBankConfirmIds((prev) => prev.filter((x) => x !== id));
+        toast.error(`${item.request_id || `RCP-${item.id}`} sync failed: ${item.plugin_error || 'Check Queue column'}`);
+      }
+    }
+  }, [rawPayments, pendingBankConfirmIds, bankConfirmModalItem]);
 
   const handleSyncBankStatement = async () => {
     setIsStatementSyncing(true);
@@ -828,6 +862,8 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       });
       if (res.success || res?.data?.success) {
         toast.success(`Payment ${submitModalItem.request_id || `RCP-${submitModalItem.id}`} approved via ${transferMode} and queued for YES Tally Plugin!`);
+        const queuedId = String(submitModalItem.id);
+        setPendingBankConfirmIds((prev) => (prev.includes(queuedId) ? prev : [...prev, queuedId]));
         setSubmitModalItem(null);
         await refetchPayments();
       } else {
@@ -863,6 +899,8 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         toast.success(
           `F10 Plugin Sync queued for ${pluginSyncModalItem.request_id || `RCP-${pluginSyncModalItem.id}`} (${transferMode})!`
         );
+        const queuedId = String(pluginSyncModalItem.id);
+        setPendingBankConfirmIds((prev) => (prev.includes(queuedId) ? prev : [...prev, queuedId]));
         setPluginSyncModalItem(null);
         await refetchPayments();
       } else {
@@ -901,6 +939,8 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
         toast.success(
           `Queued ${selectedItems.length} requests in FIFO order for F10 Plugin Sync (${modeToastLabel})!`
         );
+        const queuedIds = [...selectedItems];
+        setPendingBankConfirmIds((prev) => Array.from(new Set([...prev, ...queuedIds])));
         setIsBatchPluginSyncModalOpen(false);
         setSelectedItems([]);
         await refetchPayments();
@@ -933,6 +973,8 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       });
       if (res.success || res?.data?.success) {
         toast.success(`Batch of ${selectedItems.length} payments approved via ${transferMode} and queued for YES Tally Plugin!`);
+        const queuedIds = [...selectedItems];
+        setPendingBankConfirmIds((prev) => Array.from(new Set([...prev, ...queuedIds])));
         setIsBatchSubmitModalOpen(false);
         setSelectedItems([]);
         await refetchPayments();
@@ -2767,6 +2809,103 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
           setSelectedItems([]);
         }}
       />
+
+      {/* Auto-Popup: Confirm YES Bank Console Payment Done / Not Done */}
+      {bankConfirmModalItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 text-[#0d7489]">
+                <CheckCircle2 className="w-5 h-5 shrink-0" />
+                <div>
+                  <h3 className="font-bold text-base text-slate-900 leading-tight">
+                    F10 Sync Complete — Confirm Bank Payment
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Did you complete this payment (with OTP) in the YES Bank Console?
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBankConfirmModalItem(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Request ID (Remarks):</span>
+                <span className="font-bold text-slate-900">
+                  {bankConfirmModalItem.request_id || `RCP-${bankConfirmModalItem.id}`}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Payee:</span>
+                <span className="font-semibold text-slate-900">
+                  {bankConfirmModalItem.payee_name || bankConfirmModalItem.account_holder_name || '—'}
+                </span>
+              </div>
+              {bankConfirmModalItem.bill_number && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Bill Number:</span>
+                  <span className="font-semibold text-[#0d7489]">{bankConfirmModalItem.bill_number}</span>
+                </div>
+              )}
+              <div className="flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold">
+                <span className="text-slate-700">Amount:</span>
+                <span className="text-emerald-700">
+                  ₹{parseFloat(bankConfirmModalItem.payout_amount || bankConfirmModalItem.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Optional Note / Reason (if Not Done)
+              </label>
+              <input
+                type="text"
+                value={bankConfirmNote}
+                onChange={(e) => setBankConfirmNote(e.target.value)}
+                placeholder="e.g. OTP approved, or reason if failed..."
+                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-1 focus:ring-[#0d7489]"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setBankConfirmModalItem(null)}
+                disabled={confirmingBankId === String(bankConfirmModalItem.id)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Ask Later
+              </button>
+              <button
+                type="button"
+                disabled={confirmingBankId === String(bankConfirmModalItem.id)}
+                onClick={() => handleConfirmBankPayment(String(bankConfirmModalItem.id), false, bankConfirmNote)}
+                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>No, Not Done</span>
+              </button>
+              <button
+                type="button"
+                disabled={confirmingBankId === String(bankConfirmModalItem.id)}
+                onClick={() => handleConfirmBankPayment(String(bankConfirmModalItem.id), true, bankConfirmNote)}
+                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Yes, Payment Done</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -34,6 +34,27 @@ interface BatchRecord {
 export default function PaymentBatchesWorkbench() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'paid' | 'awaiting' | 'exceptions' | 'all'>('paid');
+  const [isSyncingStatement, setIsSyncingStatement] = useState(false);
+
+  const handleSyncMiniStatement = async () => {
+    setIsSyncingStatement(true);
+    try {
+      const res = await api.post('/accountant/tally-plugin/bank-statement/sync');
+      if (res?.success || res?.data?.success) {
+        toast.success('Mini Statement sync queued for VM Agent. UTRs will refresh shortly...');
+        setTimeout(() => {
+          void refetch();
+          setIsSyncingStatement(false);
+        }, 8000);
+      } else {
+        toast.error(res?.error || res?.data?.error || 'Failed to queue Mini Statement sync');
+        setIsSyncingStatement(false);
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err.message || 'Error triggering Mini Statement sync');
+      setIsSyncingStatement(false);
+    }
+  };
 
   // Fetch live payment records
   const {
@@ -190,6 +211,15 @@ export default function PaymentBatchesWorkbench() {
           >
             <Upload className="h-3.5 w-3.5 text-slate-500" />
             <span>Upload bank response file</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSyncMiniStatement}
+            disabled={isSyncingStatement}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] px-3 py-1 text-xs font-semibold text-white shadow-xs transition cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isSyncingStatement ? 'animate-spin' : ''}`} />
+            <span>{isSyncingStatement ? 'Syncing Statement...' : 'Sync Mini Statement (VM)'}</span>
           </button>
         </div>
       </div>
