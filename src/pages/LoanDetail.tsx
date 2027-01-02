@@ -1861,31 +1861,28 @@ export default function LoanDetail() {
         </div>
 
         {/* Team Hierarchy */}
-        <div className="py-2 min-w-0">
-          <h3 className="text-sm font-bold text-foreground mb-4">Team Hierarchy</h3>
-          <div className="flex items-center overflow-x-auto pb-1 scrollbar-hide">
-            {[
-              (loan as any).created_by_name && { label: 'Executive', name: creatorNameOf(loan as any), branch: (loan as any).created_by_branch, color: 'bg-violet-500' },
-              (loan as any).team_leader_name && { label: 'Team Leader', name: (loan as any).team_leader_name, branch: (loan as any).team_leader_branch, color: 'bg-blue-500' },
-              (loan as any).branch_manager_name && { label: 'Branch Mgr', name: (loan as any).branch_manager_name, branch: (loan as any).manager_branch, color: 'bg-amber-500' },
-              (loan as any).senior_manager_name && (loan as any).senior_manager_name !== (loan as any).branch_manager_name && { label: 'Sales Mgr', name: (loan as any).senior_manager_name, branch: (loan as any).senior_manager_branch, color: 'bg-orange-500' },
-            ].filter(Boolean).map((item: any, idx, arr) => (
-              <div key={idx} className="flex items-center shrink-0">
-                <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-muted/40 border border-border/50 w-[140px] h-[52px]">
-                  <div className={`w-6 h-6 rounded-full ${item.color} text-white flex items-center justify-center text-[8px] font-bold shrink-0`}>
-                    {item.label.charAt(0)}
+        {Array.isArray((loan as any).team_hierarchy) && (loan as any).team_hierarchy.length > 0 && (
+          <div className="py-2 min-w-0">
+            <h3 className="text-sm font-bold text-foreground mb-4">Team Hierarchy</h3>
+            <div className="flex items-center overflow-x-auto pb-1 scrollbar-hide">
+              {(loan as any).team_hierarchy.map((item: any, idx: number, arr: any[]) => (
+                <div key={item.user_id || idx} className="flex items-center shrink-0">
+                  <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-muted/40 border border-border/50 w-[140px] h-[52px]">
+                    <div className={`w-6 h-6 rounded-full ${item.color || 'bg-primary'} text-white flex items-center justify-center text-[8px] font-bold shrink-0`}>
+                      {String(item.label || '?').charAt(0)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[8px] text-muted-foreground font-bold uppercase leading-none mb-0.5">{item.label}</p>
+                      <p className="text-[10px] font-bold text-foreground truncate" title={item.name}>{item.name}</p>
+                      {item.branch && <p className="text-[8px] text-muted-foreground truncate leading-none mt-0.5" title={item.branch}>{item.branch}</p>}
+                    </div>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[8px] text-muted-foreground font-bold uppercase leading-none mb-0.5">{item.label}</p>
-                    <p className="text-[10px] font-bold text-foreground truncate">{item.name}</p>
-                    {item.branch && <p className="text-[8px] text-muted-foreground truncate leading-none mt-0.5">{item.branch}</p>}
-                  </div>
+                  {idx < arr.length - 1 && <div className="w-3 h-[2px] bg-border shrink-0" />}
                 </div>
-                {idx < arr.length - 1 && <div className="w-3 h-[2px] bg-border shrink-0" />}
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Tab switcher — hidden for ops_team */}
