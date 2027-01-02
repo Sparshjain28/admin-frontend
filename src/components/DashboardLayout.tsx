@@ -233,6 +233,8 @@ function DesktopDashboardLayout({ children }: { children: ReactNode }) {
     );
   }, [location.pathname]);
 
+  const isPddManagement = location.pathname === "/pdd-management" || location.pathname.startsWith("/pdd-management/");
+
   if (!user) return null;
 
   const navTitle = location.pathname.endsWith("dashboard")
@@ -248,8 +250,8 @@ function DesktopDashboardLayout({ children }: { children: ReactNode }) {
           <Navbar title={navTitle} slim showNotifications={false} showProfile={false} showTimeline={true} showExport={true} navigation={filteredNav} />
         </div>
 
-        <main className={`flex-1 overflow-y-auto overflow-x-hidden ${isFullBleed ? "pt-0 pb-0" : "pt-4"}`} style={{ paddingBottom: "5rem" }}>
-          <div className={`animate-fade-in w-full ${isFullBleed ? "pl-6 pt-6 pr-6 m-0" : "page-container py-4 xl:py-5"}`}>
+        <main className={`flex-1 overflow-x-hidden ${isPddManagement ? "overflow-y-auto pb-20 md:overflow-hidden md:flex md:flex-col md:pt-0 md:pb-1" : "overflow-y-auto pb-20 md:pb-3"} ${isFullBleed ? "pt-0" : isPddManagement ? "pt-4 md:pt-0" : "pt-4"}`}>
+          <div className={`animate-fade-in w-full ${isFullBleed ? "pl-6 pt-6 pr-6 m-0" : isPddManagement ? "page-container py-4 md:py-0 md:flex-1 md:min-h-0 md:flex md:flex-col" : "page-container py-4 xl:py-5"}`}>
             {children}
           </div>
         </main>

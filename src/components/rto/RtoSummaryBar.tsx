@@ -33,7 +33,7 @@ export default function RtoSummaryBar({ onOpenLoan }: { onOpenLoan: (loanId: num
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2" data-testid="rto-summary-bar">
+      <div className="flex flex-wrap items-center gap-2 md:shrink-0" data-testid="rto-summary-bar">
         <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">RTO (VAHAN)</span>
         {ORDER.map((f) => (
           <button

@@ -283,15 +283,22 @@ export default function PDDTracking() {
   const [popupCoords, setPopupCoords] = useState<{ top: number; right: number } | null>(null);
   const [userTypeFilter, setUserTypeFilter] = useState('all');
   const [selectedUser, setSelectedUser] = useState('');
-  const [page, setPage] = useState(1);
+  const BASE_PAGE_SIZE = 50;
+  const LOAD_MORE_STEP = 100;
+  const [loadedLimit, setLoadedLimit] = useState(BASE_PAGE_SIZE);
+  const resetPaging = () => setLoadedLimit(BASE_PAGE_SIZE);
   const [desktopFiltersOpen, setDesktopFiltersOpen] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [navbarActionsEl, setNavbarActionsEl] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setNavbarActionsEl(document.getElementById('navbar-page-actions'));
+  }, []);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [bulkUpdating, setBulkUpdating] = useState(false);
   const [exporting, setExporting] = useState(false);
   const seenLoansRef = useRef(new Map<number, any>());
   const queryClient = useQueryClient();
-  const pageSize = 20;
 
   const isSalesManager = user?.role === 'sales_manager';
   const isAdmin = user?.role === 'admin';
@@ -539,37 +546,36 @@ export default function PDDTracking() {
     return params;
   };
 
-  const pddParams = buildPddParams(page, pageSize).toString();
-  const { data: pddPage, isLoading, isError, refetch } = useQuery({
+  const pddParams = buildPddParams(1, loadedLimit).toString();
+  const { data: pddPage, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ['pdd-management-loans', pddParams],
     queryFn: () => api.get<any>(`/loans?${pddParams}`),
     placeholderData: keepPreviousData,
   });
   const visibleLoans: any[] = pddPage?.data ?? [];
   const totalLoans: number = pddPage?.total ?? 0;
-  const totalPages = Math.max(1, pddPage?.totalPages ?? 1);
 
   useEffect(() => {
     visibleLoans.forEach(loan => seenLoansRef.current.set(loan.id, loan));
   }, [pddPage]);
 
-  // RTO (VAHAN) flags for the loans on this page.
+  // RTO (VAHAN) flags for the loaded loans (batched in chunks of 500).
   const rtoIds = visibleLoans.map((loan: any) => loan.id).filter(Boolean).join(',');
   const { data: rtoFlags } = useQuery({
     queryKey: ['rto-flags', rtoIds],
     queryFn: async () => {
-      const res: any = await api.get(`/rto/flags?ids=${rtoIds}`);
-      return new Map<number, any>((res?.data ?? []).map((f: any) => [f.loan_id, f]));
+      const ids = visibleLoans.map((loan: any) => loan.id).filter(Boolean);
+      const map = new Map<number, any>();
+      for (let i = 0; i < ids.length; i += 500) {
+        const res: any = await api.get(`/rto/flags?ids=${ids.slice(i, i + 500).join(',')}`);
+        (res?.data ?? []).forEach((f: any) => map.set(f.loan_id, f));
+      }
+      return map;
     },
     enabled: rtoIds.length > 0,
     staleTime: 60_000,
   });
   const rtoOf = (loan: any) => rtoFlags?.get(loan.id);
-
-  // A bulk update can empty the last page of a filtered list.
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
 
   const hasManagerNameFilter = !isAdmin && !isSalesManager && !isBranchManagerOrDsa;
   const { data: managerNames = [] } = useQuery<string[]>({
@@ -682,7 +688,7 @@ export default function PDDTracking() {
 
   const setFilter = (setter: (value: string) => void, value: string) => {
     setter(value);
-    setPage(1);
+    resetPaging();
   };
   const resetFilters = () => {
     setSearch('');
@@ -702,7 +708,7 @@ export default function PDDTracking() {
     setDateRangeOpen(false);
     setUserTypeFilter('all');
     setSelectedUser('');
-    setPage(1);
+    resetPaging();
   };
   const activeFilterCount =
     (statusFilter !== 'all' ? 1 : 0) +
@@ -873,8 +879,48 @@ export default function PDDTracking() {
     );
   };
 
+  const renderToolbarControls = (searchClassName: string) => (
+    <>
+      <div className={`relative ${searchClassName}`}>
+        <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <input value={search} onChange={event => setFilter(setSearch, event.target.value)} placeholder="Search customer, mobile, RC, lender…" className="w-full h-8 pl-8 pr-3 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:border-accent" />
+      </div>
+      <button
+        type="button"
+        onClick={toggleDesktopFilters}
+        aria-label="Toggle filters"
+        aria-expanded={desktopFiltersOpen}
+        title="Filters"
+        className={`relative h-8 flex-shrink-0 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+          desktopFiltersOpen || activeFilterCount > 0
+            ? 'border-primary/40 bg-primary/10 text-primary'
+            : 'border-border bg-background text-foreground hover:bg-muted'
+        }`}
+      >
+        <Filter size={14} />
+        {activeFilterCount > 0 && (
+          <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground leading-none">
+            {activeFilterCount}
+          </span>
+        )}
+      </button>
+      {hasAnyActiveFilter && (
+        <button type="button" onClick={resetFilters} aria-label="Reset filters" title="Clear filters" className="h-8 w-8 flex-shrink-0 rounded-lg border border-border bg-background text-muted-foreground flex items-center justify-center hover:bg-muted hover:text-foreground">
+          <X size={15} />
+        </button>
+      )}
+      <button type="button" onClick={exportToExcel} disabled={exporting} aria-label="Export to Excel" className="h-8 flex-shrink-0 flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors disabled:opacity-60">
+        {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Export
+      </button>
+    </>
+  );
+
   return (
-    <div className="min-w-0 w-full space-y-3 -mt-3 sm:-mt-4 xl:-mt-5">
+    <div className="min-w-0 w-full flex flex-col gap-2 md:flex-1 md:min-h-0">
+      {navbarActionsEl && ReactDOM.createPortal(
+        renderToolbarControls('w-[240px] xl:w-[320px]'),
+        navbarActionsEl
+      )}
       <div className="md:hidden flex items-center gap-2 pb-1">
         <div className="relative flex-1 min-w-0">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -884,7 +930,7 @@ export default function PDDTracking() {
       </div>
 
       {canUseBulkActions && selectedIds.size > 0 && (
-        <div className="flex items-center gap-1.5 flex-wrap mb-1">
+        <div className="flex items-center gap-1.5 flex-wrap mb-1 md:shrink-0">
           <span className="text-xs text-muted-foreground font-medium mr-1">
             {selectedIds.size === 1 ? '1 case selected' : `${selectedIds.size} cases selected`}
           </span>
@@ -913,43 +959,13 @@ export default function PDDTracking() {
         </div>
       )}
 
-      <div className="hidden md:block p-2 bg-card border border-border rounded-lg">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input value={search} onChange={event => setFilter(setSearch, event.target.value)} placeholder="Search customer, mobile, RC, lender…" className="w-full h-8 pl-8 pr-3 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:border-accent" />
-          </div>
-          <button
-            type="button"
-            onClick={toggleDesktopFilters}
-            aria-label="Toggle filters"
-            aria-expanded={desktopFiltersOpen}
-            title="Filters"
-            className={`relative h-8 flex-shrink-0 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-              desktopFiltersOpen || activeFilterCount > 0
-                ? 'border-primary/40 bg-primary/10 text-primary'
-                : 'border-border bg-background text-foreground hover:bg-muted'
-            }`}
-          >
-            <Filter size={14} />
-            {activeFilterCount > 0 && (
-              <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground leading-none">
-                {activeFilterCount}
-              </span>
-            )}
-          </button>
-          {hasAnyActiveFilter && (
-            <button type="button" onClick={resetFilters} aria-label="Reset filters" title="Clear filters" className="h-8 w-8 flex-shrink-0 rounded-lg border border-border bg-background text-muted-foreground flex items-center justify-center hover:bg-muted hover:text-foreground">
-              <X size={15} />
-            </button>
-          )}
-          <button type="button" onClick={exportToExcel} disabled={exporting} aria-label="Export to Excel" className="h-8 flex-shrink-0 flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors disabled:opacity-60">
-            {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Export
-          </button>
+      <div className={`${desktopFiltersOpen ? 'hidden md:block' : 'hidden md:block lg:hidden'} p-2 bg-card border border-border rounded-lg md:shrink-0`}>
+        <div className="flex items-center gap-2 lg:hidden">
+          {renderToolbarControls('flex-1 min-w-[220px]')}
         </div>
 
         {desktopFiltersOpen && (
-          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2 lg:mt-0 lg:border-t-0 lg:pt-0">
         <select value={statusFilter} onChange={event => applyDesktopFilter(setStatusFilter, event.target.value)} className="h-7 flex-shrink-0 rounded-lg border border-border bg-background px-1 text-xs text-foreground min-w-[6rem]">
           <option value="all">All PDD Status</option><option>Completed</option><option>WIP</option><option>Pending</option>
         </select>
@@ -1144,7 +1160,7 @@ export default function PDDTracking() {
               <div className="flex items-center justify-end gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => { setDraftFromDate(''); setDraftToDate(''); setFromDate(''); setToDate(''); setPage(1); setDateRangeOpen(false); }}
+                  onClick={() => { setDraftFromDate(''); setDraftToDate(''); setFromDate(''); setToDate(''); resetPaging(); setDateRangeOpen(false); }}
                   className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-muted-foreground hover:bg-muted"
                 >
                   Clear
@@ -1307,7 +1323,7 @@ export default function PDDTracking() {
                         <input aria-label="To date" type="date" value={draftToDate} onChange={e => setDraftToDate(e.target.value)} className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-foreground" />
                       </div>
                       <div className="flex items-center justify-end gap-2 pt-1">
-                        <button type="button" onClick={() => { setDraftFromDate(''); setDraftToDate(''); setFromDate(''); setToDate(''); setPage(1); setDateRangeOpen(false); }} className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-muted-foreground hover:bg-muted">Clear</button>
+                        <button type="button" onClick={() => { setDraftFromDate(''); setDraftToDate(''); setFromDate(''); setToDate(''); resetPaging(); setDateRangeOpen(false); }} className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-muted-foreground hover:bg-muted">Clear</button>
                         <button type="button" onClick={() => { setFilter(setFromDate, draftFromDate); setFilter(setToDate, draftToDate); setDateRangeOpen(false); }} className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-semibold text-primary-foreground">Apply</button>
                       </div>
                     </div>
@@ -1359,7 +1375,7 @@ export default function PDDTracking() {
             </div>)}
           </div>
 
-          <div className="hidden md:block stat-card overflow-hidden p-0"><div className="overflow-x-auto"><table className="w-full"><thead><tr className="border-b border-border bg-muted/40">
+          <div className="hidden md:flex md:flex-col md:flex-1 md:min-h-0 stat-card overflow-hidden p-0"><div className="flex-1 min-h-0 overflow-auto"><table className="w-full"><thead className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_hsl(var(--border))]"><tr className="border-b border-border bg-muted/40">
             {canUseBulkActions && (
               <th className="px-2 py-2 w-8">
                 <input
@@ -1372,7 +1388,7 @@ export default function PDDTracking() {
             )}
             <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="Date of Disbursement">Date of Disb</th>
             <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">Customer Name</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">RC Number</th>
-            <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">Mobile Number</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">Lender Name (Case Type)</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">Old HPN</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">New HPN</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">DSA/BM</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">PDD Days Count</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">PDD Status</th><th className="px-2 py-2 text-center text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="RTO (VAHAN) status — hover or click info icon for HPT, TO, HPA">RTO Flag</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="RC financer vs our lender, checked 24h after HPA">RC Lender</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">RTO / RC Checked</th><th className="px-3 py-2 text-center text-[10px] font-semibold text-muted-foreground whitespace-nowrap">View Lead</th>
+            <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="Mobile Number"><span className="block max-w-[70px] truncate">Mobile Number</span></th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">Lender Name (Case Type)</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">Old HPN</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">New HPN</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">DSA/BM</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">PDD Days Count</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">PDD Status</th><th className="px-2 py-2 text-center text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="RTO (VAHAN) status — hover or click info icon for HPT, TO, HPA">RTO Flag</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="RC financer vs our lender, checked 24h after HPA">RC Lender</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">RTO / RC Checked</th><th className="px-3 py-2 text-center text-[10px] font-semibold text-muted-foreground whitespace-nowrap">View Lead</th>
           </tr></thead><tbody className="divide-y divide-border/50">{visibleLoans.map((loan: any) => <tr key={loan.id} className={`hover:bg-muted/20 ${canUseBulkActions && selectedIds.has(loan.id) ? 'bg-emerald-50/50' : ''}`}>{canUseBulkActions && (
             <td className="px-2 py-2">
               <input
@@ -1386,11 +1402,34 @@ export default function PDDTracking() {
                 })}
               />
             </td>
-          )}<td className="px-3 py-2 text-xs whitespace-nowrap">{formatDate(loan.disbursement_date)}</td><td className="px-3 py-2 text-xs font-semibold whitespace-nowrap"><TruncatedTextCell value={loan.applicant_name} /></td><td className="px-3 py-2 text-xs uppercase tracking-wider font-medium">{loan.vehicle_number || '—'}</td><td className="px-3 py-2 text-xs whitespace-nowrap">{loan.mobile ? <MaskedMobile mobile={loan.mobile} /> : '—'}</td><td className="px-3 py-2 text-xs whitespace-nowrap">{renderLender(loan)}</td><td className="px-3 py-2 text-xs whitespace-nowrap"><TruncatedTextCell value={getOldHpn(loan)} maxWidthClass="max-w-[130px]" /></td><td className="px-3 py-2 text-xs whitespace-nowrap"><TruncatedTextCell value={loan.new_hpn} maxWidthClass="max-w-[130px]" /></td><td className="px-3 py-2 text-xs whitespace-nowrap">{renderDsaBm(loan)}</td><td className="px-3 py-2 text-xs">{getPddDays(loan) ?? '—'}{getPddDays(loan) !== null ? ' days' : ''}</td><td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getStatusClass(getStatusValue(loan))}`}>{getStatusValue(loan)}</span></td><td className="px-2 py-2 text-center whitespace-nowrap"><RtoFlagInfo rto={rtoOf(loan)} /></td><td className="px-2 py-2"><RcCell match={rtoOf(loan)?.rc_lender_match} financer={rtoOf(loan)?.rc_financer} /></td><td className="px-2 py-2 whitespace-nowrap">{renderChecked(rtoOf(loan))}</td><td className="px-3 py-2 text-center"><button type="button" disabled={!loan.id} onClick={() => leadView(loan)} aria-label="View Lead" title="View Lead" className="inline-flex items-center justify-center p-1.5 rounded-lg text-primary hover:bg-primary/10 disabled:opacity-50"><Eye size={15} /></button></td></tr>)}</tbody></table></div></div>
+          )}<td className="px-3 py-2 text-xs whitespace-nowrap">{formatDate(loan.disbursement_date)}</td><td className="px-3 py-2 text-xs font-semibold whitespace-nowrap"><TruncatedTextCell value={loan.applicant_name} /></td><td className="px-3 py-2 text-xs uppercase tracking-wider font-medium">{loan.vehicle_number || '—'}</td><td className="px-3 py-2 text-xs whitespace-nowrap">{loan.mobile ? <MaskedMobile mobile={loan.mobile} /> : '—'}</td><td className="px-3 py-2 text-xs whitespace-nowrap">{renderLender(loan)}</td><td className="px-3 py-2 text-xs whitespace-nowrap"><TruncatedTextCell value={getOldHpn(loan)} maxWidthClass="max-w-[130px]" /></td><td className="px-3 py-2 text-xs whitespace-nowrap"><TruncatedTextCell value={loan.new_hpn} maxWidthClass="max-w-[130px]" /></td><td className="px-3 py-2 text-xs whitespace-nowrap">{renderDsaBm(loan)}</td><td className="px-3 py-2 text-xs whitespace-nowrap">{getPddDays(loan) ?? '—'}{getPddDays(loan) !== null ? ' days' : ''}</td><td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getStatusClass(getStatusValue(loan))}`}>{getStatusValue(loan)}</span></td><td className="px-2 py-2 text-center whitespace-nowrap"><RtoFlagInfo rto={rtoOf(loan)} /></td><td className="px-2 py-2"><RcCell match={rtoOf(loan)?.rc_lender_match} financer={rtoOf(loan)?.rc_financer} /></td><td className="px-2 py-2 whitespace-nowrap">{renderChecked(rtoOf(loan))}</td><td className="px-3 py-2 text-center"><button type="button" disabled={!loan.id} onClick={() => leadView(loan)} aria-label="View Lead" title="View Lead" className="inline-flex items-center justify-center p-1.5 rounded-lg text-primary hover:bg-primary/10 disabled:opacity-50"><Eye size={15} /></button></td></tr>)}</tbody></table></div></div>
         </>
       )}
 
-      {!isLoading && !isError && totalLoans > 0 && <div className="flex items-center justify-between text-xs text-muted-foreground"><span>Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalLoans)} of {totalLoans}</span><div className="flex items-center gap-2"><button type="button" disabled={page === 1} onClick={() => setPage(value => value - 1)} className="px-2.5 py-1.5 rounded-lg border border-border disabled:opacity-40">Previous</button><span>Page {page} of {totalPages}</span><button type="button" disabled={page >= totalPages} onClick={() => setPage(value => value + 1)} className="px-2.5 py-1.5 rounded-lg border border-border disabled:opacity-40">Next</button></div></div>}
+      {!isLoading && !isError && totalLoans > 0 && (
+        <div className="flex items-center justify-between text-xs text-muted-foreground md:shrink-0">
+          <span>Showing 1–{Math.min(visibleLoans.length, totalLoans)} of {totalLoans}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={loadedLimit <= BASE_PAGE_SIZE || isFetching}
+              onClick={() => setLoadedLimit(value => Math.max(BASE_PAGE_SIZE, value - LOAD_MORE_STEP))}
+              className="px-2.5 py-1.5 rounded-lg border border-border disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              disabled={loadedLimit >= totalLoans || isFetching}
+              onClick={() => setLoadedLimit(value => value + LOAD_MORE_STEP)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border disabled:opacity-40"
+            >
+              {isFetching && <Loader2 size={12} className="animate-spin" />}
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
