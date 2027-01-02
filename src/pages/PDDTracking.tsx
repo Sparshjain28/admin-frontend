@@ -2,19 +2,24 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, Download, Eye, FileText, Filter, Loader2, Search, X, Zap } from 'lucide-react';
+import { Calendar, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, Download, Eye, FileText, Filter, Info, Loader2, Search, X, Zap } from 'lucide-react';
 import { downloadWorkbook } from '@/lib/spreadsheet';
 import { toast } from 'sonner';
 import { api, API_URL, getAuthHeaders } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { Portal as TooltipPortal } from '@radix-ui/react-tooltip';
 import RtoSummaryBar from '@/components/rto/RtoSummaryBar';
-import { RtoFlagBadge, TxnCell, RcCell, txnText, rcText, istDateTime, istShort } from '@/components/rto/rtoShared';
+import { RtoFlagBadge, TxnCell, RcCell, txnText, rcText, istDateTime, istShort, type TxnState } from '@/components/rto/rtoShared';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 const getPddDays = (loan: any): number | null => {
   if (!loan.disbursement_date) return null;
-  const isCompleted = String(loan.pdd_status || '').toLowerCase() === 'completed';
+  const isCompleted = String(loan.pdd_status || '').trim().toLowerCase() === 'completed';
+  const completedRef = loan.pdd_completed_at || loan.updated_at;
+  if (isCompleted && !completedRef) return null;
   const endTimestamp = isCompleted
-    ? new Date(loan.pdd_completed_at || loan.updated_at || Date.now()).getTime()
+    ? new Date(completedRef).getTime()
     : Date.now();
   const days = Math.floor((endTimestamp - new Date(loan.disbursement_date).getTime()) / 86400000);
   return days >= 1 ? days : null;
@@ -26,12 +31,18 @@ const formatDate = (value: string | null | undefined) => value
 
 const getExecutiveName = (loan: any) => loan.assigned_to_name || loan.sourcing_person_name || loan.created_by_name || '—';
 const getManagerName = (loan: any) => loan.branch_manager_name || loan.sourcing_manager_name || '—';
-const getDsaBmName = (loan: any) => {
+const getDsaBmInfo = (loan: any): { name: string; isDirectSm: boolean } => {
+  if (loan.pdd_dsa_bm_name !== undefined) {
+    return {
+      name: loan.pdd_dsa_bm_name || '—',
+      isDirectSm: Boolean(loan.pdd_dsa_bm_is_direct_sm && loan.pdd_dsa_bm_name),
+    };
+  }
   const role = String(loan.created_by_role || '').trim().toLowerCase();
-  if (role === 'dsa') return loan.assigned_to_name || loan.sourcing_person_name || loan.created_by_name || '—';
-  if (role === 'branch_manager') return loan.branch_manager_name || loan.sourcing_manager_name || loan.created_by_name || '—';
-  // If created by executive or other role, fallback to their reporting DSA or Branch Manager
-  return loan.branch_dsa_manager_name || loan.branch_manager_name || loan.sourcing_manager_name || '—';
+  if (role === 'dsa') return { name: loan.assigned_to_name || loan.sourcing_person_name || loan.created_by_name || '—', isDirectSm: false };
+  if (role === 'branch_manager') return { name: loan.created_by_name || loan.branch_dsa_manager_name || '—', isDirectSm: false };
+  if (role === 'sales_manager') return { name: loan.created_by_name || '—', isDirectSm: true };
+  return { name: loan.branch_dsa_manager_name || '—', isDirectSm: false };
 };
 const maskMobile = (m: string) => m.length > 4 ? `${m.slice(0, 2)}XXXXXX${m.slice(-2)}` : m;
 function MaskedMobile({ mobile }: { mobile: string }) {
@@ -44,6 +55,195 @@ function MaskedMobile({ mobile }: { mobile: string }) {
     >
       {hovered ? mobile : maskMobile(mobile)}
     </span>
+  );
+}
+
+const getOldHpn = (loan: any) => loan.old_hpn || loan.financer || '';
+
+function TruncatedTextCell({ value, maxWidthClass = 'max-w-[120px]' }: { value?: string | null; maxWidthClass?: string }) {
+  const text = String(value || '').trim() || '—';
+  const ref = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) {
+      setOpen(false);
+      return;
+    }
+    const el = ref.current;
+    if (el && el.scrollWidth > el.clientWidth) {
+      setOpen(true);
+    }
+  };
+
+  return (
+    <Tooltip open={open} onOpenChange={handleOpenChange} delayDuration={150}>
+      <TooltipTrigger asChild>
+        <span
+          ref={ref}
+          className={`block ${maxWidthClass} truncate cursor-default`}
+        >
+          {text}
+        </span>
+      </TooltipTrigger>
+      <TooltipPortal>
+        <TooltipContent
+          side="top"
+          align="start"
+          className="z-[99999] max-w-xs break-words border-slate-800 bg-slate-900 px-2.5 py-1 text-xs font-medium text-white shadow-lg"
+        >
+          {text}
+        </TooltipContent>
+      </TooltipPortal>
+    </Tooltip>
+  );
+}
+
+const getCaseTypeBadge = (caseType?: string | null): { label: string; className: string; full: string } | null => {
+  const full = String(caseType || '').trim();
+  if (!full) return null;
+  const c = full.toUpperCase();
+  const isPurchase = c.includes('PURCHASE');
+  const isRefinance = c.includes('REFINANCE') || c.includes('REFINE');
+  const isBt = /(^|[^A-Z])BT([^A-Z]|$)/.test(c) || c.includes('BALANCE TRANSFER') || c.includes('TOP-UP') || c.includes('TOPUP') || c.includes('TOP UP');
+
+  if (isPurchase) {
+    return { label: 'P', className: 'bg-blue-50 text-blue-700 border-blue-200', full };
+  }
+  if (isRefinance && isBt) {
+    return { label: 'R/BT', className: 'bg-violet-50 text-violet-700 border-violet-200', full };
+  }
+  if (isRefinance) {
+    return { label: 'R', className: 'bg-emerald-50 text-emerald-700 border-emerald-200', full };
+  }
+  if (isBt) {
+    return { label: 'BT', className: 'bg-amber-50 text-amber-700 border-amber-200', full };
+  }
+  return { label: full, className: 'bg-slate-100 text-slate-600 border-slate-200 max-w-[90px] truncate', full };
+};
+
+function RtoFlagInfo({ rto }: { rto: any }) {
+  const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const clearCloseTimer = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearCloseTimer(), []);
+
+  const handleMouseEnter = () => {
+    clearCloseTimer();
+    setOpen(true);
+  };
+
+  const handleMouseLeave = () => {
+    if (pinned) return;
+    clearCloseTimer();
+    closeTimerRef.current = window.setTimeout(() => setOpen(false), 120);
+  };
+
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    clearCloseTimer();
+    if (pinned) {
+      setPinned(false);
+      setOpen(false);
+    } else {
+      setPinned(true);
+      setOpen(true);
+    }
+  };
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next) {
+      clearCloseTimer();
+      setPinned(false);
+      setOpen(false);
+    } else {
+      setOpen(true);
+    }
+  };
+
+  const txns: { label: string; sub: string; txn?: TxnState | null }[] = [
+    { label: 'HPT', sub: 'Txn 1', txn: rto?.txn?.HPT },
+    { label: 'TO', sub: 'Txn 2', txn: rto?.txn?.TO },
+    { label: 'HPA', sub: 'Txn 3', txn: rto?.txn?.HPA },
+  ];
+
+  const flagTone =
+    rto?.flag === 'RED_ALERT'
+      ? 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700'
+      : rto?.flag === 'OBSERVATION'
+        ? 'border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100 hover:text-amber-700'
+        : rto?.flag === 'REGULAR'
+          ? 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100 hover:text-emerald-700'
+          : 'border-border bg-muted/40 text-muted-foreground hover:border-primary/40 hover:bg-primary/10 hover:text-primary';
+
+  return (
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label="View RTO flag and HPT, TO, HPA details"
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+          onClick={handleClick}
+          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ${flagTone} ${
+            open ? 'ring-2 ring-primary/20' : ''
+          }`}
+        >
+          <Info size={13} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="center"
+        sideOffset={6}
+        collisionPadding={12}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        onClick={(e) => e.stopPropagation()}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="z-[99999] w-64 rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-xl"
+      >
+        <div className="mb-2 flex items-center justify-between gap-2 border-b border-border pb-2">
+          <span className="text-[11px] font-bold text-foreground">RTO Transactions</span>
+          <RtoFlagBadge flag={rto?.flag} reason={rto?.flag_reason} />
+        </div>
+        {rto?.flag_reason && (
+          <p className="mb-2 text-[10px] leading-snug text-muted-foreground">{rto.flag_reason}</p>
+        )}
+        <div className="divide-y divide-border/50">
+          {txns.map(({ label, sub, txn }) => (
+            <div key={label} className="flex items-start justify-between gap-3 py-1.5 first:pt-0 last:pb-0">
+              <div className="min-w-0 shrink-0">
+                <span className="text-[11px] font-bold text-foreground">{label}</span>
+                <span className="ml-1.5 text-[10px] text-muted-foreground">{sub}</span>
+              </div>
+              <div className="min-w-0 text-right">
+                <TxnCell t={txn} />
+                {txn?.receipt_no && (
+                  <p className="mt-0.5 truncate font-mono text-[9px] text-muted-foreground" title={txn.receipt_no}>
+                    {txn.receipt_no}
+                  </p>
+                )}
+                {txn?.status && (
+                  <p className="truncate text-[9px] text-muted-foreground" title={txn.status}>
+                    {txn.status}
+                  </p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -84,6 +284,7 @@ export default function PDDTracking() {
   const [userTypeFilter, setUserTypeFilter] = useState('all');
   const [selectedUser, setSelectedUser] = useState('');
   const [page, setPage] = useState(1);
+  const [desktopFiltersOpen, setDesktopFiltersOpen] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [bulkUpdating, setBulkUpdating] = useState(false);
@@ -496,9 +697,40 @@ export default function PDDTracking() {
     setLenderDropdownOpen(false);
     setFromDate('');
     setToDate('');
+    setDraftFromDate('');
+    setDraftToDate('');
+    setDateRangeOpen(false);
     setUserTypeFilter('all');
     setSelectedUser('');
     setPage(1);
+  };
+  const activeFilterCount =
+    (statusFilter !== 'all' ? 1 : 0) +
+    (daysFilter !== 'all' ? 1 : 0) +
+    (managerFilter !== 'all' ? 1 : 0) +
+    (lenderFilter !== 'all' ? 1 : 0) +
+    (fromDate || toDate ? 1 : 0) +
+    (userTypeFilter !== 'all' || selectedUser ? 1 : 0);
+  const hasAnyActiveFilter = activeFilterCount > 0 || Boolean(search.trim());
+  const closeDesktopFilters = () => {
+    setDesktopFiltersOpen(false);
+    setManagerDropdownOpen(false);
+    setLenderDropdownOpen(false);
+    setDateRangeOpen(false);
+  };
+  const applyDesktopFilter = (setter: (value: string) => void, value: string) => {
+    setFilter(setter, value);
+    closeDesktopFilters();
+  };
+  const toggleDesktopFilters = () => {
+    setDesktopFiltersOpen(prev => {
+      if (prev) {
+        setManagerDropdownOpen(false);
+        setLenderDropdownOpen(false);
+        setDateRangeOpen(false);
+      }
+      return !prev;
+    });
   };
   const applyMobileFilters = () => setMobileFiltersOpen(false);
 
@@ -567,12 +799,79 @@ export default function PDDTracking() {
     navigate(route);
   };
 
-  const renderLender = (loan: any) => (
-    <div className="min-w-0">
-      <p className="font-semibold text-foreground truncate">{loan.bank_name || loan.financier_name || '—'}</p>
-      {loan.case_type && <p className="text-[10px] text-muted-foreground truncate">({loan.case_type})</p>}
-    </div>
-  );
+  const renderLender = (loan: any) => {
+    const badge = getCaseTypeBadge(loan.case_type);
+    return (
+      <div className="flex items-center gap-1.5 min-w-0">
+        <span className="font-semibold text-foreground truncate">{loan.bank_name || loan.financier_name || '—'}</span>
+        {badge && (
+          <Tooltip delayDuration={150}>
+            <TooltipTrigger asChild>
+              <span
+                className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px] font-bold leading-none cursor-default ${badge.className}`}
+              >
+                {badge.label}
+              </span>
+            </TooltipTrigger>
+            <TooltipPortal>
+              <TooltipContent
+                side="top"
+                className="z-[99999] max-w-xs break-words border-slate-800 bg-slate-900 px-2.5 py-1 text-xs font-medium text-white shadow-lg"
+              >
+                {badge.full}
+              </TooltipContent>
+            </TooltipPortal>
+          </Tooltip>
+        )}
+      </div>
+    );
+  };
+
+  const renderDsaBm = (loan: any) => {
+    const { name, isDirectSm } = getDsaBmInfo(loan);
+    return (
+      <div className="flex items-center gap-1.5 min-w-0">
+        <span className="font-semibold text-foreground">{name}</span>
+        {isDirectSm && (
+          <Tooltip delayDuration={150}>
+            <TooltipTrigger asChild>
+              <span className="inline-flex shrink-0 items-center rounded border border-purple-200 bg-purple-50 px-1.5 py-0.5 text-[10px] font-bold leading-none text-purple-700 cursor-default">
+                D
+              </span>
+            </TooltipTrigger>
+            <TooltipPortal>
+              <TooltipContent
+                side="top"
+                className="z-[99999] max-w-xs break-words border-slate-800 bg-slate-900 px-2.5 py-1 text-xs font-medium text-white shadow-lg"
+              >
+                Direct report to Sales Manager
+              </TooltipContent>
+            </TooltipPortal>
+          </Tooltip>
+        )}
+      </div>
+    );
+  };
+
+  const renderChecked = (rto: any) => {
+    const vahanAt = rto?.last_checked_at;
+    const rcAt = rto?.rc_checked_at;
+    if (!vahanAt && !rcAt) {
+      return <span className="text-[10px] text-muted-foreground">—</span>;
+    }
+    return (
+      <div className="flex flex-col gap-0.5 text-[10px] leading-tight text-muted-foreground">
+        <div className="flex items-center gap-1.5" title={vahanAt ? `VAHAN Checked: ${istDateTime(vahanAt)}` : 'VAHAN not checked yet'}>
+          <span className="w-9 shrink-0 font-semibold text-foreground/70">VAHAN</span>
+          <span>{istShort(vahanAt)}</span>
+        </div>
+        <div className="flex items-center gap-1.5" title={rcAt ? `RC Checked: ${istDateTime(rcAt)}` : 'RC not checked yet'}>
+          <span className="w-9 shrink-0 font-semibold text-foreground/70">RC</span>
+          <span>{istShort(rcAt)}</span>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="min-w-0 w-full space-y-3 -mt-3 sm:-mt-4 xl:-mt-5">
@@ -614,18 +913,50 @@ export default function PDDTracking() {
         </div>
       )}
 
-      <div className="hidden md:flex md:flex-nowrap items-center gap-2 p-2 bg-card border border-border rounded-lg overflow-x-auto overflow-y-visible">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input value={search} onChange={event => setFilter(setSearch, event.target.value)} placeholder="Search customer, mobile, RC, lender…" className="w-full h-7 pl-8 pr-3 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:border-accent" />
+      <div className="hidden md:block p-2 bg-card border border-border rounded-lg">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input value={search} onChange={event => setFilter(setSearch, event.target.value)} placeholder="Search customer, mobile, RC, lender…" className="w-full h-8 pl-8 pr-3 rounded-lg border border-border bg-background text-foreground text-xs focus:outline-none focus:border-accent" />
+          </div>
+          <button
+            type="button"
+            onClick={toggleDesktopFilters}
+            aria-label="Toggle filters"
+            aria-expanded={desktopFiltersOpen}
+            title="Filters"
+            className={`relative h-8 flex-shrink-0 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+              desktopFiltersOpen || activeFilterCount > 0
+                ? 'border-primary/40 bg-primary/10 text-primary'
+                : 'border-border bg-background text-foreground hover:bg-muted'
+            }`}
+          >
+            <Filter size={14} />
+            {activeFilterCount > 0 && (
+              <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground leading-none">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+          {hasAnyActiveFilter && (
+            <button type="button" onClick={resetFilters} aria-label="Reset filters" title="Clear filters" className="h-8 w-8 flex-shrink-0 rounded-lg border border-border bg-background text-muted-foreground flex items-center justify-center hover:bg-muted hover:text-foreground">
+              <X size={15} />
+            </button>
+          )}
+          <button type="button" onClick={exportToExcel} disabled={exporting} aria-label="Export to Excel" className="h-8 flex-shrink-0 flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors disabled:opacity-60">
+            {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Export
+          </button>
         </div>
-        <select value={statusFilter} onChange={event => setFilter(setStatusFilter, event.target.value)} className="h-7 flex-shrink-0 rounded-lg border border-border bg-background px-1 text-xs text-foreground min-w-[6rem]">
+
+        {desktopFiltersOpen && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
+        <select value={statusFilter} onChange={event => applyDesktopFilter(setStatusFilter, event.target.value)} className="h-7 flex-shrink-0 rounded-lg border border-border bg-background px-1 text-xs text-foreground min-w-[6rem]">
           <option value="all">All PDD Status</option><option>Completed</option><option>WIP</option><option>Pending</option>
         </select>
-        <select value={daysFilter} onChange={event => setFilter(setDaysFilter, event.target.value)} className="h-7 flex-shrink-0 rounded-lg border border-border bg-background px-1 text-xs text-foreground min-w-[6rem]">
+        <select value={daysFilter} onChange={event => applyDesktopFilter(setDaysFilter, event.target.value)} className="h-7 flex-shrink-0 rounded-lg border border-border bg-background px-1 text-xs text-foreground min-w-[6rem]">
           <option value="all">All PDD Days</option><option value="1-30">1–30</option><option value="31-45">31–45</option><option value="46-60">46–60</option><option value="61-90">61–90</option><option value="90+">90+</option>
         </select>
-        {!isBranchManagerOrDsa && !isAdmin && !isSalesManager && <select value={managerFilter} onChange={event => setFilter(setManagerFilter, event.target.value)} className="h-7 flex-shrink-0 rounded-lg border border-border bg-background px-1 text-xs text-foreground min-w-[6rem]"><option value="all">All Managers</option>{filterOptions.managers.map(name => <option key={name}>{name}</option>)}</select>}
+        {!isBranchManagerOrDsa && !isAdmin && !isSalesManager && <select value={managerFilter} onChange={event => applyDesktopFilter(setManagerFilter, event.target.value)} className="h-7 flex-shrink-0 rounded-lg border border-border bg-background px-1 text-xs text-foreground min-w-[6rem]"><option value="all">All Managers</option>{filterOptions.managers.map(name => <option key={name}>{name}</option>)}</select>}
         {isAdmin && (() => {
           const roleLabel: Record<string, string> = { sales_manager: 'SM', branch_manager: 'BM', dsa: 'DSA', team_leader: 'TL', executive: 'Exec' };
           const selectedManagerName = managerFilter !== 'all' ? (allManagerUsers.find((u: any) => u.id === managerFilter)?.name ?? 'All Managers') : 'All Managers';
@@ -674,7 +1005,7 @@ export default function PDDTracking() {
                   <div className="max-h-64 overflow-y-auto py-1">
                     <button
                       type="button"
-                      onClick={() => { setFilter(setManagerFilter, 'all'); setManagerDropdownOpen(false); }}
+                      onClick={() => applyDesktopFilter(setManagerFilter, 'all')}
                       className={`w-full text-left px-3 py-1.5 text-xs hover:bg-muted/50 ${managerFilter === 'all' ? 'font-semibold text-primary' : 'text-foreground'}`}
                     >
                       All Managers
@@ -686,7 +1017,7 @@ export default function PDDTracking() {
                       <button
                         key={u.id}
                         type="button"
-                        onClick={() => { setFilter(setManagerFilter, u.id); setManagerDropdownOpen(false); setManagerSearch(''); }}
+                        onClick={() => { applyDesktopFilter(setManagerFilter, u.id); setManagerSearch(''); }}
                         className={`w-full text-left px-3 py-1.5 text-xs hover:bg-muted/50 flex items-center justify-between gap-2 ${managerFilter === u.id ? 'font-semibold text-primary bg-primary/5' : 'text-foreground'}`}
                       >
                         <span className="truncate">{u.name}</span>
@@ -741,7 +1072,7 @@ export default function PDDTracking() {
               <div className="max-h-64 overflow-y-auto py-1">
                 <button
                   type="button"
-                  onClick={() => { setFilter(setLenderFilter, 'all'); setLenderDropdownOpen(false); }}
+                  onClick={() => applyDesktopFilter(setLenderFilter, 'all')}
                   className={`w-full text-left px-3 py-1.5 text-xs hover:bg-muted/50 ${lenderFilter === 'all' ? 'font-semibold text-primary' : 'text-foreground'}`}
                 >
                   All Lenders
@@ -752,7 +1083,7 @@ export default function PDDTracking() {
                     <button
                       key={name}
                       type="button"
-                      onClick={() => { setFilter(setLenderFilter, name); setLenderDropdownOpen(false); setLenderSearch(''); }}
+                      onClick={() => { applyDesktopFilter(setLenderFilter, name); setLenderSearch(''); }}
                       className={`w-full text-left px-3 py-1.5 text-xs hover:bg-muted/50 truncate ${lenderFilter === name ? 'font-semibold text-primary bg-primary/5' : 'text-foreground'}`}
                     >
                       {name}
@@ -820,7 +1151,7 @@ export default function PDDTracking() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setFilter(setFromDate, draftFromDate); setFilter(setToDate, draftToDate); setDateRangeOpen(false); }}
+                  onClick={() => { setFilter(setFromDate, draftFromDate); setFilter(setToDate, draftToDate); closeDesktopFilters(); }}
                   className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-semibold text-primary-foreground"
                 >
                   Apply
@@ -841,6 +1172,7 @@ export default function PDDTracking() {
             } else {
               setFilter(setSelectedUser, val);
             }
+            closeDesktopFilters();
           }}
         >
           <option value="all">All User Types</option>
@@ -860,12 +1192,17 @@ export default function PDDTracking() {
             </optgroup>
           )}
         </select>
-        <button type="button" onClick={resetFilters} aria-label="Reset filters" className="h-7 w-9 flex-shrink-0 rounded-lg border border-border bg-background text-muted-foreground flex items-center justify-center hover:bg-muted">
-          <X size={16} />
-        </button>
-        <button type="button" onClick={exportToExcel} disabled={exporting} aria-label="Export to Excel" className="h-7 flex-shrink-0 flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors disabled:opacity-60">
-          {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Export
-        </button>
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={() => { resetFilters(); closeDesktopFilters(); }}
+                className="ml-auto h-7 flex-shrink-0 inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X size={12} /> Clear filters
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {mobileFiltersOpen && (
@@ -1014,10 +1351,10 @@ export default function PDDTracking() {
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getStatusClass(getStatusValue(loan))}`}>{getStatusValue(loan)}</span>
-                  <RtoFlagBadge flag={rtoOf(loan)?.flag} reason={rtoOf(loan)?.flag_reason} />
+                  <RtoFlagInfo rto={rtoOf(loan)} />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3 border-y border-border py-3 text-xs"><div><p className="text-muted-foreground">Date of Disbursement</p><p className="font-semibold mt-0.5">{formatDate(loan.disbursement_date)}</p></div><div><p className="text-muted-foreground">Lender (Case Type)</p>{renderLender(loan)}</div><div><p className="text-muted-foreground">Executive (Manager)</p><p className="font-semibold truncate mt-0.5">{getExecutiveName(loan)} <span className="font-normal text-muted-foreground">({getManagerName(loan)})</span></p></div><div><p className="text-muted-foreground">PDD Days Count</p><p className="font-semibold mt-0.5">{getPddDays(loan) ?? '—'}{getPddDays(loan) !== null ? ' days' : ''}</p></div></div>
+              <div className="grid grid-cols-2 gap-3 border-y border-border py-3 text-xs"><div><p className="text-muted-foreground">Date of Disbursement</p><p className="font-semibold mt-0.5">{formatDate(loan.disbursement_date)}</p></div><div><p className="text-muted-foreground">Lender (Case Type)</p>{renderLender(loan)}</div><div><p className="text-muted-foreground">Old HPN</p><p className="font-semibold truncate mt-0.5" title={getOldHpn(loan) || undefined}>{getOldHpn(loan) || '—'}</p></div><div><p className="text-muted-foreground">New HPN</p><p className="font-semibold truncate mt-0.5" title={loan.new_hpn || undefined}>{loan.new_hpn || '—'}</p></div><div><p className="text-muted-foreground">Executive (Manager)</p><p className="font-semibold truncate mt-0.5">{getExecutiveName(loan)} <span className="font-normal text-muted-foreground">({getManagerName(loan)})</span></p></div><div><p className="text-muted-foreground">PDD Days Count</p><p className="font-semibold mt-0.5">{getPddDays(loan) ?? '—'}{getPddDays(loan) !== null ? ' days' : ''}</p></div></div>
               <button type="button" disabled={!loan.id} onClick={() => leadView(loan)} className="w-full flex items-center justify-center gap-2 py-2 bg-accent text-accent-foreground rounded-lg text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"><Eye size={14} /> Lead View</button>
             </div>)}
           </div>
@@ -1033,9 +1370,9 @@ export default function PDDTracking() {
                 />
               </th>
             )}
-            <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">Date of Disbursement</th>
+            <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="Date of Disbursement">Date of Disb</th>
             <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">Customer Name</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">RC Number</th>
-            <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">Mobile Number</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">Lender Name (Case Type)</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">DSA/BM</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">PDD Days Count</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">PDD Status</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="RTO (VAHAN) status">RTO Flag</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="Hypothecation Termination">HPT<span className="block font-normal">Txn 1</span></th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="Transfer of Ownership">TO<span className="block font-normal">Txn 2</span></th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="Hypothecation Addition">HPA<span className="block font-normal">Txn 3</span></th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="RC financer vs our lender, checked 24h after HPA">RC Lender</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">RTO Checked</th><th className="px-3 py-2 text-right text-[10px] font-semibold text-muted-foreground">Lead View</th>
+            <th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">Mobile Number</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">Lender Name (Case Type)</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">Old HPN</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">New HPN</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">DSA/BM</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">PDD Days Count</th><th className="px-3 py-2 text-left text-[10px] font-semibold text-muted-foreground">PDD Status</th><th className="px-2 py-2 text-center text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="RTO (VAHAN) status — hover or click info icon for HPT, TO, HPA">RTO Flag</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap" title="RC financer vs our lender, checked 24h after HPA">RC Lender</th><th className="px-2 py-2 text-left text-[10px] font-semibold text-muted-foreground whitespace-nowrap">RTO / RC Checked</th><th className="px-3 py-2 text-center text-[10px] font-semibold text-muted-foreground whitespace-nowrap">View Lead</th>
           </tr></thead><tbody className="divide-y divide-border/50">{visibleLoans.map((loan: any) => <tr key={loan.id} className={`hover:bg-muted/20 ${canUseBulkActions && selectedIds.has(loan.id) ? 'bg-emerald-50/50' : ''}`}>{canUseBulkActions && (
             <td className="px-2 py-2">
               <input
@@ -1049,7 +1386,7 @@ export default function PDDTracking() {
                 })}
               />
             </td>
-          )}<td className="px-3 py-2 text-xs whitespace-nowrap">{formatDate(loan.disbursement_date)}</td><td className="px-3 py-2 text-xs font-semibold">{loan.applicant_name || '—'}</td><td className="px-3 py-2 text-xs uppercase tracking-wider font-medium">{loan.vehicle_number || '—'}</td><td className="px-3 py-2 text-xs whitespace-nowrap">{loan.mobile ? <MaskedMobile mobile={loan.mobile} /> : '—'}</td><td className="px-3 py-2 text-xs">{renderLender(loan)}</td><td className="px-3 py-2 text-xs font-semibold">{getDsaBmName(loan)}</td><td className="px-3 py-2 text-xs">{getPddDays(loan) ?? '—'}{getPddDays(loan) !== null ? ' days' : ''}</td><td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getStatusClass(getStatusValue(loan))}`}>{getStatusValue(loan)}</span></td><td className="px-2 py-2"><RtoFlagBadge flag={rtoOf(loan)?.flag} reason={rtoOf(loan)?.flag_reason} /></td><td className="px-2 py-2"><TxnCell t={rtoOf(loan)?.txn?.HPT} /></td><td className="px-2 py-2"><TxnCell t={rtoOf(loan)?.txn?.TO} /></td><td className="px-2 py-2"><TxnCell t={rtoOf(loan)?.txn?.HPA} /></td><td className="px-2 py-2"><RcCell match={rtoOf(loan)?.rc_lender_match} financer={rtoOf(loan)?.rc_financer} /></td><td className="px-2 py-2 text-[10px] text-muted-foreground whitespace-nowrap">{istShort(rtoOf(loan)?.last_checked_at)}</td><td className="px-3 py-2 text-right"><button type="button" disabled={!loan.id} onClick={() => leadView(loan)} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-primary hover:bg-primary/5 disabled:opacity-50"><Eye size={14} /> View</button></td></tr>)}</tbody></table></div></div>
+          )}<td className="px-3 py-2 text-xs whitespace-nowrap">{formatDate(loan.disbursement_date)}</td><td className="px-3 py-2 text-xs font-semibold whitespace-nowrap"><TruncatedTextCell value={loan.applicant_name} /></td><td className="px-3 py-2 text-xs uppercase tracking-wider font-medium">{loan.vehicle_number || '—'}</td><td className="px-3 py-2 text-xs whitespace-nowrap">{loan.mobile ? <MaskedMobile mobile={loan.mobile} /> : '—'}</td><td className="px-3 py-2 text-xs whitespace-nowrap">{renderLender(loan)}</td><td className="px-3 py-2 text-xs whitespace-nowrap"><TruncatedTextCell value={getOldHpn(loan)} maxWidthClass="max-w-[130px]" /></td><td className="px-3 py-2 text-xs whitespace-nowrap"><TruncatedTextCell value={loan.new_hpn} maxWidthClass="max-w-[130px]" /></td><td className="px-3 py-2 text-xs whitespace-nowrap">{renderDsaBm(loan)}</td><td className="px-3 py-2 text-xs">{getPddDays(loan) ?? '—'}{getPddDays(loan) !== null ? ' days' : ''}</td><td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getStatusClass(getStatusValue(loan))}`}>{getStatusValue(loan)}</span></td><td className="px-2 py-2 text-center whitespace-nowrap"><RtoFlagInfo rto={rtoOf(loan)} /></td><td className="px-2 py-2"><RcCell match={rtoOf(loan)?.rc_lender_match} financer={rtoOf(loan)?.rc_financer} /></td><td className="px-2 py-2 whitespace-nowrap">{renderChecked(rtoOf(loan))}</td><td className="px-3 py-2 text-center"><button type="button" disabled={!loan.id} onClick={() => leadView(loan)} aria-label="View Lead" title="View Lead" className="inline-flex items-center justify-center p-1.5 rounded-lg text-primary hover:bg-primary/10 disabled:opacity-50"><Eye size={15} /></button></td></tr>)}</tbody></table></div></div>
         </>
       )}
 
