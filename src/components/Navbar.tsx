@@ -595,6 +595,7 @@ export default function Navbar({
 
         {/* Desktop-only side actions (Timeline, Export, Notifications, Profile) */}
         <div className="hidden lg:flex items-center gap-2 lg:gap-4 shrink-0">
+          <div id="navbar-page-actions" className="flex items-center gap-2 empty:hidden" />
           {/* Timeline & Export — dashboard only */}
           {isDashboard && dashboardContext && showTimeline && showExport && (
             <div className="flex items-center gap-2">
