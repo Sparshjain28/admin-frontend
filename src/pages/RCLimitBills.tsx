@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { FileSpreadsheet, GitCompareArrows, Receipt, CheckSquare, Power, CreditCard } from 'lucide-react';
+import { FileSpreadsheet, GitCompareArrows, Receipt, CheckSquare, Power } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -11,7 +11,6 @@ import { TallyCloudConnectionModal } from '@/components/accountant/TallyCloudCon
 import BankInflowFoliosView from '@/components/rc-bills/BankInflowFoliosView';
 import BillMappingWorkbench from '@/components/rc-bills/BillMappingWorkbench';
 import SmApprovalsInbox from '@/pages/sm/SmApprovalsInbox';
-import AdminReleaseDesk from '@/components/admin/AdminReleaseDesk';
 import PaymentBatchesWorkbench from '@/components/admin/PaymentBatchesWorkbench';
 import PluginPaymentWorkbench from '@/components/admin/PluginPaymentWorkbench';
 import {
@@ -301,33 +300,6 @@ export default function RCLimitBills() {
               </button>
             </>
           )}
-
-          {/* Plugin Payment Tab (Admin Only) */}
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => switchTab('plugin_payment')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                activeTab === 'plugin_payment'
-                  ? 'bg-[#0d7489] text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-white hover:text-slate-900'
-              }`}
-            >
-              <CreditCard className="h-3.5 w-3.5" />
-              <span>Plugin Payment</span>
-              {adminReadyCount > 0 && (
-                <span
-                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                    activeTab === 'plugin_payment'
-                      ? 'bg-white/20 text-white'
-                      : 'bg-teal-100 text-[#0d7489]'
-                  }`}
-                >
-                  {adminReadyCount}
-                </span>
-              )}
-            </button>
-          )}
         </div>
 
         {/* Top-Right Tally Connection Status Indicator & Admin Controls */}
@@ -406,21 +378,15 @@ export default function RCLimitBills() {
       </div>
 
       {/* Admin Views */}
-      {isAdmin && (activeTab === 'release_desk' || activeTab === 'payments') && (
-        <AdminReleaseDesk
+      {/* Admin Unified Release Desk (YES Plugin + Tally Voucher Preview + Bank Statement UTR Cross-Check) */}
+      {isAdmin && (activeTab === 'release_desk' || activeTab === 'payments' || activeTab === 'plugin_payment') && (
+        <PluginPaymentWorkbench
           onSwitchToBatches={() => switchTab('batches')}
         />
       )}
 
       {isAdmin && activeTab === 'batches' && (
         <PaymentBatchesWorkbench />
-      )}
-
-      {/* Admin Plugin Payment View */}
-      {isAdmin && activeTab === 'plugin_payment' && (
-        <PluginPaymentWorkbench
-          onSwitchToBatches={() => switchTab('batches')}
-        />
       )}
 
       {/* Accountant Views */}

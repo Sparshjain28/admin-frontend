@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -20,18 +21,22 @@ import {
   Timer,
   Mail,
   LogOut,
-  Radio
+  Radio,
+  Download,
+  FileText
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { toggleTallyConnection } from '@/components/rc-bills/api';
+import TallyVoucherPreviewModal from './TallyVoucherPreviewModal';
 
 interface PluginPaymentWorkbenchProps {
   onSwitchToBatches?: () => void;
 }
 
 export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaymentWorkbenchProps) {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [isTogglingAgent, setIsTogglingAgent] = useState(false);
 
@@ -141,6 +146,125 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   const [cancelReason, setCancelReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isBatchSubmitModalOpen, setIsBatchSubmitModalOpen] = useState(false);
+
+  // Bank Payment Confirmation & Statement Reconciliation State
+  const [confirmingBankId, setConfirmingBankId] = useState<string | null>(null);
+  const [isStatementSyncing, setIsStatementSyncing] = useState(false);
+  const [showStatementPanel, setShowStatementPanel] = useState(false);
+  const [showTallyPreview, setShowTallyPreview] = useState(false);
+  const statementFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const formatSyncError = (rawError: string | null | undefined) => {
+    const msg = String(rawError || '').trim();
+    if (!msg) return { title: 'Sync Error', detail: 'VM submission failed' };
+    const lower = msg.toLowerCase();
+    if (lower.includes('7. bank') || lower.includes('bank name')) {
+      return { title: 'Bank Name Error', detail: msg };
+    }
+    if (lower.includes('ifsc') || lower.includes('credit account')) {
+      return { title: 'Account / IFSC Error', detail: msg };
+    }
+    if (lower.includes('bill-wise') || lower.includes('on account') || lower.includes('new ref') || lower.includes('agst ref')) {
+      return { title: 'Bill-wise Error', detail: msg };
+    }
+    if (lower.includes('transfer mode')) {
+      return { title: 'Transfer Mode Error', detail: msg };
+    }
+    if (lower.includes('not respond') || lower.includes('timeout') || lower.includes('frozen')) {
+      return { title: 'Tally Not Responding', detail: msg };
+    }
+    if (lower.includes('mpin') || lower.includes('login')) {
+      return { title: 'Plugin Auth Required', detail: msg };
+    }
+    return { title: 'Sync Failed', detail: msg };
+  };
+
+  const { data: statementReconData, refetch: refetchStatementRecon } = useQuery({
+    queryKey: ['tally-plugin-bank-statement'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/accountant/tally-plugin/bank-statement');
+        return res?.data || res || { imports: [], entries: [] };
+      } catch {
+        return { imports: [], entries: [] };
+      }
+    },
+    enabled: showStatementPanel || viewFilter === 'submitted' || viewFilter === 'approved_payment',
+    refetchInterval: isStatementSyncing ? 3000 : false,
+  });
+
+  const handleConfirmBankPayment = async (paymentId: string, confirmed: boolean) => {
+    setConfirmingBankId(paymentId);
+    try {
+      const note = confirmed ? '' : (window.prompt('Optional reason why payment was NOT done:') || '');
+      const res = await api.post(`/accountant/payments/${paymentId}/confirm-bank-payment`, {
+        confirmed,
+        note,
+      });
+      if (res?.success || res?.data?.success) {
+        toast.success(
+          confirmed
+            ? 'Confirmed: Payment Done. Will auto-match UTR when Bank Statement syncs.'
+            : 'Marked as Not Done in Bank Console.'
+        );
+        await Promise.all([refetchPayments(), refetchStatementRecon()]);
+      } else {
+        toast.error(res?.error || res?.data?.error || 'Failed to update confirmation');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err.message || 'Error confirming payment');
+    } finally {
+      setConfirmingBankId(null);
+    }
+  };
+
+  const handleSyncBankStatement = async () => {
+    setIsStatementSyncing(true);
+    setShowStatementPanel(true);
+    try {
+      const res = await api.post('/accountant/tally-plugin/bank-statement/sync');
+      if (res?.success || res?.data?.success) {
+        toast.success('Bank Statement download queued for VM Agent. Refreshing shortly...');
+        setTimeout(() => {
+          void refetchStatementRecon();
+          void refetchPayments();
+          setIsStatementSyncing(false);
+        }, 8000);
+      } else {
+        toast.error(res?.error || res?.data?.error || 'Failed to trigger statement download');
+        setIsStatementSyncing(false);
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err.message || 'Error triggering statement download');
+      setIsStatementSyncing(false);
+    }
+  };
+
+  const handleManualStatementUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIsStatementSyncing(true);
+    setShowStatementPanel(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await api.post('/accountant/tally-plugin/bank-statement/upload', formData);
+      const payload = res?.data || res;
+      if (payload?.success) {
+        toast.success(
+          `Statement parsed: ${payload.matchedRows ?? 0} matched UTRs, ${payload.unmatchedRows ?? 0} unmatched`
+        );
+        await Promise.all([refetchStatementRecon(), refetchPayments()]);
+      } else {
+        toast.error(payload?.error || 'Failed to parse bank statement');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || err.message || 'Error uploading statement');
+    } finally {
+      setIsStatementSyncing(false);
+    }
+  };
 
   // Interactive YES Tally Plugin Session State (Login + MPIN + Pre-F10 + Close Window Timer)
   const [sessionWindowPreset, setSessionWindowPreset] = useState<'15' | '30' | '60' | 'custom'>('30');
@@ -557,6 +681,60 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
     return selectedItems.map((id) => byId.get(id)).filter(Boolean);
   }, [readyRequests, selectedItems]);
 
+  const previewSelectedItems = useMemo(() => {
+    const selectedSet = new Set(selectedItems);
+    return readyRequests
+      .filter((p: any) => selectedSet.has(String(p.id)))
+      .map((p: any) => {
+        const acct = String(p.account_number || '');
+        const masked = acct.length >= 4 ? `••${acct.slice(-4)}` : '••••';
+        const amt = parseFloat(p.payout_amount || p.amount || 0) || 0;
+        return {
+          id: String(p.id),
+          code: p.request_id || `RCP-${p.id}`,
+          type: String(p.purpose || p.entry_type || 'RC PAYMENT').toUpperCase(),
+          typeColor: 'bg-teal-50 text-teal-700 border-teal-200',
+          payee: p.payee_name || p.account_holder_name || 'Beneficiary',
+          payeeMask: `${p.bank_name || 'Bank'} ${masked}`,
+          matchScore: Number(p.name_match_score || 100),
+          amount: amt,
+          verifiedBy: p.accountant_approved_by_name || 'Accountant',
+          verifiedTime: '',
+          date: '',
+          time: '',
+          leadInfo: p.bill_number || '',
+          loanId: p.loan_id,
+          vchNumber: p.vch_number || p.tally_voucher_number || '',
+        };
+      });
+  }, [readyRequests, selectedItems]);
+
+  const handleExportCsv = () => {
+    const rows = readyRequests.map((p: any) => [
+      p.request_id || `RCP-${p.id}`,
+      p.purpose || p.entry_type || '',
+      p.bill_number || '',
+      p.payee_name || p.account_holder_name || '',
+      p.account_number || '',
+      p.ifsc_code || '',
+      parseFloat(p.payout_amount || p.amount || 0).toFixed(2),
+      p.plugin_job_status || 'READY',
+      p.utr_reference || '',
+    ]);
+    const header = ['Request ID', 'Purpose', 'Bill Number', 'Payee', 'Account No', 'IFSC', 'Amount', 'Plugin Status', 'UTR'];
+    const csv = [header, ...rows]
+      .map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `release-desk-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Release Desk list exported to CSV');
+  };
+
   // Live VM FIFO queue (PROCESSING first, then QUEUED ordered by plugin_queued_at ASC, id ASC)
   const activeFifoQueue = useMemo(() => {
     if (!Array.isArray(rawPayments)) return [];
@@ -967,13 +1145,13 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
   );
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2">
       {/* 1. Unified Compact Header + YES Plugin Session Bar */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xs divide-y divide-slate-100">
-        <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CreditCard className="w-4 h-4 text-[#0d7489]" />
-            <h2 className="text-sm font-bold text-slate-900">Plugin Payment Desk</h2>
+            <h2 className="text-sm font-bold text-slate-900">Release Desk</h2>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
@@ -995,7 +1173,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
           </div>
         </div>
 
-        <div className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
+        <div className="px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <div className="inline-flex items-center gap-1 font-bold text-slate-700">
               <Plug className="w-3.5 h-3.5 text-[#0d7489]" />
@@ -1167,7 +1345,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
       {/* 2. Unified Requests Card (Toolbar + Table in 1 Container) */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
         {/* Table Toolbar Header */}
-        <div className="px-3 py-2 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-2.5 py-1.5 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
               <button
@@ -1221,10 +1399,63 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
             </div>
           </div>
 
+          {viewFilter !== 'pending' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={statementFileInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv,.html,.htm"
+                className="hidden"
+                onChange={handleManualStatementUpload}
+              />
+              <button
+                type="button"
+                disabled={isStatementSyncing || !isSessionVmOnline}
+                onClick={handleSyncBankStatement}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0d7489] hover:bg-[#0b6375] text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                title={isSessionVmOnline ? 'Ask VM Agent to export Bank Statement from Tally and match UTRs' : 'VM Agent is offline'}
+              >
+                <RotateCw className={`w-3.5 h-3.5 ${isStatementSyncing ? 'animate-spin' : ''}`} />
+                <span>{isStatementSyncing ? 'Syncing Statement...' : 'Download Statement (VM)'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={isStatementSyncing}
+                onClick={() => statementFileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+              >
+                <span>Upload Statement (.xlsx/.csv)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowStatementPanel((v) => !v)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition cursor-pointer"
+              >
+                <span>{showStatementPanel ? 'Hide UTR Matches' : 'View UTR Matches'}</span>
+              </button>
+            </div>
+          )}
+
           {viewFilter === 'pending' && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </button>
               {selectedItems.length > 0 ? (
                 <>
+                  <button
+                    type="button"
+                    onClick={() => setShowTallyPreview(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#0d7489]/40 bg-teal-50 hover:bg-teal-100 text-[#0d7489] text-xs font-semibold transition cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Preview Vouchers ({selectedItems.length})</span>
+                  </button>
                   <span className="text-xs font-semibold text-[#0d7489]">
                     {selectedItems.length} selected (₹{selectedTotalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })})
                   </span>
@@ -1287,12 +1518,27 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
           </div>
         )}
 
+        {/* Failed Sync Errors Summary Banner (Admin sees exact failure without opening VM) */}
+        {viewFilter === 'pending' && readyRequests.some((p: any) => String(p.plugin_job_status || '').toUpperCase() === 'FAILED') && (
+          <div className="px-3 py-2 bg-rose-50 border-b border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs text-rose-900">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>
+                <strong>
+                  {readyRequests.filter((p: any) => String(p.plugin_job_status || '').toUpperCase() === 'FAILED').length}
+                </strong>{' '}
+                request(s) failed to sync to Tally. Check the exact reason in the <strong>Queue</strong> column below and click <strong>Retry</strong> after fixing.
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Requests Table */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px] tracking-wider">
               <tr>
-                <th className="px-3 py-2 w-8">
+                <th className="px-2 py-1.5 w-8">
                   <input
                     type="checkbox"
                     disabled={viewFilter !== 'pending' || selectableRequests.length === 0}
@@ -1301,20 +1547,21 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                     className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489]"
                   />
                 </th>
-                <th className="px-3 py-2">Request</th>
-                <th className="px-3 py-2">Purpose &amp; Bill</th>
-                <th className="px-3 py-2">Payee &amp; Bank</th>
-                <th className="px-3 py-2">Amount</th>
-                <th className="px-3 py-2">Verification</th>
-                <th className="px-3 py-2">Queue</th>
-                <th className="px-3 py-2 text-center">Plugin Sync</th>
-                <th className="px-3 py-2 text-center">{viewFilter === 'approved_payment' ? 'Synced Info' : 'Action'}</th>
+                <th className="px-2 py-1.5">Request</th>
+                <th className="px-2 py-1.5">Purpose &amp; Bill</th>
+                <th className="px-2 py-1.5">Payee &amp; Bank</th>
+                <th className="px-2 py-1.5 text-center whitespace-nowrap">RC Ledger</th>
+                <th className="px-2 py-1.5 text-right">Amount</th>
+                <th className="px-2 py-1.5">Verification</th>
+                <th className="px-2 py-1.5">Queue</th>
+                <th className="px-2 py-1.5 text-center">Plugin Sync</th>
+                <th className="px-2 py-1.5 text-center">{viewFilter === 'approved_payment' ? 'Synced Info' : 'Action'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {readyRequests.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400">
+                  <td colSpan={10} className="p-8 text-center text-slate-400">
                     <AlertCircle className="w-8 h-8 mx-auto text-slate-300 mb-2" />
                     <p className="font-semibold text-slate-700">
                       {viewFilter === 'approved_payment'
@@ -1352,8 +1599,8 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       key={p.id}
                       className={`hover:bg-slate-50/80 transition ${isSelected ? 'bg-teal-50/40' : ''}`}
                     >
-                      <td className="px-3 py-2">
-                        <div className="flex items-center gap-1.5">
+                      <td className="px-2 py-1.5">
+                        <div className="flex items-center gap-1">
                           <input
                             type="checkbox"
                             disabled={isBusy || isDone}
@@ -1362,7 +1609,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                             className="rounded border-slate-300 text-[#0d7489] focus:ring-[#0d7489] disabled:opacity-40"
                           />
                           {selectedFifoPos !== null && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#0d7489] text-white text-[9.5px] font-bold">
+                            <span className="px-1 py-0.5 rounded bg-[#0d7489] text-white text-[9.5px] font-bold">
                               #{selectedFifoPos}
                             </span>
                           )}
@@ -1370,7 +1617,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       </td>
 
                       {/* Request Code & Date */}
-                      <td className="px-3 py-2">
+                      <td className="px-2 py-1.5 whitespace-nowrap">
                         <div className="font-bold text-slate-900">{reqCode}</div>
                         <div className="text-[10px] text-slate-400">
                           {p.created_at ? new Date(p.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '—'}
@@ -1378,7 +1625,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       </td>
 
                       {/* Type & Purpose */}
-                      <td className="px-3 py-2">
+                      <td className="px-2 py-1.5">
                         <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
                           {p.purpose || p.txn_type || 'PAYMENT'}
                         </span>
@@ -1400,9 +1647,26 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                         </div>
                       </td>
 
+                      {/* RC Ledger */}
+                      <td className="px-2 py-1.5 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        {p.loan_public_id || p.loan_id || p.linked_loan_id ? (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/rc-limits/bills/ledger/${p.loan_public_id || p.loan_id || p.linked_loan_id}`)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-100 text-[#0d7489] hover:text-[#0b6173] border border-teal-300 hover:border-teal-400 text-[11px] font-bold transition shadow-2xs cursor-pointer group"
+                            title={`Open RC Bill Ledger for Loan #${p.loan_id || p.loan_public_id || p.linked_loan_id}`}
+                          >
+                            <FileText className="w-3 h-3 text-[#0d7489] group-hover:scale-110 transition-transform" />
+                            <span>RC Ledger</span>
+                          </button>
+                        ) : (
+                          <span className="text-slate-300 text-xs font-medium">—</span>
+                        )}
+                      </td>
+
                       {/* Amount */}
-                      <td className="px-3 py-2">
-                        <div className="font-bold text-slate-900 text-sm">
+                      <td className="px-2 py-1.5 text-right whitespace-nowrap">
+                        <div className="font-bold text-slate-900 text-xs tabular-nums">
                           ₹{amt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </div>
                         {p.transfer_mode && (
@@ -1412,21 +1676,43 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                         )}
                       </td>
 
-                      {/* Accountant Review */}
-                      <td className="px-3 py-2">
-                        <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                          <Check className="w-3 h-3" />
-                          <span>Verified</span>
-                        </div>
-                        {p.accountant_remarks && (
-                          <div className="text-[10px] text-slate-500 mt-0.5 truncate max-w-[140px]" title={p.accountant_remarks}>
-                            "{p.accountant_remarks}"
+                      {/* Accountant Review (Accountant remark by default; full DSA/SM/Acct trail on hover) */}
+                      <td className="px-2 py-1.5">
+                        <div className="relative inline-block group">
+                          <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 cursor-default">
+                            <Check className="w-3 h-3" />
+                            <span>Verified</span>
                           </div>
-                        )}
+                          {p.accountant_remarks && (
+                            <div className="text-[10px] text-slate-500 mt-0.5 truncate max-w-[150px]">
+                              &ldquo;{p.accountant_remarks}&rdquo;
+                            </div>
+                          )}
+
+                          {(p.remarks || p.description || p.sales_manager_remarks || p.accountant_remarks) && (
+                            <div className="hidden group-hover:block absolute left-0 top-full mt-1 z-30 w-64 rounded-lg border border-slate-200 bg-white p-2.5 shadow-lg text-[11px] text-slate-700 space-y-1.5">
+                              <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400 border-b border-slate-100 pb-1">
+                                Approval Remarks Trail
+                              </div>
+                              <div>
+                                <span className="font-semibold text-slate-800">DSA:</span>{' '}
+                                <span className="text-slate-600">{p.remarks || p.description || '—'}</span>
+                              </div>
+                              <div>
+                                <span className="font-semibold text-blue-700">Sales Manager:</span>{' '}
+                                <span className="text-slate-600">{p.sales_manager_remarks || '—'}</span>
+                              </div>
+                              <div>
+                                <span className="font-semibold text-emerald-700">Accountant:</span>{' '}
+                                <span className="text-slate-600">{p.accountant_remarks || '—'}</span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       {/* Tally Plugin Queue Status */}
-                      <td className="px-3 py-2">
+                      <td className="px-2 py-1.5">
                         {jobStatus === 'SUBMITTED' ? (
                           <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                             <CheckCircle2 className="w-3 h-3" />
@@ -1443,13 +1729,29 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                             <span>{queuedFifoPos ? `Queue #${queuedFifoPos}` : 'Queued'}</span>
                           </span>
                         ) : jobStatus === 'FAILED' ? (
-                          <span
-                            title={p.plugin_error || 'VM submission failed'}
-                            className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200"
-                          >
-                            <AlertTriangle className="w-3 h-3" />
-                            <span>Failed</span>
-                          </span>
+                          (() => {
+                            const rawErr = p.plugin_error || p.tally_sync_error || '';
+                            const errInfo = formatSyncError(rawErr);
+                            return (
+                              <div className="space-y-0.5 max-w-[200px]">
+                                <span
+                                  title={errInfo.detail}
+                                  className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200"
+                                >
+                                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                                  <span>{errInfo.title}</span>
+                                </span>
+                                {rawErr && (
+                                  <div
+                                    className="text-[10px] text-rose-700 leading-snug line-clamp-2 break-words"
+                                    title={errInfo.detail}
+                                  >
+                                    {errInfo.detail}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                             <Layers className="w-3 h-3" />
@@ -1459,7 +1761,7 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                       </td>
 
                       {/* Plugin Sync (F10 Ad-hoc Voucher using active session) */}
-                      <td className="px-3 py-2 text-center">
+                      <td className="px-2 py-1.5 text-center">
                         {isDone ? (
                           <div className="inline-flex flex-col items-center">
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
@@ -1493,15 +1795,59 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
                         )}
                       </td>
 
-                      {/* Decision Controls: Mark YES or NO */}
-                      <td className="px-3 py-2 text-center">
+                      {/* Decision Controls: Mark YES or NO (or Bank Payment Confirmation after F10 Submit) */}
+                      <td className="px-2 py-1.5 text-center">
                         {isDone ? (
-                          <div className="inline-flex flex-col items-center">
-                            <span className="text-[11px] font-semibold text-emerald-700">
-                              {viewFilter === 'approved_payment' ? (p.tally_voucher_number || p.utr_reference || 'Completed') : 'Done'}
-                            </span>
-                            {viewFilter === 'approved_payment' && p.admin_approved_by_name && (
-                              <span className="text-[9.5px] text-slate-500">{p.admin_approved_by_name}</span>
+                          <div className="inline-flex flex-col items-center gap-1">
+                            {p.admin_payment_confirmed === true ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                <CheckCircle2 className="w-3 h-3" />
+                                <span>{p.bank_reconciled ? 'Confirmed + UTR' : 'Confirmed Done'}</span>
+                              </span>
+                            ) : p.admin_payment_confirmed === false ? (
+                              <div className="inline-flex items-center gap-1">
+                                <span
+                                  title={p.admin_payment_note || 'Marked Not Done by Admin'}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-rose-50 text-rose-800 border border-rose-200"
+                                >
+                                  <AlertTriangle className="w-3 h-3" />
+                                  <span>Not Done</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={confirmingBankId === String(p.id)}
+                                  onClick={() => handleConfirmBankPayment(String(p.id), true)}
+                                  className="px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer"
+                                >
+                                  Mark Done
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={confirmingBankId === String(p.id)}
+                                  onClick={() => handleConfirmBankPayment(String(p.id), true)}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold cursor-pointer disabled:opacity-50"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>Payment Done</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={confirmingBankId === String(p.id)}
+                                  onClick={() => handleConfirmBankPayment(String(p.id), false)}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-[10.5px] font-bold cursor-pointer disabled:opacity-50"
+                                >
+                                  <X className="w-3 h-3" />
+                                  <span>Not Done</span>
+                                </button>
+                              </div>
+                            )}
+                            {p.utr_reference && (
+                              <span className="text-[10px] font-mono text-slate-600">
+                                UTR: {p.utr_reference}
+                              </span>
                             )}
                           </div>
                         ) : (
@@ -1539,6 +1885,85 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
           </table>
         </div>
       </div>
+
+      {/* Bank Statement Reconciliation & UTR Cross-Check Panel */}
+      {showStatementPanel && (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-bold text-slate-900">
+                Bank Statement &amp; UTR Cross-Check
+              </h4>
+              <p className="text-xs text-slate-500">
+                Matches bank statement debits against F10 Remarks (Request ID) and saves UTRs automatically.
+              </p>
+            </div>
+            {(statementReconData?.imports || [])[0] && (
+              <span className="text-xs text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
+                Latest: <strong>{statementReconData.imports[0].file_name}</strong> ({statementReconData.imports[0].matched_rows} matched / {statementReconData.imports[0].unmatched_rows} unmatched)
+              </span>
+            )}
+          </div>
+          <div className="overflow-x-auto max-h-72 border border-slate-200 rounded-lg">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-600 uppercase text-[10.5px] sticky top-0">
+                <tr>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Remarks / Request ID</th>
+                  <th className="px-3 py-2 text-right">Debit Amt</th>
+                  <th className="px-3 py-2">UTR / Trx.ID</th>
+                  <th className="px-3 py-2">Payee</th>
+                  <th className="px-3 py-2">Match Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {((statementReconData?.entries || []) as any[]).length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-3 py-6 text-center text-slate-400">
+                      No bank statement entries imported yet. Click &quot;Download Statement (VM)&quot; or upload an .xlsx/.csv statement.
+                    </td>
+                  </tr>
+                ) : (
+                  ((statementReconData?.entries || []) as any[]).slice(0, 50).map((entry: any) => (
+                    <tr key={entry.id} className="hover:bg-slate-50">
+                      <td className="px-3 py-2 whitespace-nowrap text-slate-600">{entry.txn_date || '—'}</td>
+                      <td className="px-3 py-2 max-w-xs truncate" title={entry.remarks}>
+                        <div className="font-mono text-[11px] font-semibold text-slate-800">
+                          {entry.extracted_request_id || 'No Request ID'}
+                        </div>
+                        <div className="text-[10.5px] text-slate-500 truncate">{entry.remarks}</div>
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold text-slate-800">
+                        {Number(entry.debit_amount || 0) > 0
+                          ? `₹${Number(entry.debit_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                          : '—'}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-[11px] text-slate-700">
+                        {entry.trx_id || entry.inst_no || '—'}
+                      </td>
+                      <td className="px-3 py-2 text-slate-700">{entry.payee_name || '—'}</td>
+                      <td className="px-3 py-2">
+                        <span
+                          title={entry.match_note || ''}
+                          className={`inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${
+                            entry.match_status === 'MATCHED'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : entry.match_status === 'AMOUNT_MISMATCH'
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {entry.match_status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* 3. MODAL: Single Approval via YES Tally Plugin (Option A) */}
       {submitModalItem && (
@@ -2332,6 +2757,16 @@ export default function PluginPaymentWorkbench({ onSwitchToBatches }: PluginPaym
           </div>
         </div>
       )}
+      {/* Tally Voucher Preview Modal (Merged from Release Desk) */}
+      <TallyVoucherPreviewModal
+        isOpen={showTallyPreview}
+        onClose={() => setShowTallyPreview(false)}
+        selectedItems={previewSelectedItems}
+        batchAmount={selectedTotalAmount}
+        onDone={() => {
+          setSelectedItems([]);
+        }}
+      />
     </div>
   );
 }
