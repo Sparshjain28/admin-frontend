@@ -155,6 +155,7 @@ export default function MobileLeadsWorkflow() {
       .map((l) => ({
         id: `lead-draft-${l.id}`,
         realId: l.id,
+        navId: l.public_id || l.id,
         customer_id: l.customer_id,
         customer_name: l.customer_name,
         phone: l.phone,
@@ -200,6 +201,7 @@ export default function MobileLeadsWorkflow() {
     const standaloneDrafts = Array.from(uniqueDraftsMap.values()).map((d) => ({
       id: `standalone-draft-${d.id}`,
       realId: d.lead_id,
+      navId: d.lead_public_id || d.lead_id,
       customer_id: null,
       customer_name: d.form_data?.customer_name || "Draft Application",
       phone: d.form_data?.phone || "No phone info",
@@ -756,10 +758,10 @@ export default function MobileLeadsWorkflow() {
                           onClick={() => {
                             if (draft.isLeadDraft) {
                               // For incomplete leads, redirect to AddLead with the exact step
-                              navigate(`/add-lead?leadId=${draft.realId}&hasDraft=true&step=${draft.step}`);
+                              navigate(`/add-lead?leadId=${draft.navId || draft.realId}&hasDraft=true&step=${draft.step}`);
                             } else {
                               navigate(
-                                `/add-lead?leadId=${draft.realId || ""}&hasDraft=true&step=${draft.step}`,
+                                `/add-lead?leadId=${draft.navId || draft.realId || ""}&hasDraft=true&step=${draft.step}`,
                               );
                             }
                           }}
